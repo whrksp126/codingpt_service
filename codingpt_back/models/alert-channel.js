@@ -27,6 +27,7 @@ module.exports = (sequelize, DataTypes) => {
     soul: { type: DataTypes.TEXT, allowNull: true },            // 성격·일하는 방식(SOUL)
     memory: { type: DataTypes.TEXT, allowNull: true },          // 오래 기억할 것(MEMORY) — 줄 단위
     template: { type: DataTypes.STRING(40), allowNull: true },
+    avatar: { type: DataTypes.STRING(300), allowNull: true },   // 마스코트 id(A1…) 또는 https 이미지
     webhook_secret: { type: DataTypes.STRING(120), allowNull: true }, // 서명 검증(GitHub·Linear·Sentry·Vercel)
     item_seq: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     first_run: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },

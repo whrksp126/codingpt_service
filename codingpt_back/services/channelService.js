@@ -62,12 +62,26 @@ function channelView(ch) {
     threadId: c.thread_id || null, agentState: c.agent_state || null,
     unreadCount: c.unread_count || 0,
     lastMessageAt: c.last_message_at, lastPreview: c.last_preview || null, lastLevel: c.last_level || null,
-    soul: c.soul || null, memory: c.memory || null, template: c.template || null,
+    soul: c.soul || null, memory: c.memory || null, template: c.template || null, avatar: c.avatar || defaultAvatar(c.id, c.name),
     webhookSecret: c.webhook_secret || null, firstRun: !!c.first_run,
     createdAt: c.created_at,
   };
 }
 /** API 키로 보는 채널 — AI 설정은 빼고 보낼 때 필요한 것만. */
+// 봇 프로필 — 고르지 않았으면 id 로 마스코트 하나를 정한다(같은 봇은 늘 같은 얼굴).
+const MASCOTS = ['A1', 'B1', 'D1', 'E1', 'F1', 'G1', 'H1', 'H2', 'I1', 'J1', 'K2', 'L2', 'M1', 'N1', 'O1', 'P3', 'Q1', 'R3', 'S2', 'T1'];
+function defaultAvatar(id, name) {
+  let h = Number(id) || 0;
+  for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return MASCOTS[h % MASCOTS.length];
+}
+function cleanAvatar(v) {
+  if (v == null || v === '') return null;
+  const s = String(v).trim();
+  if (MASCOTS.includes(s)) return s;
+  if (/^https:\/\/\S+$/.test(s) && s.length <= 300) return s;
+  throw coded('BAD_REQUEST', '프로필 이미지가 올바르지 않습니다', 400);
+}
 function publicChannelView(ch) {
   const v = channelView(ch);
   return { id: v.id, name: v.name, description: v.description, webhookUrl: v.webhookUrl, cwd: v.cwd, createdAt: v.createdAt, lastMessageAt: v.lastMessageAt };
@@ -215,6 +229,7 @@ async function create(userId, input, { via = 'app', apiKeyId = null } = {}) {
     agent: cleanAgent(b.agent),
     agent_mode: cleanMode(b.agentMode),
     use_worktree: b.useWorktree === true,
+    avatar: cleanAvatar(b.avatar),
     created_via: via,
     api_key_id: apiKeyId,
   });
@@ -235,6 +250,7 @@ async function update(userId, id, input) {
   if (b.agent !== undefined) patch.agent = cleanAgent(b.agent);
   if (b.agentMode !== undefined) patch.agent_mode = cleanMode(b.agentMode);
   if (b.useWorktree !== undefined) patch.use_worktree = !!b.useWorktree;
+  if (b.avatar !== undefined) patch.avatar = cleanAvatar(b.avatar);
   if (b.soul !== undefined) patch.soul = b.soul ? String(b.soul).slice(0, 8000) : null;
   if (b.memory !== undefined) patch.memory = b.memory ? String(b.memory).split('\n').slice(-200).join('\n').slice(0, 40000) : null;
   if (b.webhookSecret !== undefined) {
@@ -242,7 +258,10 @@ async function update(userId, id, input) {
     patch.webhook_secret = b.webhookSecret === true ? crypto.randomBytes(24).toString('hex') : (b.webhookSecret ? String(b.webhookSecret).slice(0, 120) : null);
   }
   if (b.deviceId !== undefined || b.cwd !== undefined) {
-    const deviceId = b.deviceId !== undefined ? await checkDevice(userId, b.deviceId) : ch.device_id;
+    //  바꾸지 않은 PC 는 다시 검사하지 않는다 — PC 를 다시 연결하면 기기 id 가 바뀌어 옛 id 가 남는데,
+    //  그걸 그대로 돌려보낸 저장이 매번 DEVICE_NOT_FOUND 로 실패해 이름·성격 같은 다른 값도 못 고치던 버그(2026-11-27 신고).
+    const same = b.deviceId !== undefined && Number(b.deviceId) === Number(ch.device_id);
+    const deviceId = b.deviceId === undefined || same ? ch.device_id : await checkDevice(userId, b.deviceId);
     const cwd = b.cwd !== undefined ? cleanCwd(b.cwd) : ch.cwd;
     patch.device_id = deviceId;
     patch.cwd = deviceId ? cwd : null;

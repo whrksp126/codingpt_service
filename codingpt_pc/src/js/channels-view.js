@@ -1,8 +1,12 @@
-// channels-view.js — 봇 장소(state.view === "channels"; 2026-11-27 알림 채널 → 봇, Orca Bots 이식). 폰 앱 ChannelsHost.tsx·BotPanes.tsx 와 같은 것.
-//  방 = 탭 3개: 대화(봇과 주고받기) · 할 일(Needs you 결정) · 자동화(알림 착수·스케줄). 연결 모달 = 웹훅·서명·PC 의 공식 MCP.
-//  다른 서비스(서버·배치·CI)가 웹훅으로 보낸 알림이 채널(대화방)에 쌓이고, 그 방에서 바로 PC 의 에이전트에게 일을 시킨다.
-//  정본 = back /api/channels(PC 는 /api/daemon/channels — back_api 는 /api/daemon 아래만 연다). 실시간 = channel_event(ui-channel.js).
-//  색 규율: 심각도 색은 상태 신호라 쓴다(빨강=오류·주황=경고·초록=해결). 그 밖의 강조는 무채색 명암으로만.
+// channels-view.js — 봇 장소(state.view === "channels"). 2026-11-27 Orca Bots 구조 1:1 재구성.
+//  정본 Orca 화면: docs/assets/readme-features/bots.poster.jpg · src/renderer/src/components/bots 폴더.
+//   · 사이드바 = sidebar.js 의 "봇" 섹션(botsForSidebar) — 아바타·상태 배지·이름·활동 줄.
+//   · 가운데 = 봇의 홈 채팅. 사람 말은 오른쪽 말풍선, 봇 말은 본문 그대로, 알림·자동 실행·할 일 변화는 아이콘 활동 줄.
+//   · 오른쪽 패널 = 탭 [홈 n] [자동화] [연결] + ⋯(설정). 홈 = 봇 머리(아바타·목적·실행 위치) + 결정 필요/진행/대기/계획/끝난 일,
+//     할 일을 누르면 상세(#n 제목·상태 알약·완료 조건·활동·질문 카드).
+//   · 새 봇 = 대화상자(사진 버튼+제목형 이름, 목적, 실행 위치 드롭다운 3개, 푸터 [템플릿][만들기]). 템플릿은 따로 갤러리.
+//  정본 데이터 = back /api/daemon/channels(PC back_api 는 /api/daemon 아래만 연다). 실시간 = channel_event(ui-channel.js).
+//  색 규율: 상태 신호(결정 필요=주황 점, 오류=빨강, 해결=초록)만 색. 나머지는 무채색 명암.
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { api } from "./api.js";
@@ -10,35 +14,86 @@ import { icons } from "./icons.js";
 import * as i18n from "./i18n/index.js";
 import { renderMarkdown } from "./chat-md.js";
 const toast = (msg) => { import("./workspace-view.js").then((m) => m.wvToast(msg)).catch(() => {}); };
-/** sidebar.confirmDialog(콜백형) → Promise. 눌렀을 때만 진행한다(취소는 영영 기다린다 — 다음 동작이 없다).
- *  sidebar.js 는 이 모듈을 import 하므로 여기서는 쓸 때 불러온다(정적 import 면 순환으로 vm-view 가 초기화 전 state 를 만진다). */
+//  sidebar.js 가 이 모듈을 정적 import 한다 — 여기서는 쓸 때 불러온다(정적이면 순환).
 const confirmDialog = ({ title, message, confirmLabel }) => import("./sidebar.js").then((m) => new Promise((ok) => m.confirmDialog({ title, lines: [message], confirmLabel, onConfirm: () => ok(true) })));
+const repaintSidebar = () => { import("./sidebar.js").then((m) => m.updateSidebar && m.updateSidebar()).catch(() => {}); };
 
 const t = (s, v) => i18n.t(s, v);
 const BASE = "/api/daemon/channels";
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const LEVEL_TEXT = { info: "정보", success: "해결", warning: "경고", error: "오류", critical: "긴급" };
+const MASCOTS = ["A1", "B1", "D1", "E1", "F1", "G1", "H1", "H2", "I1", "J1", "K2", "L2", "M1", "N1", "O1", "P3", "Q1", "R3", "S2", "T1"];
 const MODE_OPTS = [["default", "매번 승인"], ["acceptEdits", "수정은 자동"], ["plan", "계획만"]];
+const STATUS_TEXT = { needs_you: "결정 필요", in_progress: "진행 중", waiting: "기다리는 중", planned: "계획", done: "완료", canceled: "취소" };
+const OPEN = ["needs_you", "in_progress", "waiting", "planned"];
+const SECTIONS = [["needs_you", "결정 필요"], ["in_progress", "진행 중"], ["waiting", "기다리는 중"], ["planned", "다음에 할 일"]];
+const DAY_TEXT = ["일", "월", "화", "수", "목", "금", "토"];
+const MIN_LEVELS = [["info", "전부"], ["warning", "경고 이상"], ["error", "오류 이상"], ["critical", "긴급만"]];
+const PROVIDERS = [["", "전부"], ["github", "GitHub"], ["linear", "Linear"], ["sentry", "Sentry"], ["vercel", "Vercel"]];
 const ERR_TEXT = {
   DAEMON_OFFLINE: "PC 가 꺼져 있거나 CodingPT 가 연결되어 있지 않아요", NO_WORKSPACE: "봇이 일할 PC·폴더를 먼저 정하세요",
   AGENT_UNAVAILABLE: "이 PC 에서 claude 를 찾지 못했어요", LOGIN_NOT_FOUND: "로그인이 만료됐어요. 다시 시작하세요", BAD_REQUEST: "입력을 확인해 주세요",
   AGENT_NOT_LOGGED_IN: "PC 의 에이전트에 로그인돼 있지 않아요", TIMEOUT: "PC 응답이 늦어요. 잠시 뒤 확인하세요",
   REQ_NOT_PENDING: "이미 처리된 요청이에요", EXTERNAL_DISABLED: "이 PC 는 외부 연동을 꺼 두었어요",
+  DEVICE_NOT_FOUND: "연결이 끊긴 PC 예요. 봇이 일할 PC 를 다시 고르세요",
 };
 function codeOf(e) { const m = /HTTP \d+ ([A-Z_]+)/.exec(String((e && e.message) || e || "")); return m ? m[1] : ""; }
 const errText = (e) => t(ERR_TEXT[codeOf(e)] || "문제가 생겼어요. 다시 시도해 주세요");
 const call = (method, path, body, secs) => api.backApiAsync(method, BASE + path, body, secs || 20);
+const open = (url) => { try { api.openExternal ? api.openExternal(url) : window.open(url, "_blank"); } catch (_) { /* noop */ } };
 
 // ── 상태 ──
-const st = { channels: [], loaded: false, selected: null, messages: new Map(), hasMore: new Map(), activity: new Map(), refs: [], draft: "",
-  tab: "chat", items: new Map(), automations: new Map(), itemDrafts: new Map(), showClosed: false };
-const STATUS_TEXT = { needs_you: "결정 필요", in_progress: "진행 중", waiting: "기다리는 중", planned: "계획", done: "완료", canceled: "취소" };
-const OPEN = ["needs_you", "in_progress", "waiting", "planned"];
-const DAY_TEXT = ["일", "월", "화", "수", "목", "금", "토"];
-const MIN_LEVELS = [["info", "전부"], ["warning", "경고 이상"], ["error", "오류 이상"], ["critical", "긴급만"]];
-const PROVIDERS = [["", "전부"], ["github", "GitHub"], ["linear", "Linear"], ["sentry", "Sentry"], ["vercel", "Vercel"]];
+const st = {
+  channels: [], loaded: false, selected: null, messages: new Map(), hasMore: new Map(), activity: new Map(),
+  refs: [], draft: "", items: new Map(), automations: new Map(), itemDrafts: new Map(),
+  panel: "home", itemOpen: null, showClosed: false, openEvents: new Set(), templates: null,
+};
+let el = null;
+let modal = null;
+const sel = () => st.channels.find((c) => c.id === st.selected) || null;
 const needsYou = (id) => (st.items.get(id) || []).filter((x) => x.status === "needs_you").length;
-const avatar = (name, size) => `<span class="bot-av" style="--s:${size || 28}px">${esc((String(name || "").trim()[0] || "B").toUpperCase())}</span>`;
+
+// ── 보기 도우미 ──
+export function avatarSrc(a) { return MASCOTS.includes(a) ? `assets/bot-mascots/${a}.webp` : (a && /^https:\/\//.test(a) ? a : `assets/bot-mascots/${MASCOTS[0]}.webp`); }
+/** 봇 얼굴 + 상태 배지(working=돌아가는 고리, needs=주황 점, error=빨강 점). */
+export function botAvatarHtml(ch, size, badge) {
+  const b = badge === "working" ? `<i class="bav-badge working">${icons.loader({ size: Math.max(9, Math.round(size * 0.38)), sw: 2.6 })}</i>`
+    : badge === "needs" ? '<i class="bav-badge needs"></i>' : badge === "error" ? '<i class="bav-badge err"></i>' : "";
+  return `<span class="bav" style="--s:${size}px"><img src="${esc(avatarSrc(ch && ch.avatar))}" alt="" draggable="false">${b}</span>`;
+}
+function badgeOf(c) {
+  const a = st.activity.get(c.id);
+  const ast = a ? a.state : c.agentState;
+  if (needsYou(c.id) || ast === "waiting") return "needs";
+  if (ast === "working") return "working";
+  if (c.lastLevel === "error" || c.lastLevel === "critical") return c.unreadCount ? "error" : null;
+  return null;
+}
+function activityLine(c) {
+  const n = needsYou(c.id);
+  if (n) return t("{n}개 결정 필요", { n });
+  const a = st.activity.get(c.id);
+  const ast = a ? a.state : c.agentState;
+  if (ast === "working") return a && a.text ? a.text : t("일하는 중");
+  if (ast === "waiting") return t("답을 기다려요");
+  return c.lastPreview || (c.description || t("아직 대화가 없어요"));
+}
+function ago(iso) {
+  if (!iso) return "";
+  const d = Date.parse(iso); if (!d) return "";
+  const s = Math.max(0, (Date.now() - d) / 1000);
+  if (s < 60) return t("방금");
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+function clock(iso) {
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d.getTime())) return "";
+  const p = (x) => String(x).padStart(2, "0");
+  const hh = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d.toDateString() === new Date().toDateString() ? hh : `${d.getMonth() + 1}/${d.getDate()} ${hh}`;
+}
+function levelColor(l) { return l === "critical" || l === "error" ? "var(--error)" : l === "warning" ? "var(--warn)" : l === "success" ? "var(--success)" : null; }
 function scheduleText(sc) {
   if (!sc) return "";
   const d = [...sc.days].sort().join(",");
@@ -50,26 +105,7 @@ function eventText(f) {
   const pv = PROVIDERS.find((x) => x[0] === ((f && f.provider) || ""));
   return [t("알림이 오면"), lv ? t(lv[1]) : "", pv && pv[0] ? pv[1] : ""].filter(Boolean).join(" · ");
 }
-let el = null;
-let modal = null;
-const sel = () => st.channels.find((c) => c.id === st.selected) || null;
-
-function levelColor(l) {
-  if (l === "critical" || l === "error") return "var(--error)";
-  if (l === "warning") return "var(--warn)";
-  if (l === "success") return "var(--success)";
-  return null;
-}
-function clock(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const p = (x) => String(x).padStart(2, "0");
-  const hh = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  return d.toDateString() === new Date().toDateString() ? hh : `${d.getMonth() + 1}/${d.getDate()} ${hh}`;
-}
 function docsUrlOf(u) { const m = /^(https?:\/\/[^/]+)/.exec(u || ""); return `${m ? m[1] : "https://codingpt-back.ghmate.com"}/api/v1/docs/channels`; }
-/** 다른 프로젝트의 에이전트에게 붙여 넣을 안내문(폰 앱 agentGuideText 와 같은 글). */
 function agentGuideText(ch) {
   return [
     `이 프로젝트에 문제가 생기면(서버 오류·크래시·배치 실패·헬스체크 실패 등) 내 CodingPT 앱의 「${ch.name}」 봇에게 알림이 가게 해 줘.`,
@@ -78,6 +114,12 @@ function agentGuideText(ch) {
     "  이 URL 은 비밀값이야. 서버 환경변수 CODINGPT_WEBHOOK_URL 에만 넣고 코드·커밋·로그에 남기지 마.",
     "문서의 규칙(실패는 무시·타임아웃 3초·dedupeKey 로 반복 묶기·비밀값/개인정보 제외)대로 붙이고, 테스트 알림 한 건을 보내 확인한 뒤 어떤 상황에 무엇을 보내게 했는지 표로 알려 줘.",
   ].join("\n");
+}
+function deviceName(id) { const d = S.pcDevices().find((x) => String(x.id) === String(id)); return d ? d.name : null; }
+function runsOnText(ch) {
+  if (!ch.deviceId || !ch.cwd) return t("일할 곳을 정하지 않았어요");
+  const dn = deviceName(ch.deviceId);
+  return [dn || t("연결이 끊긴 PC"), ch.cwd.split("/").pop(), "Claude", t((MODE_OPTS.find((m) => m[0] === ch.agentMode) || MODE_OPTS[0])[1])].join(" · ");
 }
 
 // ── 데이터 ──
@@ -91,6 +133,8 @@ function upsert(ch) {
 export async function refreshChannels() {
   try { const r = await call("GET", ""); st.channels = r.channels || []; } catch (_) { /* 다음에 */ }
   st.loaded = true;
+  //  사이드바 배지(결정 필요 수)를 위해 할 일도 미리 읽어 둔다.
+  for (const c of st.channels) if (!st.items.has(c.id)) void loadItems(c.id, true);
   S.emit();
 }
 async function loadMessages(id) {
@@ -105,8 +149,8 @@ async function loadMessages(id) {
     S.emit();
   } catch (e) { toast(errText(e)); }
 }
-async function loadItems(id) {
-  try { const r = await call("GET", `/${id}/items`); st.items.set(id, r.items || []); draw(); S.emit(); } catch (_) { /* 다음에 */ }
+async function loadItems(id, quiet) {
+  try { const r = await call("GET", `/${id}/items`); st.items.set(id, r.items || []); if (!quiet) draw(); S.emit(); } catch (_) { /* 다음에 */ }
 }
 async function loadAutomations(id) {
   try { const r = await call("GET", `/${id}/automations`); st.automations.set(id, r.automations || []); draw(); } catch (_) { /* 다음에 */ }
@@ -129,8 +173,22 @@ function putMessage(m) {
   const i = list.findIndex((x) => x.id === m.id);
   if (i >= 0) list[i] = m; else { list.push(m); list.sort((a, b) => a.id - b.id); }
 }
-/** 사이드바 배지 — 끄지 않은 채널의 미읽음 합. */
-export function channelsUnread() { return st.channels.reduce((n, c) => n + (c.muted ? 0 : c.unreadCount || 0), 0); }
+async function templates() {
+  if (!st.templates) { try { st.templates = await call("GET", "/templates"); } catch (_) { st.templates = { templates: [], mcp: [] }; } }
+  return st.templates;
+}
+
+/** 사이드바 배지 — 끄지 않은 봇의 미읽음 + 결정 필요 합. */
+export function channelsUnread() { return st.channels.reduce((n, c) => n + (c.muted ? 0 : (c.unreadCount || 0)) + needsYou(c.id), 0); }
+/** 사이드바 "봇" 섹션이 그리는 행. */
+export function botsForSidebar() {
+  return st.channels.map((c) => ({
+    id: c.id, name: c.name, avatarHtml: botAvatarHtml(c, 28, badgeOf(c)), line: activityLine(c),
+    time: ago(c.lastMessageAt || c.createdAt), count: needsYou(c.id) || (c.muted ? 0 : c.unreadCount || 0),
+    active: state.view === "channels" && st.selected === c.id, needs: needsYou(c.id) > 0,
+  }));
+}
+export function botsLoaded() { return st.loaded; }
 
 /** ui-channel.js 의 channel_event. */
 export function applyChannelEvent(ev) {
@@ -160,33 +218,40 @@ export function applyChannelEvent(ev) {
 export function openChannels(channelId) {
   S.setView("channels");
   if (channelId != null) selectChannel(Number(channelId));
+  else if (st.selected == null && st.channels.length) selectChannel(st.channels[0].id);
   void refreshChannels();
   setTimeout(() => el?.focus?.(), 30);
 }
 export function closeChannels() { S.setView("workspace"); }
+export function openNewBot() { S.setView("channels"); openCreate(null); }
 function selectChannel(id) {
+  if (st.selected !== id) { st.refs = []; st.draft = ""; st.itemOpen = null; st.panel = "home"; }
   st.selected = id;
-  st.refs = []; st.draft = ""; st.tab = "chat";
   draw();
+  repaintSidebar();
   if (id != null) { void loadMessages(id); void loadItems(id); void loadAutomations(id); }
 }
 
-// ── 그리기 ──
+// ── 마운트 ──
 export function mountChannelsView(container) {
   el = container;
-  el.className = "channels-view tasks-view";
+  el.className = "channels-view bots-view";
   el.tabIndex = 0;
   el.addEventListener("click", onClick);
+  el.addEventListener("change", onChange);
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal) { if (st.selected != null && el.classList.contains("ch-narrow")) selectChannel(null); else closeChannels(); }
-    if (e.target.classList?.contains("ch-input") && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); }
+    if (e.key === "Escape" && !modal) { if (st.itemOpen != null) { st.itemOpen = null; draw(); } else closeChannels(); }
+    if (e.target.classList?.contains("bc-input") && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); }
+    if (e.target.classList?.contains("bp-reply-input") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault(); const v = e.target.value.trim(); if (v) void itemAnswer(e.target.dataset.n, { text: v });
+    }
   });
   el.addEventListener("input", (e) => {
-    if (e.target.classList?.contains("ch-item-input")) st.itemDrafts.set(e.target.dataset.n, e.target.value);
-    if (e.target.classList?.contains("ch-input")) {
+    if (e.target.classList?.contains("bp-reply-input")) st.itemDrafts.set(e.target.dataset.n, e.target.value);
+    if (e.target.classList?.contains("bc-input")) {
       st.draft = e.target.value;
-      e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
-      el.querySelector(".ch-send")?.classList.toggle("on", !!st.draft.trim());
+      e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 200) + "px";
+      el.querySelector(".bc-send")?.classList.toggle("on", !!st.draft.trim());
     }
   });
   void refreshChannels();
@@ -201,112 +266,95 @@ export function updateChannelsView() {
   draw();
 }
 
+// ── 그리기 ──
 let lastSig = "";
 function draw(scrollEnd) {
   if (!el || el.hidden) return;
-  const narrow = el.clientWidth && el.clientWidth < 760;
-  el.classList.toggle("ch-narrow", !!narrow);
   const ch = sel();
   const msgs = ch ? st.messages.get(ch.id) : null;
   const act = ch ? st.activity.get(ch.id) : null;
-  const sig = JSON.stringify([st.channels, st.selected, msgs, act, narrow, st.refs, i18n.getLang(), state.sidebarCollapsed, st.tab, ch ? st.items.get(ch.id) : null, ch ? st.automations.get(ch.id) : null, st.showClosed]);
+  const sig = JSON.stringify([st.channels.length, st.loaded, ch, msgs, act, st.refs, i18n.getLang(), st.panel, st.itemOpen, st.showClosed,
+    ch ? st.items.get(ch.id) : null, ch ? st.automations.get(ch.id) : null, [...st.openEvents], S.pcDevices().length]);
   if (sig === lastSig && !scrollEnd) return;
   lastSig = sig;
-  const body = el.querySelector(".ch-msgs");
+  const body = el.querySelector(".bc-msgs");
   const atBottom = !body || body.scrollTop + body.clientHeight >= body.scrollHeight - 80;
-  const focused = document.activeElement && document.activeElement.classList.contains("ch-input");
-  const focusedItem = document.activeElement && document.activeElement.classList.contains("ch-item-input") ? document.activeElement.dataset.n : null;
-  const top = `<div class="tv-top">` +
-    (narrow && ch ? `<button class="tv-back" data-act="back">${icons.chevronLeft({ size: 13 })}${esc(t("목록"))}</button>` : "") +
-    `<span class="tv-title">${esc(t("봇"))}</span><span class="is-grow"></span>` +
-    `<button class="ic-btn tv-ic" data-act="new" title="${esc(t("새 봇"))}">${icons.plus({ size: 15 })}</button></div>`;
-  const list = (!narrow || !ch) ? `<div class="ch-list">${listHtml()}</div>` : "";
-  const room = ch ? roomHtml(ch, msgs, act) : (narrow ? "" : `<div class="ch-room ch-empty-room">${esc(t("왼쪽에서 봇을 고르세요"))}</div>`);
-  el.innerHTML = top + `<div class="ch-body">${list}${room}</div>`;
-  const input = el.querySelector(".ch-input");
+  const focused = document.activeElement && document.activeElement.classList.contains("bc-input");
+  const focusedItem = document.activeElement && document.activeElement.classList.contains("bp-reply-input") ? document.activeElement.dataset.n : null;
+  if (!ch) { el.innerHTML = emptyHtml(); return; }
+  el.innerHTML = `<div class="bots-main">${chatHtml(ch, msgs, act)}</div><aside class="bots-panel">${panelHtml(ch)}</aside>`;
+  const input = el.querySelector(".bc-input");
   if (input) { input.value = st.draft; if (focused) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
-  el.querySelectorAll(".ch-item-input").forEach((x) => { x.value = st.itemDrafts.get(x.dataset.n) || ""; if (focusedItem === x.dataset.n) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } });
-  const nb = el.querySelector(".ch-msgs");
+  el.querySelectorAll(".bp-reply-input").forEach((x) => { x.value = st.itemDrafts.get(x.dataset.n) || ""; if (focusedItem === x.dataset.n) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } });
+  const nb = el.querySelector(".bc-msgs");
   if (nb && (atBottom || scrollEnd)) nb.scrollTop = nb.scrollHeight;
+  if (st.panel === "connect") void paintMcp(false);
 }
 
-function listHtml() {
-  if (st.loaded && !st.channels.length) {
-    return `<div class="ch-intro"><div class="ch-intro-ic">${avatar("B", 44)}</div>` +
-      `<div class="ch-intro-title">${esc(t("일을 맡길 봇을 만드세요"))}</div>` +
-      `<div class="ch-intro-sub">${esc(t("봇은 내 PC 에서 일하는 담당 에이전트예요. 서비스 알림(오류·CI·배포)을 받아 스스로 조사하고 카톡처럼 보고하며, 결정이 필요하면 물어봐요. 정해진 시각에 일을 시킬 수도 있어요."))}</div>` +
-      `<button class="btn primary" data-act="new">${esc(t("봇 만들기"))}</button></div>`;
-  }
-  return st.channels.map((c) => {
-    const dot = levelColor(c.lastLevel);
-    const a = st.activity.get(c.id);
-    const ast = a ? a.state : c.agentState;
-    const working = ast === "working" || ast === "waiting";
-    return `<button class="ch-row${c.id === st.selected ? " active" : ""}" data-ch="${c.id}">` +
-      `<span class="ch-av">${avatar(c.name, 32)}${needsYou(c.id) ? `<i style="background:var(--warn)"></i>` : (dot && c.unreadCount ? `<i style="background:${dot}"></i>` : "")}</span>` +
-      `<span class="ch-row-main"><span class="ch-row-top"><b class="${c.unreadCount ? "unread" : ""}">${esc(c.name)}</b>${c.muted ? `<span class="ch-muted">${esc(t("무음"))}</span>` : ""}<span class="is-grow"></span><span class="ch-time">${esc(clock(c.lastMessageAt || c.createdAt))}</span></span>` +
-      `<span class="ch-row-sub"><span class="ch-prev">${esc(working ? t("일하는 중이에요") : needsYou(c.id) ? t("결정이 필요한 일 {n}개", { n: needsYou(c.id) }) : (c.lastPreview || t("아직 대화가 없어요")))}</span>${c.unreadCount ? `<span class="wsr-badge">${c.unreadCount > 99 ? "99+" : c.unreadCount}</span>` : ""}</span></span></button>`;
-  }).join("");
+function emptyHtml() {
+  if (!st.loaded) return `<div class="bots-empty"><span class="bc-spin">${icons.loader({ size: 18 })}</span></div>`;
+  return `<div class="bots-empty"><div class="bots-empty-faces">${["A1", "E1", "M1"].map((a) => botAvatarHtml({ avatar: a }, 44)).join("")}</div>` +
+    `<h2>${esc(st.channels.length ? t("왼쪽에서 봇을 고르세요") : t("봇에게 일을 맡기세요"))}</h2>` +
+    `<p>${esc(t("봇은 내 PC 에서 일하는 담당 에이전트예요. 서비스 알림을 받아 스스로 조사하고 보고하며, 결정이 필요하면 물어봐요."))}</p>` +
+    `<div class="bots-empty-acts"><button class="btn primary" data-act="new">${icons.plus({ size: 13 })}<span>${esc(t("새 봇"))}</span></button>` +
+    `<button class="btn" data-act="templates">${icons.layoutTemplate({ size: 13 })}<span>${esc(t("템플릿에서"))}</span></button></div></div>`;
 }
 
-function roomHtml(ch, msgs, act) {
-  //  AI 상태는 agent 이벤트(act)가 정본 — 채널 사본의 agentState 는 읽음 처리 응답 등에 실려 늦게 도착할 수 있다(옛 값으로 덮지 않게).
+// ── 가운데: 홈 채팅 ──
+function chatHtml(ch, msgs, act) {
   const ast = act ? act.state : ch.agentState;
   const working = ast === "working";
   const waiting = ast === "waiting";
-  const head = `<div class="ch-head">${avatar(ch.name, 30)}<div class="ch-head-main"><b>${esc(ch.name)}</b>` +
-    `<span>${esc(ch.description || (ch.cwd ? `${t("작업 폴더")} · ${ch.cwd.split("/").pop()}` : t("일할 곳을 정하지 않았어요")))}${ch.muted ? ` · ${esc(t("무음"))}` : ""}</span></div>` +
-    `<button class="btn" data-act="connect">${icons.link({ size: 13 })}<span>${esc(t("연결"))}</span></button>` +
-    `<button class="ic-btn" data-act="settings" title="${esc(t("봇 설정"))}">${icons.dots({ size: 15 })}</button></div>`;
-  const n = needsYou(ch.id);
-  const tabs = `<div class="bot-tabs">${[["chat", t("대화")], ["items", n ? `${t("할 일")} ${n}` : t("할 일")], ["auto", t("자동화")]].map(([k, l]) =>
-    `<button class="bot-tab${st.tab === k ? " on" : ""}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join("")}</div>`;
-  if (st.tab === "items") return `<div class="ch-room">${head}${tabs}<div class="ch-msgs bot-pane">${itemsHtml(ch)}</div></div>`;
-  if (st.tab === "auto") return `<div class="ch-room">${head}${tabs}<div class="ch-msgs bot-pane">${autosHtml(ch)}</div></div>`;
-  const rows = !msgs ? `<div class="ch-loading">${esc(t("불러오는 중…"))}</div>` : msgs.map((m) => msgHtml(ch, m)).join("");
-  const bar = working || waiting ? `<div class="ch-agentbar"><span class="ch-pulse"></span><span class="ch-agentbar-t">${esc(waiting ? t("봇이 답을 기다려요") : (act && act.text ? `${t("일하는 중")} · ${act.text}` : t("일하는 중")))}</span>` +
-    (ch.threadId ? `<button class="btn ghost small" data-act="thread">${esc(t("대화 열기"))}</button>` : "") +
-    (working ? `<button class="btn ghost small" data-act="interrupt">${esc(t("중단"))}</button>` : "") + `</div>` : "";
-  const setup = !ch.deviceId || !ch.cwd ? `<button class="ch-setup" data-act="settings">${icons.monitor({ size: 14 })}<span>${esc(t("봇이 일할 PC·폴더를 정하세요"))}</span><b>${esc(t("정하기"))}</b></button>` : "";
+  const head = `<div class="bc-head">${botAvatarHtml(ch, 20)}<b>${esc(ch.name)}</b><span class="bc-sep">${esc(t("홈 채팅"))}</span><span class="is-grow"></span>` +
+    (ch.threadId ? `<button class="ic-btn" data-act="thread" title="${esc(t("전체 대화 열기"))}">${icons.messageSquare({ size: 14 })}</button>` : "") + `</div>`;
+  const rows = !msgs ? `<div class="bc-loading">${icons.loader({ size: 16 })}</div>`
+    : (msgs.length ? msgs.map((m) => msgHtml(ch, m)).join("") : `<div class="bc-hello">${botAvatarHtml(ch, 40)}<b>${esc(ch.name)}</b><span>${esc(ch.description || t("무엇이든 맡겨 보세요"))}</span></div>`);
+  const status = working || waiting ? `<div class="bc-status"><span class="bc-spin">${icons.loader({ size: 13 })}</span><span>${esc(waiting ? t("답을 기다려요") : (act && act.text ? act.text : t("일하는 중")))}</span>` +
+    (working ? `<button class="btn ghost small" data-act="interrupt">${icons.square({ size: 11 })}<span>${esc(t("멈추기"))}</span></button>` : "") + `</div>` : "";
+  const setup = !ch.deviceId || !ch.cwd ? `<button class="bc-setup" data-act="settings">${icons.monitor({ size: 14 })}<span>${esc(t("봇이 일할 PC·폴더를 정하세요"))}</span><b>${esc(t("정하기"))}</b></button>` : "";
   const refMsgs = (msgs || []).filter((m) => st.refs.includes(m.id));
-  const chips = refMsgs.length ? `<div class="ch-chips">${refMsgs.map((m) => `<span class="ch-chip">${levelColor(m.level) ? `<i style="background:${levelColor(m.level)}"></i>` : ""}<span>${esc(m.title || m.body || t("알림"))}</span><button data-act="unref" data-id="${m.id}">${icons.x({ size: 10 })}</button></span>`).join("")}</div>` : "";
-  const needsStrip = n ? `<button class="ch-setup" data-act="tab" data-tab="items"><i class="bot-dot"></i><span>${esc(t("결정이 필요한 일 {n}개", { n }))}</span><b>${esc(t("보기"))}</b></button>` : "";
-  const composer = `<div class="ch-composer">${setup}${needsStrip}${chips}<div class="ch-box"><textarea class="ch-input" rows="1" placeholder="${esc(ch.cwd ? t("{name}에게 메시지", { name: ch.name }) : t("먼저 일할 PC·폴더를 정하세요"))}"></textarea>` +
-    `<button class="ch-send${st.draft.trim() ? " on" : ""}" data-act="send" title="${esc(t("보내기"))}">${icons.arrowUp({ size: 14 })}</button></div></div>`;
-  return `<div class="ch-room">${head}${tabs}<div class="ch-msgs">${st.hasMore.get(ch.id) ? `<button class="btn ghost small ch-older" data-act="older">${esc(t("이전 알림 더 보기"))}</button>` : ""}${rows}</div>${bar}${composer}</div>`;
+  const chips = refMsgs.length ? `<div class="bc-chips">${refMsgs.map((m) => `<span class="bc-chip">${levelColor(m.level) ? `<i style="background:${levelColor(m.level)}"></i>` : ""}<span>${esc(m.title || m.body || t("알림"))}</span><button data-act="unref" data-id="${m.id}">${icons.x({ size: 10 })}</button></span>`).join("")}</div>` : "";
+  const composer = `<div class="bc-composer">${setup}${chips}<div class="bc-box"><textarea class="bc-input" rows="1" placeholder="${esc(t("{name}에게 무엇이든 맡기세요", { name: ch.name }))}"></textarea>` +
+    `<div class="bc-box-row"><span class="bc-model">${icons.claudeMark ? icons.claudeMark({ size: 12 }) : ""}<span>Claude</span></span><span class="is-grow"></span>` +
+    `<button class="bc-send${st.draft.trim() ? " on" : ""}" data-act="send" title="${esc(t("보내기"))}">${icons.sendUp({ size: 14, sw: 2.2 })}</button></div></div>` +
+    `<div class="bc-foot">${esc(runsOnText(ch))}</div></div>`;
+  return `${head}<div class="bc-msgs">${st.hasMore.get(ch.id) ? `<button class="btn ghost small bc-older" data-act="older">${esc(t("이전 대화 더 보기"))}</button>` : ""}<div class="bc-col">${rows}</div></div>${status}${composer}`;
 }
 
+function line(icon, html, extra) { return `<div class="bc-line${extra ? " " + extra : ""}"><span class="bc-line-ic">${icon}</span><span class="bc-line-t">${html}</span></div>`; }
+function itemTitle(chId, n) { const it = (st.items.get(chId) || []).find((x) => x.number === Number(n)); return it ? it.title : ""; }
 function msgHtml(ch, m) {
   if (m.role === "event") {
     const col = levelColor(m.level);
+    const opened = st.openEvents.has(m.id);
     const picked = st.refs.includes(m.id);
-    const mono = /\n\s+at |Error|Exception|Traceback/.test(m.body || "");
-    return `<div class="ch-ev${picked ? " picked" : ""}${col ? "" : " lv-none"}"${col ? ` style="--lv:${col}"` : ""}>` +
-      `<div class="ch-ev-top"><span class="ch-lv">${esc(t(LEVEL_TEXT[m.level || "info"] || "정보"))}</span>${m.source ? `<span class="ch-src">· ${esc(m.source)}</span>` : ""}<span class="is-grow"></span>` +
-      `${m.repeatCount > 1 ? `<span class="ch-rep">×${m.repeatCount}</span>` : ""}<span class="ch-time">${esc(clock(m.updatedAt || m.createdAt))}</span></div>` +
-      (m.title ? `<div class="ch-ev-title">${esc(m.title)}</div>` : "") +
-      (m.body ? `<pre class="ch-ev-body${mono ? " mono" : ""}">${esc(m.body)}</pre>` : "") +
-      ((m.fields || []).length ? `<div class="ch-fields">${m.fields.map((f) => `<span><em>${esc(f.label)}</em> ${esc(f.value)}</span>`).join("")}</div>` : "") +
-      `<div class="ch-ev-acts"><button class="btn small" data-act="ask" data-id="${m.id}">${picked ? icons.check({ size: 12 }) : icons.zap({ size: 12 })}<span>${esc(picked ? t("지시에 붙임") : t("봇에게 맡기기"))}</span></button>` +
-      (m.url ? `<button class="btn ghost small" data-act="url" data-url="${esc(m.url)}">${icons.external({ size: 12 })}<span>${esc(t("링크"))}</span></button>` : "") + `</div></div>`;
+    const head = `<button class="bc-ev-head" data-act="ev" data-id="${m.id}">${col ? `<i class="bc-dot" style="background:${col}"></i>` : ""}` +
+      `<span class="bc-src">${esc(m.source || t("웹훅"))}</span><span class="bc-sep">·</span><span class="bc-ev-title">${esc(m.title || (m.body || "").split("\n")[0] || t("알림"))}</span>` +
+      `${m.repeatCount > 1 ? `<span class="bc-rep">×${m.repeatCount}</span>` : ""}<span class="bc-time">${esc(clock(m.updatedAt || m.createdAt))}</span>${opened ? icons.chevronDown({ size: 12 }) : icons.chevronRight({ size: 12 })}</button>`;
+    const detail = opened ? `<div class="bc-ev-body">${m.body ? `<pre>${esc(m.body)}</pre>` : ""}` +
+      ((m.fields || []).length ? `<div class="bc-fields">${m.fields.map((f) => `<span><em>${esc(f.label)}</em> ${esc(f.value)}</span>`).join("")}</div>` : "") +
+      `<div class="bc-ev-acts"><button class="btn small" data-act="ask" data-id="${m.id}">${picked ? icons.check({ size: 12 }) : icons.reply({ size: 12 })}<span>${esc(picked ? t("지시에 붙임") : t("봇에게 맡기기"))}</span></button>` +
+      (m.url ? `<button class="btn ghost small" data-act="url" data-url="${esc(m.url)}">${icons.external({ size: 12 })}<span>${esc(t("열기"))}</span></button>` : "") + `</div></div>` : "";
+    return `<div class="bc-line bc-ev${picked ? " picked" : ""}"><span class="bc-line-ic">${icons.bellRing({ size: 14 })}</span><div class="bc-line-t">${head}${detail}</div></div>`;
   }
   if (m.role === "user" && m.meta && m.meta.auto) {
     const a = m.meta.auto;
-    const head = a.kind === "schedule" ? `${t("예약 실행")} · ${a.name || ""}` : a.kind === "event" ? `${t("자동 착수")} · ${a.name || ""}` : a.kind === "item" ? t("할 일 #{n} 에 답함", { n: a.number }) : t("자동 지시");
-    return `<details class="ch-autoline"><summary>${esc(head)} · ${esc(clock(m.createdAt))}</summary><pre>${esc(m.body || "")}</pre></details>`;
+    if (a.kind === "schedule") return line(icons.calendarClock({ size: 14 }), `<span class="bc-src">${esc(t("예약"))}</span><span class="bc-sep">·</span>${esc(a.name || "")}<span class="bc-time">${esc(clock(m.createdAt))}</span>`);
+    if (a.kind === "event") return line(icons.zap({ size: 14 }), `<span class="bc-src">${esc(t("자동 착수"))}</span><span class="bc-sep">·</span>${esc(a.name || "")}<span class="bc-time">${esc(clock(m.createdAt))}</span>`);
+    if (a.kind === "item") return line(icons.reply({ size: 14 }), `${esc(t("할 일에 답함"))} <button class="bc-item-chip" data-act="item" data-n="${a.number}">#${a.number}</button><span class="bc-time">${esc(clock(m.createdAt))}</span>`);
+    return line(icons.zap({ size: 14 }), esc(t("자동 지시")));
   }
-  if (m.role === "agent" && m.meta && m.meta.quiet) return `<div class="ch-sys">${esc(m.body || "")} · ${esc(clock(m.createdAt))}</div>`;
   if (m.role === "user") {
     const n = (m.meta && m.meta.refs && m.meta.refs.length) || 0;
-    return `<div class="ch-user"><div class="ch-bubble">${esc(m.body || "")}</div><div class="ch-meta">${n ? esc(t("알림 {n}개와 함께", { n })) + " · " : ""}${esc(clock(m.createdAt))}</div></div>`;
+    return `<div class="bc-user"><div class="bc-bubble">${esc(m.body || "")}</div>${n ? `<div class="bc-meta">${esc(t("알림 {n}개와 함께", { n }))}</div>` : ""}</div>`;
   }
   if (m.role === "agent") {
+    if (m.meta && m.meta.quiet) return line(icons.circleCheck({ size: 14 }), `<span class="bc-muted">${esc(m.body || t("확인함"))}</span><span class="bc-time">${esc(clock(m.createdAt))}</span>`, "muted");
     const tools = (m.meta && m.meta.tools) || 0;
     const items = (m.meta && m.meta.items) || [];
-    return `<div class="ch-agent bot-msg">${avatar(ch.name, 28)}<div class="bot-msg-main"><div class="ch-agent-h"><b${m.level === "error" ? ' class="err"' : ""}>${esc(ch.name)}</b><span>${tools ? esc(t("도구 {n}번", { n: tools })) + " · " : ""}${esc(clock(m.createdAt))}</span></div>` +
-      `<div class="ch-agent-body chat-md bot-bubble${m.level === "error" ? " err" : ""}">${renderMarkdown(m.body || "")}</div>` +
-      (items.length ? `<button class="btn small" data-act="tab" data-tab="items"><i class="bot-dot"></i><span>${esc(t("결정하러 가기"))}</span></button>` : "") +
-      (ch.threadId && ch.threadId === m.threadId ? `<button class="btn ghost small" data-act="thread">${icons.chat({ size: 12 })}<span>${esc(t("전체 대화 보기"))}</span></button>` : "") + `</div></div>`;
+    const worked = tools ? `<button class="bc-worked" data-act="thread">${esc(t("도구 {n}번 사용", { n: tools }))}${icons.chevronRight({ size: 12 })}</button>` : "";
+    return `<div class="bc-agent${m.level === "error" ? " err" : ""}">${worked}<div class="chat-md">${renderMarkdown(m.body || "")}</div>` +
+      items.map((n) => line('<i class="bc-dot needs"></i>', `${esc(t("결정을 물었어요"))} <button class="bc-item-chip" data-act="item" data-n="${n}">#${n} ${esc(itemTitle(ch.id, n))}</button>`)).join("") + `</div>`;
   }
   const req = m.meta && m.meta.event === "request" ? m.meta.request : null;
   if (req) {
@@ -319,105 +367,104 @@ function msgHtml(ch, m) {
       else if (req.kind === "question") acts = `<button class="btn small" data-act="thread">${esc(t("대화에서 답하기"))}</button>`;
       else acts = `<button class="btn primary small" data-act="allow" data-id="${m.id}">${esc(t("허용"))}</button><button class="btn small" data-act="deny" data-id="${m.id}">${esc(t("거절"))}</button><button class="btn ghost small" data-act="thread">${esc(t("자세히"))}</button>`;
     }
-    return `<div class="ch-req${pending ? " pending" : ""}"><div class="ch-req-top"><i></i><b>${esc(t(m.title || "AI 가 승인을 기다려요"))}</b><span class="is-grow"></span><span class="ch-time">${esc(pending ? clock(m.createdAt) : t(doneText))}</span></div>` +
-      (req.tool ? `<div class="ch-req-tool">${esc(req.tool)}</div>` : "") +
-      (req.summary ? `<pre class="ch-req-sum">${esc(req.summary)}</pre>` : "") + (q ? `<div class="ch-req-q">${esc(q.question)}</div>` : "") +
-      (acts ? `<div class="ch-req-acts">${acts}</div>` : "") + `</div>`;
+    return `<div class="bc-req${pending ? " pending" : ""}"><div class="bc-req-top"><i class="bc-dot${pending ? " needs" : ""}"></i><b>${esc(t(m.title || "승인을 기다려요"))}</b><span class="is-grow"></span><span class="bc-time">${esc(pending ? clock(m.createdAt) : t(doneText))}</span></div>` +
+      (req.tool ? `<div class="bc-req-tool">${esc(req.tool)}</div>` : "") + (req.summary ? `<pre class="bc-req-sum">${esc(req.summary)}</pre>` : "") +
+      (q ? `<div class="bc-req-q">${esc(q.question)}</div>` : "") + (acts ? `<div class="bc-req-acts">${acts}</div>` : "") + `</div>`;
   }
-  return `<div class="ch-sys${m.level === "error" ? " err" : ""}">${esc(m.body ? t(m.body) : "")} · ${esc(clock(m.createdAt))}</div>`;
+  return line(m.level === "error" ? '<i class="bc-dot" style="background:var(--error)"></i>' : '<i class="bc-dot muted"></i>', `<span class="bc-muted${m.level === "error" ? " err" : ""}">${esc(m.body ? t(m.body) : "")}</span><span class="bc-time">${esc(clock(m.createdAt))}</span>`, "muted");
 }
 
-// ── 할 일 ──
-function itemsHtml(ch) {
+// ── 오른쪽 패널 ──
+function panelHtml(ch) {
+  const n = needsYou(ch.id);
+  const tabs = `<div class="bp-tabs">${[["home", icons.house({ size: 13 }), t("홈"), n], ["auto", icons.calendarClock({ size: 13 }), t("자동화"), 0], ["connect", icons.plug({ size: 13 }), t("연결"), 0]]
+    .map(([k, ic, l, c]) => `<button class="bp-tab${st.panel === k ? " on" : ""}" data-act="panel" data-tab="${k}">${ic}<span>${esc(l)}</span>${c ? `<i class="bp-count">${c}</i>` : ""}</button>`).join("")}` +
+    `<span class="is-grow"></span><button class="ic-btn" data-act="settings" title="${esc(t("봇 설정"))}">${icons.ellipsis({ size: 15 })}</button></div>`;
+  let body = "";
+  if (st.panel === "auto") body = autosHtml(ch);
+  else if (st.panel === "connect") body = connectHtml(ch);
+  else if (st.itemOpen != null) body = itemDetailHtml(ch, st.itemOpen);
+  else body = homeHtml(ch);
+  return `${tabs}<div class="bp-body">${body}</div>`;
+}
+
+function homeHtml(ch) {
   const list = st.items.get(ch.id);
-  if (!list) return `<div class="ch-loading">${esc(t("불러오는 중…"))}</div>`;
-  const open = OPEN.flatMap((s) => list.filter((x) => x.status === s).sort((a, b) => b.number - a.number));
+  const head = `<div class="bp-bot">${botAvatarHtml(ch, 40)}<div class="bp-bot-main"><b>${esc(ch.name)}</b>${ch.description ? `<span>${esc(ch.description)}</span>` : ""}</div></div>` +
+    `<button class="bp-runs" data-act="settings">${icons.monitor({ size: 12 })}<span>${esc(runsOnText(ch))}</span></button>`;
+  if (!list) return head + `<div class="bc-loading">${icons.loader({ size: 16 })}</div>`;
+  const row = (it) => `<button class="bp-row${it.status === "needs_you" ? " needs" : ""}" data-act="item" data-n="${it.number}">` +
+    `<span class="bp-row-ic">${it.status === "needs_you" ? '<i class="bc-dot needs"></i>' : it.status === "in_progress" ? `<span class="bc-spin">${icons.loader({ size: 12 })}</span>` : it.status === "done" ? icons.circleCheck({ size: 13 }) : icons.circleDashed({ size: 13 })}</span>` +
+    `<span class="bp-row-t">${esc(it.title)}</span><span class="bp-row-n">#${it.number}</span></button>`;
+  let html = head;
+  let any = false;
+  for (const [s, label] of SECTIONS) {
+    const items = list.filter((x) => x.status === s).sort((a, b) => b.number - a.number);
+    if (!items.length) continue;
+    any = true;
+    html += s === "needs_you"
+      ? `<div class="bp-sec"><div class="bp-sec-h">${esc(t(label))}<i class="bp-count">${items.length}</i></div>${items.map(needCardHtml).join("")}</div>`
+      : `<div class="bp-sec"><div class="bp-sec-h">${esc(t(label))}</div>${items.map(row).join("")}</div>`;
+  }
   const closed = list.filter((x) => !OPEN.includes(x.status));
-  const card = (it) => {
-    const needs = it.status === "needs_you";
-    const done = !OPEN.includes(it.status);
-    const notes = (it.notes || []).slice(-4);
-    const who = (a) => (a === "owner" ? t("나") : a === "bot" ? ch.name : t("시스템"));
-    return `<div class="bot-item${needs ? " needs" : ""}${done ? " done" : ""}">` +
-      `<div class="bot-item-top">${needs ? '<i class="bot-dot"></i>' : ""}<span>#${it.number} · ${esc(t(STATUS_TEXT[it.status] || it.status))}</span><span class="is-grow"></span><span class="ch-time">${esc(clock(it.updatedAt))}</span></div>` +
-      `<div class="bot-item-title">${esc(it.title)}</div>` +
-      (it.doneMeans ? `<div class="bot-item-sub">${esc(t("완료 조건"))} · ${esc(it.doneMeans)}</div>` : "") +
-      (needs && it.ask ? `<div class="bot-ask"><div>${esc(it.ask.question)}</div>${(it.ask.options || []).length ? `<div class="bot-ask-opts">${it.ask.options.map((o, i) =>
-        `<button class="btn small${it.ask.recommended === i + 1 ? " primary" : ""}" data-act="item-opt" data-n="${it.number}" data-v="${esc(o)}">${esc(o)}${it.ask.recommended === i + 1 ? ` · ${esc(t("추천"))}` : ""}</button>`).join("")}</div>` : ""}</div>` : "") +
-      (notes.length ? `<div class="bot-notes">${notes.map((x) => `<div><em>${esc(who(x.actor))}</em><div class="chat-md">${renderMarkdown(x.text)}</div></div>`).join("")}</div>` : "") +
-      (!done ? `<div class="bot-item-reply"><textarea class="ch-item-input tk-input" rows="1" data-n="${it.number}" placeholder="${esc(needs ? t("직접 답하기") : t("봇에게 의견 남기기"))}"></textarea><button class="btn small" data-act="item-send" data-n="${it.number}">${esc(t("보내기"))}</button></div>` +
-        `<div class="bot-item-acts">${it.url ? `<button class="btn ghost small" data-act="url" data-url="${esc(it.url)}">${esc(t("링크"))}</button>` : ""}<span class="is-grow"></span>` +
-        `<button class="btn ghost small" data-act="item-status" data-n="${it.number}" data-s="canceled">${esc(t("취소"))}</button><button class="btn small" data-act="item-status" data-n="${it.number}" data-s="done">${esc(t("완료로"))}</button></div>` : "") +
-      `</div>`;
-  };
-  const empty = !open.length ? `<div class="bot-empty"><b>${esc(t("열린 할 일이 없어요"))}</b><span>${esc(t("봇이 맡은 일과 주인의 결정이 필요한 일이 여기에 쌓여요. 알림 자동 착수를 켜 두면 알림마다 할 일이 생겨요."))}</span></div>` : "";
-  return empty + open.map(card).join("") +
-    (closed.length ? `<button class="btn ghost small" data-act="closed">${esc(st.showClosed ? t("접기") : t("끝난 일 {n}개", { n: closed.length }))}</button>${st.showClosed ? closed.map(card).join("") : ""}` : "");
+  if (!any) html += `<div class="bp-none">${esc(t("열린 할 일이 없어요. 봇이 맡은 일과 결정이 필요한 일이 여기에 쌓여요."))}</div>`;
+  if (closed.length) html += `<div class="bp-sec"><button class="bp-sec-h fold" data-act="closed">${st.showClosed ? icons.chevronDown({ size: 12 }) : icons.chevronRight({ size: 12 })}${esc(t("끝난 일"))}<i class="bp-count">${closed.length}</i></button>${st.showClosed ? closed.map(row).join("") : ""}</div>`;
+  return html;
 }
 
-// ── 자동화 ──
+function askHtml(it) {
+  if (!it.ask) return "";
+  return `<div class="bp-ask"><div class="bp-ask-q"><i class="bc-dot needs"></i><span>${esc(it.ask.question)}</span></div>` +
+    ((it.ask.options || []).length ? `<div class="bp-ask-opts">${it.ask.options.map((o, i) => `<button class="bp-opt" data-act="item-opt" data-n="${it.number}" data-v="${esc(o)}">${esc(o)}${it.ask.recommended === i + 1 ? `<em>${esc(t("추천"))}</em>` : ""}</button>`).join("")}</div>` : "") +
+    `<div class="bp-reply">${icons.edit({ size: 12 })}<input class="bp-reply-input" data-n="${it.number}" placeholder="${esc(t("직접 답하기"))}"></div></div>`;
+}
+function needCardHtml(it) {
+  return `<div class="bp-need"><button class="bp-need-title" data-act="item" data-n="${it.number}"><span>#${it.number} ${esc(it.title)}</span>${icons.chevronRight({ size: 12 })}</button>${askHtml(it)}</div>`;
+}
+
+function itemDetailHtml(ch, n) {
+  const back = `<button class="bp-back" data-act="item-back">${icons.arrowLeft({ size: 13 })}<span>${esc(t("홈"))}</span></button>`;
+  const it = (st.items.get(ch.id) || []).find((x) => x.number === Number(n));
+  if (!it) return back;
+  const done = !OPEN.includes(it.status);
+  const who = (a) => (a === "owner" ? t("나") : a === "bot" ? ch.name : t("시스템"));
+  const pill = `<span class="bp-pill s-${it.status}">${it.status === "needs_you" ? '<i class="bc-dot needs"></i>' : ""}${esc(t(STATUS_TEXT[it.status] || it.status))}</span>`;
+  return back +
+    `<div class="bp-item-h"><span class="bp-item-n">#${it.number}</span> ${esc(it.title)}</div>` +
+    `<div class="bp-item-meta">${pill}<span>${esc(clock(it.createdAt))}</span></div>` +
+    (it.url ? `<div class="bp-links"><button class="bp-link" data-act="url" data-url="${esc(it.url)}">${icons.external({ size: 11 })}<span>${esc(it.url.replace(/^https?:\/\//, "").slice(0, 48))}</span></button></div>` : "") +
+    `<dl class="bp-kv"><dt>${esc(t("대화"))}</dt><dd><button class="bp-link" data-act="panel-chat">${icons.house({ size: 11 })}<span>${esc(t("홈 채팅"))}</span></button></dd>` +
+    (it.doneMeans ? `<dt>${esc(t("완료 조건"))}</dt><dd>${esc(it.doneMeans)}</dd>` : "") + `</dl>` +
+    `<div class="bp-sec-h">${esc(t("활동"))}</div><div class="bp-acts">` +
+    `<div class="bp-act"><span class="bp-act-ic">${icons.plus({ size: 11 })}</span><div class="bp-act-main"><b>${esc(ch.name)}</b> ${esc(t("할 일을 만들었어요"))}</div><span class="bc-time">${esc(clock(it.createdAt))}</span></div>` +
+    (it.notes || []).map((x) => `<div class="bp-act"><span class="bp-act-ic">${x.actor === "owner" ? icons.user({ size: 11 }) : x.actor === "bot" ? icons.bot({ size: 11 }) : '<i class="bc-dot muted"></i>'}</span><div class="bp-act-main"><b>${esc(who(x.actor))}</b><div class="chat-md">${renderMarkdown(x.text)}</div></div><span class="bc-time">${esc(clock(x.at))}</span></div>`).join("") +
+    `</div>` + (it.status === "needs_you" ? askHtml(it) : "") +
+    (!done ? `${it.status !== "needs_you" ? `<div class="bp-reply standalone"><input class="bp-reply-input" data-n="${it.number}" placeholder="${esc(t("봇에게 의견 남기기"))}"></div>` : ""}` +
+      `<div class="bp-item-acts"><button class="btn ghost small" data-act="item-status" data-n="${it.number}" data-s="canceled">${esc(t("취소"))}</button><button class="btn small" data-act="item-status" data-n="${it.number}" data-s="done">${icons.check({ size: 12 })}<span>${esc(t("완료로"))}</span></button></div>` : "");
+}
+
 function autosHtml(ch) {
   const list = st.automations.get(ch.id) || [];
-  return `<p class="ch-p">${esc(t("알림이 오면 할 일을 만들고 바로 착수하거나, 정해진 요일·시각에 일을 시켜요. 실행은 봇의 PC 에서, 결과는 이 방과 폰 알림으로 와요."))}</p>` +
-    (!ch.deviceId || !ch.cwd ? `<p class="ch-p warn">${esc(t("봇이 일할 PC·폴더를 정해야 자동화가 돌아가요"))}</p>` : "") +
-    list.map((a) => `<div class="bot-auto">` +
-      `<div class="bot-auto-top"><button class="bot-auto-main" data-act="auto-edit" data-id="${a.id}"><b>${esc(a.name)}</b><span>${esc(a.kind === "schedule" ? scheduleText(a.schedule) : eventText(a.filter))}` +
-      `${a.kind === "schedule" && a.enabled && a.nextRunAt ? ` · ${esc(t("다음"))} ${esc(clock(a.nextRunAt))}` : ""}${a.lastRunAt ? ` · ${esc(t("최근"))} ${esc(clock(a.lastRunAt))}` : ""}</span></button>` +
-      `<label class="switch"><input type="checkbox" data-act="auto-toggle" data-id="${a.id}"${a.enabled ? " checked" : ""}><span></span></label></div>` +
-      (a.prompt ? `<div class="bot-auto-prompt">${esc(a.prompt)}</div>` : "") +
-      `<div class="bot-item-acts"><span class="is-grow"></span><button class="btn ghost small" data-act="auto-del" data-id="${a.id}">${esc(t("지우기"))}</button><button class="btn small" data-act="auto-run" data-id="${a.id}">${esc(t("지금 실행"))}</button></div></div>`).join("") +
-    `<button class="btn" data-act="auto-new">${icons.plus({ size: 13 })}<span>${esc(t("자동화 추가"))}</span></button>`;
+  return `<p class="bp-p">${esc(t("알림이 오면 할 일을 만들고 바로 착수하거나, 정해진 요일·시각에 일을 시켜요."))}</p>` +
+    (!ch.deviceId || !ch.cwd ? `<p class="bp-p warn">${esc(t("봇이 일할 PC·폴더를 정해야 자동화가 돌아가요"))}</p>` : "") +
+    list.map((a) => `<div class="bp-auto${a.enabled ? "" : " off"}"><span class="bp-auto-ic">${a.kind === "schedule" ? icons.calendarClock({ size: 14 }) : icons.zap({ size: 14 })}</span>` +
+      `<button class="bp-auto-main" data-act="auto-edit" data-id="${a.id}"><b>${esc(a.name)}</b><span>${esc(a.kind === "schedule" ? scheduleText(a.schedule) : eventText(a.filter))}${a.kind === "schedule" && a.enabled && a.nextRunAt ? ` · ${esc(t("다음"))} ${esc(clock(a.nextRunAt))}` : ""}</span></button>` +
+      `<button class="ic-btn" data-act="auto-run" data-id="${a.id}" title="${esc(t("지금 실행"))}">${icons.play({ size: 12 })}</button>` +
+      `<label class="bp-switch" title="${esc(t("켜기"))}"><input type="checkbox" data-act="auto-toggle" data-id="${a.id}"${a.enabled ? " checked" : ""}><span></span></label></div>`).join("") +
+    `<button class="bp-add" data-act="auto-new">${icons.plus({ size: 13 })}<span>${esc(t("자동화 추가"))}</span></button>`;
 }
 
-async function itemAnswer(n, body) {
-  const ch = sel();
-  if (!ch) return;
-  try {
-    const r = await call("POST", `/${ch.id}/items/${n}/answer`, body, 40);
-    if (r.item) putItem(r.item);
-    if (body.text) { st.itemDrafts.delete(String(n)); toast(t("봇에게 전했어요")); }
-    draw();
-  } catch (e) { toast(errText(e)); void loadItems(ch.id); }
-}
-
-function openAutomation(ch, a) {
-  const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Seoul"; } catch (_) { return "Asia/Seoul"; } })();
-  const kind0 = a ? a.kind : "event";
-  const opt = (v, n, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(n)}</option>`;
-  const days = (a && a.schedule && a.schedule.days) || [1, 2, 3, 4, 5];
-  const m = modalShell(a ? t("자동화 고치기") : t("자동화 추가"),
-    (a ? "" : `<label class="ch-lbl">${esc(t("언제"))}</label><select class="tk-input" name="kind">${opt("event", t("알림이 오면"), kind0)}${opt("schedule", t("정해진 시각에"), kind0)}</select>`) +
-    `<label class="ch-lbl">${esc(t("이름"))}</label><input class="tk-input" name="name" maxlength="80" value="${esc(a ? a.name : "")}" placeholder="${esc(t("예: 오류가 오면 원인 조사"))}">` +
-    `<div class="k-event"><label class="ch-lbl">${esc(t("어떤 알림에"))}</label><select class="tk-input" name="minLevel">${MIN_LEVELS.map(([v, n]) => opt(v, t(n), (a && a.filter && a.filter.minLevel) || "error")).join("")}</select>` +
-    `<label class="ch-lbl">${esc(t("보낸 곳"))}</label><select class="tk-input" name="provider">${PROVIDERS.map(([v, n]) => opt(v, v ? n : t(n), (a && a.filter && a.filter.provider) || "")).join("")}</select>` +
-    `<div class="ch-hint">${esc(t("같은 문제(dedupeKey)가 반복되면 열린 할 일에 기록만 하고, 더 심각해졌을 때만 다시 깨워요. 10분에 6번까지만 자동 착수해요."))}</div></div>` +
-    `<div class="k-schedule"><label class="ch-lbl">${esc(t("요일"))}</label><div class="bot-days">${DAY_TEXT.map((d, i) => `<label><input type="checkbox" name="day" value="${i}"${days.includes(i) ? " checked" : ""}><span>${esc(t(d))}</span></label>`).join("")}</div>` +
-    `<label class="ch-lbl">${esc(t("시각(24시간)"))}</label><input class="tk-input" name="time" type="time" value="${esc((a && a.schedule && a.schedule.time) || "09:00")}" style="width:140px">` +
-    `<div class="ch-hint">${esc(t("시간대"))} · ${esc((a && a.schedule && a.schedule.tz) || tz)}</div></div>` +
-    `<label class="ch-lbl">${esc(t("봇에게 시킬 일"))}</label><textarea class="tk-input" name="prompt" rows="5" maxlength="4000" placeholder="${esc(t("예: 원인을 찾아 보고해. 코드는 내가 동의하기 전에는 고치지 마."))}">${esc(a ? a.prompt : "")}</textarea>` +
-    `<div class="ch-modal-f"><span class="is-grow"></span><button class="btn primary" data-save>${esc(t("저장"))}</button></div>`);
-  const kindOf = () => (a ? a.kind : m.querySelector("[name=kind]").value);
-  const sync = () => { m.querySelector(".k-event").hidden = kindOf() !== "event"; m.querySelector(".k-schedule").hidden = kindOf() !== "schedule"; };
-  sync();
-  m.querySelector("[name=kind]")?.addEventListener("change", sync);
-  m.querySelector("[data-save]").addEventListener("click", async (ev) => {
-    const kind = kindOf();
-    const body = { kind, name: m.querySelector("[name=name]").value.trim() || (kind === "schedule" ? t("예약 실행") : t("알림이 오면 착수")), prompt: m.querySelector("[name=prompt]").value.trim() };
-    if (kind === "schedule") {
-      const ds = [...m.querySelectorAll("[name=day]:checked")].map((x) => Number(x.value));
-      const time = m.querySelector("[name=time]").value;
-      if (!ds.length || !/^\d{2}:\d{2}$/.test(time)) { toast(t("요일과 시각을 정하세요")); return; }
-      body.schedule = { days: ds, time, tz: (a && a.schedule && a.schedule.tz) || tz };
-    } else {
-      const provider = m.querySelector("[name=provider]").value;
-      body.filter = { minLevel: m.querySelector("[name=minLevel]").value, ...(provider ? { provider } : {}) };
-    }
-    ev.target.disabled = true;
-    try {
-      const r = a ? await call("PATCH", `/${ch.id}/automations/${a.id}`, body) : await call("POST", `/${ch.id}/automations`, body);
-      putAuto(r.automation); closeModal(); draw(); toast(t("저장했어요"));
-    } catch (e) { ev.target.disabled = false; toast(errText(e)); }
-  });
+function connectHtml(ch) {
+  const copyRow = (label, value, key) => `<div class="bp-field"><label>${esc(label)}</label><button class="bp-copy mono" data-copy="${key}"><span>${esc(value)}</span>${icons.copy({ size: 12 })}</button></div>`;
+  return `<div class="bp-sec-h">${icons.webhook({ size: 12 })}${esc(t("받기 — 웹훅"))}</div>` +
+    `<p class="bp-p">${esc(t("이 주소로 POST 하면 봇에게 알림이 와요. GitHub·Linear·Sentry·Vercel 에 그대로 넣어도 각 서비스의 원래 모양을 알아서 읽어요."))}</p>` +
+    copyRow(t("웹훅 URL"), ch.webhookUrl, "url") +
+    `<div class="bp-btns"><button class="btn small" data-copy="guide">${icons.copy({ size: 12 })}<span>${esc(t("에이전트용 안내문 복사"))}</span></button><button class="btn small" data-act="test">${esc(t("테스트 알림"))}</button><button class="btn ghost small" data-act="docs">${esc(t("문서"))}</button></div>` +
+    `<label class="bp-check"><input type="checkbox" data-act="secret"${ch.webhookSecret ? " checked" : ""}><span>${esc(t("서명 검증"))}<em>${esc(t("켜면 서명이 맞는 요청만 받아요"))}</em></span></label>` +
+    (ch.webhookSecret ? copyRow(t("서명 비밀값(서비스의 Secret 칸에)"), ch.webhookSecret, "secret") : "") +
+    `<button class="btn ghost small" data-act="rotate">${esc(t("URL 새로 만들기"))}</button>` +
+    (ch.deviceId ? `<div class="bp-sec-h">${icons.plug({ size: 12 })}${esc(t("행동 — 공식 MCP"))}<span class="is-grow"></span><button class="btn ghost small" data-act="mcp-refresh">${esc(t("PC 에서 확인"))}</button></div>` +
+      `<p class="bp-p">${esc(t("각 서비스가 운영하는 MCP 서버를 봇의 PC 에 있는 claude 에 붙여요. 로그인 정보는 그 PC 에만 남아요."))}</p><div class="bp-mcp" data-mcp></div>` : "");
 }
 
 // ── 동작 ──
@@ -471,53 +518,112 @@ async function loadOlder() {
     draw();
   } catch (e) { toast(errText(e)); }
 }
+async function itemAnswer(n, body) {
+  const ch = sel();
+  if (!ch) return;
+  try {
+    const r = await call("POST", `/${ch.id}/items/${n}/answer`, body, 40);
+    if (r.item) putItem(r.item);
+    if (body.text) { st.itemDrafts.delete(String(n)); toast(t("봇에게 전했어요")); }
+    draw(); S.emit();
+  } catch (e) { toast(errText(e)); void loadItems(ch.id); }
+}
+async function copyText(v) { try { await navigator.clipboard.writeText(v); toast(t("복사했어요")); } catch (_) { toast(t("복사하지 못했어요")); } }
+
+let mcpServers = null;
+let mcpFor = null;
+async function paintMcp(refresh) {
+  const ch = sel();
+  const box = el && el.querySelector("[data-mcp]");
+  if (!ch || !box) return;
+  if (mcpFor !== ch.deviceId) { mcpServers = null; mcpFor = ch.deviceId; }
+  const { mcp: catalog } = await templates();
+  if (refresh) {
+    box.innerHTML = `<div class="bc-loading">${icons.loader({ size: 14 })}</div>`;
+    try { const r = await api.backApiAsync("POST", "/api/daemon/mcp", { method: "mcp.list", params: {}, hostDeviceId: ch.deviceId }, 100); mcpServers = r.servers || []; } catch (e) { toast(errText(e)); }
+  }
+  const find = (c) => (mcpServers || []).find((x) => x.name === c.id || (x.url && x.url.replace(/\/+$/, "") === c.url.replace(/\/+$/, "")));
+  const stText = (x) => (x.status === "connected" ? t("연결됨") : x.status === "needs_auth" ? t("로그인 필요") : x.status === "failed" ? t("연결 실패") : t("확인 필요"));
+  const cur = el && el.querySelector("[data-mcp]");
+  if (!cur) return;
+  cur.innerHTML = (catalog || []).map((c) => {
+    const x = mcpServers ? find(c) : null;
+    const dot = x ? `<i class="bc-dot" style="background:${x.status === "connected" ? "var(--success)" : x.status === "failed" ? "var(--error)" : "var(--warn)"}"></i><span class="bc-time">${esc(stText(x))}</span>` : "";
+    const act = mcpServers == null ? "" : !x ? `<button class="btn small" data-mcp-add="${esc(c.id)}">${esc(t("추가"))}</button>`
+      : (x.status === "needs_auth" || x.status === "failed") ? `<button class="btn small" data-mcp-login="${esc(x.name)}">${esc(t("로그인"))}</button>`
+      : `<button class="ic-btn" data-mcp-rm="${esc(x.name)}" title="${esc(t("지우기"))}">${icons.trash({ size: 13 })}</button>`;
+    return `<div class="bp-mcp-row"><div class="is-grow"><div class="bp-mcp-name"><b>${esc(c.name)}</b>${dot}</div><em>${esc(t(c.what))}</em></div>${act}</div>`;
+  }).join("");
+}
+async function mcpAct(kind, name) {
+  const ch = sel();
+  if (!ch) return;
+  const mcp = (method, params, secs) => api.backApiAsync("POST", "/api/daemon/mcp", { method, params, hostDeviceId: ch.deviceId }, secs);
+  try {
+    const { mcp: catalog } = await templates();
+    if (kind === "add") { const c = catalog.find((x) => x.id === name); await mcp("mcp.add", { name: c.id, url: c.url, transport: c.transport || "http" }, 60); toast(t("PC 에 추가했어요. 로그인이 필요하면 로그인하세요")); }
+    else if (kind === "login") { await mcp("mcp.loginStart", { name, browser: true }, 30); toast(t("PC 의 브라우저에서 로그인을 마치세요")); }
+    else if (kind === "rm") await mcp("mcp.remove", { name }, 60);
+  } catch (e) { toast(errText(e)); }
+  await paintMcp(true);
+}
+
+function onChange(e) {
+  const b = e.target;
+  const ch = sel();
+  if (!ch) return;
+  if (b.dataset.act === "auto-toggle") {
+    call("PATCH", `/${ch.id}/automations/${b.dataset.id}`, { enabled: b.checked }).then((r) => { putAuto(r.automation); draw(); }).catch((err) => { toast(errText(err)); draw(); });
+  } else if (b.dataset.act === "secret") {
+    call("PATCH", `/${ch.id}`, { webhookSecret: b.checked ? true : null }).then((r) => { upsert(r.channel); draw(); }).catch((err) => toast(errText(err)));
+  }
+}
 
 function onClick(e) {
-  const row = e.target.closest(".ch-row");
-  if (row) { selectChannel(Number(row.dataset.ch)); return; }
-  const b = e.target.closest("[data-act]");
-  if (!b) return;
   const ch = sel();
+  const cp = e.target.closest("[data-copy]");
+  if (cp && ch) { const k = cp.dataset.copy; void copyText(k === "url" ? ch.webhookUrl : k === "secret" ? ch.webhookSecret : agentGuideText(ch)); return; }
+  const add = e.target.closest("[data-mcp-add]"); if (add) { void mcpAct("add", add.dataset.mcpAdd); return; }
+  const lg = e.target.closest("[data-mcp-login]"); if (lg) { void mcpAct("login", lg.dataset.mcpLogin); return; }
+  const rm = e.target.closest("[data-mcp-rm]"); if (rm) { void mcpAct("rm", rm.dataset.mcpRm); return; }
+  const b = e.target.closest("[data-act]");
+  if (!b || b.tagName === "INPUT") return;
   switch (b.dataset.act) {
-    case "new": openSettings(null); break;
-    case "back": selectChannel(null); break;
+    case "new": openCreate(null); break;
+    case "templates": void openTemplates(); break;
     case "settings": if (ch) openSettings(ch); break;
-    case "connect": if (ch) openConnect(ch); break;
     case "send": void send(); break;
     case "thread": openThread(); break;
     case "older": void loadOlder(); break;
     case "interrupt": if (ch) call("POST", `/${ch.id}/interrupt`).catch((err) => toast(errText(err))); break;
-    case "url": import("./api.js").then((m) => m.api.openExternal ? m.api.openExternal(b.dataset.url) : window.open(b.dataset.url, "_blank")).catch(() => {}); break;
+    case "url": open(b.dataset.url); break;
+    case "docs": if (ch) open(docsUrlOf(ch.webhookUrl)); break;
+    case "test": if (ch) call("POST", `/${ch.id}/test`).then(() => toast(t("테스트 알림을 보냈어요"))).catch((err) => toast(errText(err))); break;
+    case "rotate": if (ch) confirmDialog({ title: t("웹훅 URL 을 새로 만들까요?"), message: t("지금 URL 을 쓰는 서비스는 더 이상 보낼 수 없어요. 새 URL 로 바꿔 넣어야 해요."), confirmLabel: t("새로 만들기") })
+      .then(() => call("POST", `/${ch.id}/token`)).then((r) => { upsert(r.channel); draw(); toast(t("새 URL 을 만들었어요")); }).catch((err) => toast(errText(err))); break;
+    case "mcp-refresh": void paintMcp(true); break;
     case "unref": st.refs = st.refs.filter((x) => x !== Number(b.dataset.id)); draw(); break;
+    case "ev": { const id = Number(b.dataset.id); if (st.openEvents.has(id)) st.openEvents.delete(id); else st.openEvents.add(id); draw(); break; }
     case "ask": {
       const id = Number(b.dataset.id);
       if (!st.refs.includes(id)) st.refs = [...st.refs, id].slice(-5);
       if (!st.draft.trim()) st.draft = t("이 알림 원인을 찾아서 고쳐 줘");
       draw();
-      const input = el.querySelector(".ch-input");
+      const input = el.querySelector(".bc-input");
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
-      el.querySelector(".ch-send")?.classList.toggle("on", !!st.draft.trim());
+      el.querySelector(".bc-send")?.classList.toggle("on", !!st.draft.trim());
       break;
     }
-    case "tab": st.tab = b.dataset.tab; draw(true); break;
+    case "panel": st.panel = b.dataset.tab; st.itemOpen = null; draw(); break;
+    case "panel-chat": el.querySelector(".bc-input")?.focus(); break;
+    case "item": st.panel = "home"; st.itemOpen = Number(b.dataset.n); draw(); break;
+    case "item-back": st.itemOpen = null; draw(); break;
     case "closed": st.showClosed = !st.showClosed; draw(); break;
     case "item-opt": void itemAnswer(b.dataset.n, { text: b.dataset.v }); break;
-    case "item-send": { const v = (st.itemDrafts.get(b.dataset.n) || "").trim(); if (v) void itemAnswer(b.dataset.n, { text: v }); break; }
     case "item-status": void itemAnswer(b.dataset.n, { status: b.dataset.s }); break;
     case "auto-new": if (ch) openAutomation(ch, null); break;
     case "auto-edit": { const a = ch && (st.automations.get(ch.id) || []).find((x) => x.id === Number(b.dataset.id)); if (a) openAutomation(ch, a); break; }
-    case "auto-toggle": {
-      const a = ch && (st.automations.get(ch.id) || []).find((x) => x.id === Number(b.dataset.id));
-      if (a) call("PATCH", `/${ch.id}/automations/${a.id}`, { enabled: b.checked }).then((r) => { putAuto(r.automation); draw(); }).catch((err) => { toast(errText(err)); draw(); });
-      break;
-    }
     case "auto-run": if (ch) call("POST", `/${ch.id}/automations/${b.dataset.id}/run`, null, 75).then(() => toast(t("봇에게 맡겼어요"))).catch((err) => toast(errText(err))); break;
-    case "auto-del": {
-      const a = ch && (st.automations.get(ch.id) || []).find((x) => x.id === Number(b.dataset.id));
-      if (a) confirmDialog({ title: t("이 자동화를 지울까요?"), message: a.name, confirmLabel: t("지우기") }).then(() => call("DELETE", `/${ch.id}/automations/${a.id}`))
-        .then(() => { st.automations.set(ch.id, (st.automations.get(ch.id) || []).filter((x) => x.id !== a.id)); draw(); }).catch((err) => toast(errText(err)));
-      break;
-    }
     case "allow": void respond(b.dataset.id, "allow"); break;
     case "deny": void respond(b.dataset.id, "deny"); break;
     case "answer": {
@@ -530,174 +636,189 @@ function onClick(e) {
   }
 }
 
-// ── 모달(설정·연동) ──
+// ── 대화상자 ──
 function closeModal() { if (modal) { modal.remove(); modal = null; } }
-function modalShell(title, inner) {
+function modalShell(title, inner, cls) {
   closeModal();
   modal = document.createElement("div");
   modal.className = "ch-modal-bd";
-  modal.innerHTML = `<div class="ch-modal" role="dialog"><div class="ch-modal-h"><b>${esc(title)}</b><button class="ic-btn" data-x>${icons.x({ size: 13 })}</button></div><div class="ch-modal-b">${inner}</div></div>`;
+  modal.innerHTML = `<div class="ch-modal bm-modal ${cls || ""}" role="dialog"><div class="ch-modal-h"><b>${esc(title)}</b><button class="ic-btn" data-x>${icons.x({ size: 13 })}</button></div><div class="ch-modal-b">${inner}</div></div>`;
   modal.addEventListener("mousedown", (e) => { if (e.target === modal) closeModal(); });
   modal.querySelector("[data-x]").addEventListener("click", closeModal);
   modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeModal(); el?.focus?.(); } });
   document.body.appendChild(modal);
   return modal;
 }
-
-function openSettings(ch) {
-  const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
-  let deviceId = ch ? ch.deviceId : (pcs.length ? Number(S.activeDeviceId() || pcs[0].id) : null);
-  const foldersOf = (dev) => (dev ? S.workspacesForDevice(dev) : []).filter((w) => w.localPath && !/\/\.codingpt\//.test(w.localPath))
+function opt(v, n, cur) { return `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(n)}</option>`; }
+function foldersOf(dev) {
+  return (dev ? S.workspacesForDevice(dev) : []).filter((w) => w.localPath && !/\/\.codingpt\//.test(w.localPath))
     .map((w) => ({ cwd: w.localPath, name: S.wsDisplayName(w) })).filter((x, i, a) => a.findIndex((y) => y.cwd === x.cwd) === i);
-  const opt = (v, n, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(n)}</option>`;
-  const folderSel = (dev, cur) => {
-    const f = foldersOf(dev);
-    if (!f.length) return `<div class="ch-hint">${esc(t("이 PC 에 워크스페이스가 없어요. 사이드바에서 먼저 추가하세요"))}</div>`;
-    return `<select class="tk-input" name="cwd">${f.map((x) => opt(x.cwd, `${x.name} — ${x.cwd}`, cur || f[0].cwd)).join("")}</select>`;
-  };
-  const m = modalShell(ch ? t("봇 설정") : t("새 봇"),
-    (!ch ? `<label class="ch-lbl">${esc(t("무슨 일을 맡길까요"))}</label><select class="tk-input" name="template"><option value="">${esc(t("빈 봇 — 알림을 받고, 시키는 일을 해요"))}</option></select><div class="ch-hint bot-tpl-line"></div>` : "") +
-    `<label class="ch-lbl">${esc(t("이름"))}</label><input class="tk-input" name="name" maxlength="60" placeholder="${esc(t("예: 쇼핑몰 장애봇"))}" value="${esc(ch ? ch.name : "")}">` +
-    `<label class="ch-lbl">${esc(t("봇이 일할 PC"))}</label><select class="tk-input" name="device">${opt("", t("정하지 않음(알림만 받기)"), deviceId == null ? "" : deviceId)}${pcs.map((d) => opt(d.id, `${d.name}${d.online ? "" : ` (${t("꺼져 있음")})`}`, deviceId)).join("")}</select>` +
-    `<div class="ch-dev-only"><label class="ch-lbl">${esc(t("프로젝트 폴더"))}</label><div class="ch-folder">${folderSel(deviceId, ch && ch.cwd)}</div>` +
-    `<label class="ch-lbl">${esc(t("봇의 권한"))}</label><select class="tk-input" name="mode">${MODE_OPTS.map(([v, n]) => opt(v, t(n), (ch && ch.agentMode) || "default")).join("")}</select>` +
-    `<label class="ch-check"><input type="checkbox" name="worktree"${ch && ch.useWorktree ? " checked" : ""}><span>${esc(t("새 브랜치에서 작업"))}<em>${esc(t("지금 작업 중인 폴더를 건드리지 않아요(git 저장소만)"))}</em></span></label></div>` +
-    `<label class="ch-check"><input type="checkbox" name="muted"${ch && ch.muted ? " checked" : ""}><span>${esc(t("푸시 끄기"))}<em>${esc(t("알림은 쌓이고 폰은 울리지 않아요"))}</em></span></label>` +
-    (ch ? `<label class="ch-lbl">${esc(t("성격·일하는 방식(SOUL)"))}</label><textarea class="tk-input" name="soul" rows="5" maxlength="8000" placeholder="${esc(t("비워 두면 봇이 첫 일을 마친 뒤 스스로 적어요"))}">${esc(ch.soul || "")}</textarea>` +
-      `<label class="ch-lbl">${esc(t("기억(MEMORY)"))}</label><textarea class="tk-input mono" name="memory" rows="5" placeholder="${esc(t("봇이 대화에서 배운 규칙·선호가 줄 단위로 쌓여요. 직접 고쳐도 돼요"))}">${esc(ch.memory || "")}</textarea>` : "") +
-    `<div class="ch-modal-f">${ch ? `<button class="btn ghost danger" data-del>${esc(t("봇 지우기"))}</button>` : ""}<span class="is-grow"></span><button class="btn primary" data-save>${esc(ch ? t("저장") : t("만들기"))}</button></div>`);
-  const devOnly = m.querySelector(".ch-dev-only");
-  devOnly.hidden = deviceId == null;
-  m.querySelector("[name=device]").addEventListener("change", (e) => {
-    deviceId = e.target.value ? Number(e.target.value) : null;
-    devOnly.hidden = deviceId == null;
-    m.querySelector(".ch-folder").innerHTML = folderSel(deviceId, null);
+}
+/** 실행 위치 — PC · 폴더 · 권한 드롭다운 세 개(Orca "Runs on"). */
+function runsOnFields(deviceId, cwd, mode) {
+  const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
+  const stale = deviceId != null && !pcs.some((d) => String(d.id) === String(deviceId));
+  const f = foldersOf(deviceId);
+  return `<div class="bm-runs"><label class="bm-lbl">${esc(t("실행 위치"))}</label><div class="bm-runs-row">` +
+    `<select class="tk-input" name="device">${opt("", t("정하지 않음 — 알림만 받기"), deviceId == null ? "" : deviceId)}${stale ? opt(deviceId, t("연결이 끊긴 PC"), deviceId) : ""}${pcs.map((d) => opt(d.id, `${d.name}${d.online ? "" : ` (${t("꺼져 있음")})`}`, deviceId)).join("")}</select>` +
+    `<select class="tk-input" name="cwd"${deviceId == null ? " disabled" : ""}>${f.length ? f.map((x) => opt(x.cwd, x.name, cwd || f[0].cwd)).join("") : opt("", deviceId == null ? t("폴더") : t("워크스페이스가 없어요"), "")}${cwd && !f.some((x) => x.cwd === cwd) ? opt(cwd, cwd.split("/").pop(), cwd) : ""}</select>` +
+    `<select class="tk-input" name="mode"${deviceId == null ? " disabled" : ""}>${MODE_OPTS.map(([v, n]) => opt(v, t(n), mode || "default")).join("")}</select></div></div>`;
+}
+function bindRunsOn(m) {
+  const dev = m.querySelector("[name=device]");
+  dev.addEventListener("change", () => {
+    const d = dev.value ? Number(dev.value) : null;
+    m.querySelector(".bm-runs").outerHTML = runsOnFields(d, null, m.querySelector("[name=mode]").value);
+    bindRunsOn(m);
   });
-  setTimeout(() => m.querySelector("[name=name]").focus(), 20);
-  const tplSel = m.querySelector("[name=template]");
-  let tpls = [];
-  if (tplSel) {
-    call("GET", "/templates").then((r) => {
-      tpls = r.templates || [];
-      tplSel.insertAdjacentHTML("beforeend", tpls.map((x) => `<option value="${esc(x.id)}">${esc(t(x.name))}</option>`).join(""));
-    }).catch(() => {});
-    tplSel.addEventListener("change", () => {
-      const x = tpls.find((y) => y.id === tplSel.value);
-      m.querySelector(".bot-tpl-line").textContent = x ? [t(x.line), ...x.events.map((e) => t(e)), ...x.schedules.map((e) => t(e))].join(" · ") : "";
-      const nm = m.querySelector("[name=name]");
-      if (x && !nm.value.trim()) nm.value = t(x.name);
+}
+function readRunsOn(m) {
+  const d = m.querySelector("[name=device]").value;
+  const deviceId = d ? Number(d) : null;
+  return { deviceId, cwd: deviceId ? (m.querySelector("[name=cwd]").value || null) : null, agentMode: m.querySelector("[name=mode]").value };
+}
+function pictureButton(avatar) {
+  return `<button type="button" class="bm-pic" data-pic title="${esc(t("프로필 바꾸기"))}">${botAvatarHtml({ avatar }, 56)}<i class="bm-pic-edit">${icons.edit({ size: 11 })}</i></button>`;
+}
+function bindPicture(m, get, set) {
+  m.querySelector("[data-pic]").addEventListener("click", (e) => {
+    e.preventDefault();
+    const prev = m.querySelector(".bm-pics");
+    if (prev) { prev.remove(); return; }
+    const pop = document.createElement("div");
+    pop.className = "bm-pics";
+    pop.innerHTML = MASCOTS.map((a) => `<button type="button" data-a="${a}" class="${get() === a ? "on" : ""}">${botAvatarHtml({ avatar: a }, 40)}</button>`).join("");
+    pop.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-a]"); if (!b) return;
+      set(b.dataset.a);
+      m.querySelector("[data-pic]").outerHTML = pictureButton(b.dataset.a);
+      pop.remove();
+      bindPicture(m, get, set);
     });
-  }
+    m.querySelector(".bm-head").after(pop);
+  });
+}
+
+/** 새 봇(Orca NewBotDialog): 사진·이름(제목형) · 목적 · 실행 위치 · 푸터 [템플릿][만들기]. tpl = 템플릿에서 왔으면. */
+function openCreate(tpl) {
+  const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
+  let avatar = MASCOTS[Math.floor(Math.random() * MASCOTS.length)];
+  const deviceId = pcs.length ? Number(S.activeDeviceId() || pcs[0].id) : null;
+  const m = modalShell(t("새 봇"),
+    `<div class="bm-head">${pictureButton(avatar)}<input class="bm-name" name="name" maxlength="60" placeholder="${esc(t("이름"))}" value="${esc(tpl ? t(tpl.name) : "")}" autocomplete="off" spellcheck="false"></div>` +
+    `<textarea class="tk-input bm-purpose" name="purpose" rows="2" maxlength="300" placeholder="${esc(t("무슨 일을 맡길까요? 예: 결제 서버 오류가 오면 원인을 찾아 보고"))}">${esc(tpl ? t(tpl.line) : "")}</textarea>` +
+    (tpl ? `<div class="bm-tpl">${icons.layoutTemplate({ size: 12 })}<span>${esc(t(tpl.name))}</span>${[...tpl.events, ...tpl.schedules].map((x) => `<em>${esc(t(x))}</em>`).join("")}</div>` : "") +
+    runsOnFields(deviceId, null, "default") +
+    `<div class="ch-modal-f">${tpl ? "" : `<button class="btn ghost" data-tpl>${icons.layoutTemplate({ size: 13 })}<span>${esc(t("템플릿"))}</span></button>`}<span class="is-grow"></span><button class="btn primary" data-save>${esc(t("만들기"))}</button></div>`, "bm-create");
+  bindRunsOn(m);
+  bindPicture(m, () => avatar, (a) => { avatar = a; });
+  setTimeout(() => m.querySelector("[name=name]").focus(), 20);
+  m.querySelector("[data-tpl]")?.addEventListener("click", () => { void openTemplates(); });
+  const save = async (ev) => {
+    if (ev) ev.preventDefault();
+    const nm = m.querySelector("[name=name]");
+    const name = nm.value.trim();
+    if (!name) { nm.classList.add("invalid"); nm.focus(); return; }
+    const body = { name, description: m.querySelector("[name=purpose]").value.trim() || undefined, avatar, ...readRunsOn(m) };
+    if (tpl) { body.template = tpl.id; try { body.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (_) { /* noop */ } }
+    const btn = m.querySelector("[data-save]"); btn.disabled = true;
+    try {
+      const r = await call("POST", "", body);
+      upsert(r.channel); closeModal(); selectChannel(r.channel.id); S.emit();
+    } catch (e) { btn.disabled = false; toast(errText(e)); }
+  };
+  m.querySelector("[data-save]").addEventListener("click", save);
+  m.querySelector("[name=name]").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) void save(e); });
+}
+
+/** 템플릿 갤러리 — 카드에서 고르면 새 봇 대화상자가 채워져 열린다. */
+async function openTemplates() {
+  const { templates: list } = await templates();
+  const m = modalShell(t("템플릿"),
+    `<div class="bm-gallery">${(list || []).map((x) => `<button class="bm-card" data-id="${esc(x.id)}"><b>${esc(t(x.name))}</b><span>${esc(t(x.line))}</span>` +
+      `<em>${[...x.events, ...x.schedules].map((y) => esc(t(y))).join(" · ") || esc(t("직접 시킬 때만 일해요"))}</em></button>`).join("")}</div>`, "bm-wide");
+  m.querySelector(".bm-gallery").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-id]"); if (!b) return;
+    openCreate((list || []).find((x) => x.id === b.dataset.id));
+  });
+}
+
+/** 봇 설정 — 사진·이름·목적 · 실행 위치 · 브랜치·푸시 · 성격·기억(접힘) · 지우기. */
+function openSettings(ch) {
+  let avatar = ch.avatar;
+  const m = modalShell(t("봇 설정"),
+    `<div class="bm-head">${pictureButton(avatar)}<input class="bm-name" name="name" maxlength="60" value="${esc(ch.name)}" autocomplete="off" spellcheck="false"></div>` +
+    `<textarea class="tk-input bm-purpose" name="purpose" rows="2" maxlength="300" placeholder="${esc(t("무슨 일을 맡길까요?"))}">${esc(ch.description || "")}</textarea>` +
+    runsOnFields(ch.deviceId, ch.cwd, ch.agentMode) +
+    `<label class="bp-check"><input type="checkbox" name="worktree"${ch.useWorktree ? " checked" : ""}><span>${esc(t("새 브랜치에서 작업"))}<em>${esc(t("지금 작업 중인 폴더를 건드리지 않아요(git 저장소만)"))}</em></span></label>` +
+    `<label class="bp-check"><input type="checkbox" name="muted"${ch.muted ? " checked" : ""}><span>${esc(t("푸시 끄기"))}<em>${esc(t("알림은 쌓이고 폰은 울리지 않아요"))}</em></span></label>` +
+    `<details class="bm-more"><summary>${esc(t("성격·기억"))}</summary>` +
+    `<label class="bm-lbl">${esc(t("성격·일하는 방식(SOUL)"))}</label><textarea class="tk-input" name="soul" rows="5" maxlength="8000" placeholder="${esc(t("비워 두면 봇이 첫 일을 마친 뒤 스스로 적어요"))}">${esc(ch.soul || "")}</textarea>` +
+    `<label class="bm-lbl">${esc(t("기억(MEMORY)"))}</label><textarea class="tk-input mono" name="memory" rows="5" placeholder="${esc(t("봇이 배운 규칙·선호가 줄 단위로 쌓여요"))}">${esc(ch.memory || "")}</textarea></details>` +
+    `<div class="ch-modal-f"><button class="btn ghost danger" data-del>${esc(t("봇 지우기"))}</button><span class="is-grow"></span><button class="btn primary" data-save>${esc(t("저장"))}</button></div>`);
+  bindRunsOn(m);
+  bindPicture(m, () => avatar, (a) => { avatar = a; });
   m.querySelector("[data-save]").addEventListener("click", async (ev) => {
     const name = m.querySelector("[name=name]").value.trim();
     if (!name) { m.querySelector("[name=name]").focus(); return; }
-    const cwdEl = m.querySelector("[name=cwd]");
     const body = {
-      name, deviceId, cwd: deviceId && cwdEl ? cwdEl.value : null,
-      agentMode: m.querySelector("[name=mode]").value, useWorktree: m.querySelector("[name=worktree]").checked, muted: m.querySelector("[name=muted]").checked,
+      name, description: m.querySelector("[name=purpose]").value.trim() || null, avatar, ...readRunsOn(m),
+      useWorktree: m.querySelector("[name=worktree]").checked, muted: m.querySelector("[name=muted]").checked,
+      soul: m.querySelector("[name=soul]").value.trim() || null, memory: m.querySelector("[name=memory]").value.trim() || null,
     };
-    if (ch) { body.soul = m.querySelector("[name=soul]").value.trim() || null; body.memory = m.querySelector("[name=memory]").value.trim() || null; }
-    else if (tplSel && tplSel.value) { body.template = tplSel.value; try { body.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (_) { /* noop */ } }
     ev.target.disabled = true;
-    try {
-      const r = ch ? await call("PATCH", `/${ch.id}`, body) : await call("POST", "", body);
-      upsert(r.channel);
-      closeModal();
-      if (!ch) { selectChannel(r.channel.id); openConnect(r.channel); } else { toast(t("저장했어요")); draw(); }
-    } catch (e) { ev.target.disabled = false; toast(errText(e)); }
+    try { const r = await call("PATCH", `/${ch.id}`, body); upsert(r.channel); closeModal(); toast(t("저장했어요")); draw(); S.emit(); }
+    catch (e) { ev.target.disabled = false; toast(errText(e)); }
   });
-  m.querySelector("[data-del]")?.addEventListener("click", async () => {
+  m.querySelector("[data-del]").addEventListener("click", async () => {
     const ok = await confirmDialog({ title: t("이 봇을 지울까요?"), message: t("웹훅 URL 도 더 이상 받지 않아요. 대화·할 일·자동화도 함께 지워져요."), confirmLabel: t("지우기") });
     if (!ok) return;
     try {
       await call("DELETE", `/${ch.id}`);
       st.channels = st.channels.filter((c) => c.id !== ch.id);
-      st.selected = null; closeModal(); draw(); S.emit();
+      st.selected = st.channels[0] ? st.channels[0].id : null;
+      closeModal(); draw(); S.emit();
     } catch (e) { toast(errText(e)); }
   });
 }
 
-function openConnect(ch) {
-  const curl = `curl -X POST "${ch.webhookUrl}" -H 'Content-Type: application/json' -d '{"title":"테스트","text":"CodingPT 알림 연결 확인","level":"info"}'`;
-  const block = (title, sub, value, key, mono) => `<div class="ch-cblock"><b>${esc(title)}</b><em>${esc(sub)}</em>` +
-    `<button class="ch-copy${mono ? " mono" : ""}" data-copy="${key}"><span>${esc(value)}</span>${icons.copy({ size: 13 })}</button></div>`;
-  const m = modalShell(t("연결"),
-    `<p class="ch-p">${esc(t("이 URL 로 POST 하면 봇에게 알림이 와요. 무엇을 언제 보낼지는 서비스 쪽에서 정해요."))}</p>` +
-    block(t("에이전트에게 맡기기(추천)"), t("그 프로젝트를 작업하는 AI 에게 이 안내를 붙여 넣으면 문서를 읽고 알아서 연결해요"), agentGuideText(ch), "guide", false) +
-    block(t("웹훅 URL"), t("비밀값이에요. 서버 환경변수(CODINGPT_WEBHOOK_URL)에만 넣으세요"), ch.webhookUrl, "url", true) +
-    block(t("바로 보내 보기(curl)"), t("터미널에 붙여 넣으면 테스트 알림이 와요"), curl, "curl", true) +
-    `<div class="ch-modal-f"><button class="btn ghost" data-rotate>${esc(t("URL 새로 만들기"))}</button><span class="is-grow"></span>` +
-    `<button class="btn ghost" data-docs>${esc(t("문서"))}</button><button class="btn primary" data-test>${esc(t("테스트 알림 보내기"))}</button></div>` +
-    `<div class="ch-cblock"><b>${esc(t("서비스에서 바로 받기"))}</b><em>${esc(t("같은 웹훅 URL 을 GitHub·Linear·Sentry·Vercel 에 그대로 넣으면 각 서비스의 원래 모양을 알아서 읽어요(CI 실패·이슈·오류·배포)."))}</em>` +
-    `<ul class="bot-prov"><li><b>GitHub</b> ${esc(t("저장소 Settings → Webhooks → Payload URL 에 웹훅 URL, Content type 은 application/json, Secret 에 아래 값. 이벤트는 Workflow runs·Issues·Pull requests 등."))}</li>` +
-    `<li><b>Linear</b> ${esc(t("Settings → API → Webhooks → 새 웹훅 URL 에 웹훅 URL. 서명 비밀값은 Linear 가 만든 값을 아래 칸에 넣으세요."))}</li>` +
-    `<li><b>Sentry</b> ${esc(t("Settings → Developer Settings → Internal Integration → Webhook URL 에 웹훅 URL, Alert Rule Action 을 켜세요. Client Secret 을 아래 칸에 넣으세요."))}</li>` +
-    `<li><b>Vercel</b> ${esc(t("Team Settings → Webhooks → 웹훅 URL, 이벤트는 Deployment. 만든 뒤 나오는 Secret 을 아래 칸에 넣으세요."))}</li></ul>` +
-    `<label class="ch-check"><input type="checkbox" data-secret${ch.webhookSecret ? " checked" : ""}><span>${esc(t("서명 검증"))}<em>${esc(t("켜면 서명이 맞는 요청만 받아요(URL 이 새도 안전)"))}</em></span></label>` +
-    (ch.webhookSecret ? `<button class="ch-copy mono" data-copy="secret"><span>${esc(ch.webhookSecret)}</span>${icons.copy({ size: 13 })}</button>` +
-      `<div class="bot-row"><input class="tk-input" data-own placeholder="${esc(t("서비스가 정한 비밀값 넣기"))}"><button class="btn small" data-own-save>${esc(t("바꾸기"))}</button></div>` : "") + `</div>` +
-    (ch.deviceId ? `<div class="ch-cblock"><div class="bot-row"><b class="is-grow">${esc(t("봇이 쓸 도구(공식 MCP)"))}</b><button class="btn ghost small" data-mcp-refresh>${esc(t("PC 에서 확인"))}</button></div>` +
-      `<em>${esc(t("각 서비스가 직접 운영하는 MCP 서버를 봇의 PC 에 있는 claude 에 붙여요. 로그인 정보는 그 PC 에만 남아요. 붙이면 봇이 이슈를 만들고, 배포 로그를 읽고, Slack 에 쓸 수 있어요."))}</em>` +
-      `<div class="bot-mcp"></div></div>` : ""));
-  // ── 서명·MCP ──
-  m.querySelector("[data-secret]").addEventListener("change", async (ev) => {
-    try { const r = await call("PATCH", `/${ch.id}`, { webhookSecret: ev.target.checked ? true : null }); upsert(r.channel); openConnect(r.channel); } catch (e) { toast(errText(e)); }
+function openAutomation(ch, a) {
+  const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Seoul"; } catch (_) { return "Asia/Seoul"; } })();
+  const kind0 = a ? a.kind : "event";
+  const days = (a && a.schedule && a.schedule.days) || [1, 2, 3, 4, 5];
+  const m = modalShell(a ? t("자동화 고치기") : t("자동화 추가"),
+    (a ? "" : `<div class="bm-seg"><label><input type="radio" name="kind" value="event"${kind0 === "event" ? " checked" : ""}><span>${icons.zap({ size: 12 })}${esc(t("알림이 오면"))}</span></label><label><input type="radio" name="kind" value="schedule"${kind0 === "schedule" ? " checked" : ""}><span>${icons.calendarClock({ size: 12 })}${esc(t("정해진 시각에"))}</span></label></div>`) +
+    `<label class="bm-lbl">${esc(t("이름"))}</label><input class="tk-input" name="name" maxlength="80" value="${esc(a ? a.name : "")}" placeholder="${esc(t("예: 오류가 오면 원인 조사"))}">` +
+    `<div class="k-event"><div class="bm-runs-row two"><div><label class="bm-lbl">${esc(t("어떤 알림에"))}</label><select class="tk-input" name="minLevel">${MIN_LEVELS.map(([v, n]) => opt(v, t(n), (a && a.filter && a.filter.minLevel) || "error")).join("")}</select></div>` +
+    `<div><label class="bm-lbl">${esc(t("보낸 곳"))}</label><select class="tk-input" name="provider">${PROVIDERS.map(([v, n]) => opt(v, v ? n : t(n), (a && a.filter && a.filter.provider) || "")).join("")}</select></div></div>` +
+    `<div class="ch-hint">${esc(t("같은 문제가 반복되면 열린 할 일에 기록만 하고, 더 심각해졌을 때만 다시 깨워요. 10분에 6번까지만 자동 착수해요."))}</div></div>` +
+    `<div class="k-schedule"><label class="bm-lbl">${esc(t("요일"))}</label><div class="bot-days">${DAY_TEXT.map((d, i) => `<label><input type="checkbox" name="day" value="${i}"${days.includes(i) ? " checked" : ""}><span>${esc(t(d))}</span></label>`).join("")}</div>` +
+    `<label class="bm-lbl">${esc(t("시각"))}</label><input class="tk-input" name="time" type="time" value="${esc((a && a.schedule && a.schedule.time) || "09:00")}" style="width:140px"><div class="ch-hint">${esc(t("시간대"))} · ${esc((a && a.schedule && a.schedule.tz) || tz)}</div></div>` +
+    `<label class="bm-lbl">${esc(t("봇에게 시킬 일"))}</label><textarea class="tk-input" name="prompt" rows="4" maxlength="4000" placeholder="${esc(t("예: 원인을 찾아 보고해. 코드는 내가 동의하기 전에는 고치지 마."))}">${esc(a ? a.prompt : "")}</textarea>` +
+    `<div class="ch-modal-f">${a ? `<button class="btn ghost danger" data-del>${esc(t("지우기"))}</button>` : ""}<span class="is-grow"></span><button class="btn primary" data-save>${esc(t("저장"))}</button></div>`);
+  const kindOf = () => (a ? a.kind : m.querySelector("[name=kind]:checked").value);
+  const sync = () => { m.querySelector(".k-event").hidden = kindOf() !== "event"; m.querySelector(".k-schedule").hidden = kindOf() !== "schedule"; };
+  sync();
+  m.querySelectorAll("[name=kind]").forEach((x) => x.addEventListener("change", sync));
+  m.querySelector("[data-del]")?.addEventListener("click", async () => {
+    try { await call("DELETE", `/${ch.id}/automations/${a.id}`); st.automations.set(ch.id, (st.automations.get(ch.id) || []).filter((x) => x.id !== a.id)); closeModal(); draw(); } catch (e) { toast(errText(e)); }
   });
-  m.querySelector("[data-own-save]")?.addEventListener("click", async () => {
-    const v = m.querySelector("[data-own]").value.trim();
-    if (!v) return;
-    try { const r = await call("PATCH", `/${ch.id}`, { webhookSecret: v }); upsert(r.channel); openConnect(r.channel); toast(t("저장했어요")); } catch (e) { toast(errText(e)); }
-  });
-  const mcpBox = m.querySelector(".bot-mcp");
-  let catalog = []; let servers = null; let busy = "";
-  const mcp = (method, params, secs) => api.backApiAsync("POST", "/api/daemon/mcp", { method, params: params || {}, hostDeviceId: ch.deviceId }, secs || 100);
-  const findSrv = (c) => (servers || []).find((x) => x.name === c.id || (x.url && x.url.replace(/\/+$/, "") === c.url.replace(/\/+$/, "")));
-  const statusText = (x) => (x.status === "connected" ? t("연결됨") : x.status === "needs_auth" ? t("로그인 필요") : x.status === "failed" ? t("연결 실패") : t("확인 필요"));
-  const paintMcp = () => {
-    if (!mcpBox) return;
-    mcpBox.innerHTML = catalog.map((c) => {
-      const x = servers ? findSrv(c) : null;
-      const dot = x ? `<i class="bot-dot" style="background:${x.status === "connected" ? "var(--success)" : x.status === "failed" ? "var(--error)" : "var(--warn)"}"></i><span class="ch-time">${esc(statusText(x))}</span>` : "";
-      const act = servers == null ? "" : !x ? `<button class="btn small" data-mcp-add="${esc(c.id)}"${busy ? " disabled" : ""}>${esc(t("추가"))}</button>`
-        : (x.status === "needs_auth" || x.status === "failed") ? `<button class="btn small" data-mcp-login="${esc(x.name)}"${busy ? " disabled" : ""}>${esc(t("이 PC 에서 로그인"))}</button>`
-        : `<button class="btn ghost small" data-mcp-rm="${esc(x.name)}"${busy ? " disabled" : ""}>${esc(t("지우기"))}</button>`;
-      return `<div class="bot-mcp-row"><div class="is-grow"><div class="bot-row"><b>${esc(c.name)}</b>${dot}</div><em>${esc(t(c.what))}</em></div>${act}</div>`;
-    }).join("");
-  };
-  const refresh = async () => {
-    const b = m.querySelector("[data-mcp-refresh]"); if (b) b.disabled = true;
-    try { const r = await mcp("mcp.list", {}); servers = r.servers || []; } catch (e) { toast(errText(e)); } finally { if (b) b.disabled = false; }
-    paintMcp();
-  };
-  if (mcpBox) {
-    call("GET", "/templates").then((r) => { catalog = r.mcp || []; paintMcp(); }).catch(() => {});
-    m.querySelector("[data-mcp-refresh]").addEventListener("click", refresh);
-    mcpBox.addEventListener("click", async (ev) => {
-      const add = ev.target.closest("[data-mcp-add]"); const login = ev.target.closest("[data-mcp-login]"); const rm = ev.target.closest("[data-mcp-rm]");
-      if (!add && !login && !rm) return;
-      busy = "1"; paintMcp();
-      try {
-        if (add) { const c = catalog.find((x) => x.id === add.dataset.mcpAdd); await mcp("mcp.add", { name: c.id, url: c.url, transport: c.transport || "http" }, 60); toast(t("PC 에 추가했어요. 로그인이 필요하면 로그인하세요")); }
-        else if (login) { await mcp("mcp.loginStart", { name: login.dataset.mcpLogin, browser: true }, 30); toast(t("PC 의 브라우저에서 로그인을 마치세요")); }
-        else if (rm) await mcp("mcp.remove", { name: rm.dataset.mcpRm }, 60);
-      } catch (e) { toast(errText(e)); }
-      busy = "";
-      await refresh();
-    });
-  }
-  const vals = { guide: agentGuideText(ch), url: ch.webhookUrl, curl, secret: ch.webhookSecret || "" };
-  const msgs = { guide: t("안내문을 복사했어요"), url: t("URL 을 복사했어요"), curl: t("명령을 복사했어요"), secret: t("복사했어요") };
-  m.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(vals[b.dataset.copy]); toast(msgs[b.dataset.copy]); } catch (_) { toast(t("복사하지 못했어요")); }
-  }));
-  m.querySelector("[data-test]").addEventListener("click", async (ev) => {
+  m.querySelector("[data-save]").addEventListener("click", async (ev) => {
+    const kind = kindOf();
+    const body = { kind, name: m.querySelector("[name=name]").value.trim() || (kind === "schedule" ? t("예약 실행") : t("알림이 오면 착수")), prompt: m.querySelector("[name=prompt]").value.trim() };
+    if (kind === "schedule") {
+      const ds = [...m.querySelectorAll("[name=day]:checked")].map((x) => Number(x.value));
+      const time = m.querySelector("[name=time]").value;
+      if (!ds.length || !/^\d{2}:\d{2}$/.test(time)) { toast(t("요일과 시각을 정하세요")); return; }
+      body.schedule = { days: ds, time, tz: (a && a.schedule && a.schedule.tz) || tz };
+    } else {
+      const provider = m.querySelector("[name=provider]").value;
+      body.filter = { minLevel: m.querySelector("[name=minLevel]").value, ...(provider ? { provider } : {}) };
+    }
     ev.target.disabled = true;
-    try { await call("POST", `/${ch.id}/test`); toast(t("테스트 알림을 보냈어요")); } catch (e) { toast(errText(e)); } finally { ev.target.disabled = false; }
-  });
-  m.querySelector("[data-docs]").addEventListener("click", () => { try { api.openExternal ? api.openExternal(docsUrlOf(ch.webhookUrl)) : window.open(docsUrlOf(ch.webhookUrl), "_blank"); } catch (_) { /* noop */ } });
-  m.querySelector("[data-rotate]").addEventListener("click", async () => {
-    const ok = await confirmDialog({ title: t("웹훅 URL 을 새로 만들까요?"), message: t("지금 URL 을 쓰는 서비스는 더 이상 보낼 수 없어요. 새 URL 로 바꿔 넣어야 해요."), confirmLabel: t("새로 만들기") });
-    if (!ok) return;
-    try { const r = await call("POST", `/${ch.id}/token`); upsert(r.channel); openConnect(r.channel); toast(t("새 URL 을 만들었어요")); } catch (e) { toast(errText(e)); }
+    try {
+      const r = a ? await call("PATCH", `/${ch.id}/automations/${a.id}`, body) : await call("POST", `/${ch.id}/automations`, body);
+      putAuto(r.automation); closeModal(); draw(); toast(t("저장했어요"));
+    } catch (e) { ev.target.disabled = false; toast(errText(e)); }
   });
 }

@@ -18,7 +18,7 @@ import { tt } from "./text/tasks.js";
 import { runsForCwd, noteFor, visibleWorkers, attentionCount, sessionTree, shortAgo, inWorktree, worktreeGroups } from "./orch-model.js";
 import { agentGlyphHtml } from "./agent-glyph.js";
 import { openIssues, issuesOpenCount, issuesProviders } from "./issues-view.js";
-import { openChannels, channelsUnread } from "./channels-view.js";
+import { openChannels, botsForSidebar, openNewBot } from "./channels-view.js";
 import { orchSnapshot, openOrchSheet, openWorkerTerminal } from "./orch-view.js";
 import { ot, wsStatusText } from "./text/orch.js";
 import * as i18n from './i18n/index.js';
@@ -235,7 +235,7 @@ export function updateSidebar() {
       !!state.daemon?.running, state.daemon?.device_name, state.creatingWs, totalUnread,
       state.me?.nickname, state.me?.email, state.me?.profileImg,
       notifOpen, state.notifications.length, state.notifications[0]?.id, state.notifications[0]?.read,
-      activeDev0,
+      activeDev0, botsForSidebar(), [...hostFolded()],
       devices0.map((d) => [d.id, d.name, d.online, S.workspacesForDevice(d.id).reduce((n, w) => n + S.unreadForWs(w), 0), sbNeedsByHost[d.id] || 0, hostAwake(d.id)]),
       wss0.map((w) => {
         const rt = S.wsRuntime(w.id);
@@ -280,54 +280,40 @@ export function updateSidebar() {
   //  조작(추가/삭제)과 다른 기기 진입은 막혀 있다는 것을 한 줄로 알린다(오프라인 톤, 위험색 금지).
   if (state.wsStale) list.appendChild(note(i18n.t('오프라인 — 마지막으로 본 목록')));
 
-  // ── ① 내 PC (2026-08-14 기기 우선 개편) ────────────────────────────────
-  //  예전엔 프로젝트(projectId) 묶음이 위, 그 안에 기기별 사본이 있었다. 사용자 지적: "이해도 안
-  //  가고 사용성도 안 좋다". 실제 소유 관계는 반대다 — 워크스페이스는 **그 PC 의 로컬 폴더**다.
-  //  그래서 PC 를 먼저 고르고, 고른 PC 의 워크스페이스만 아래에 그린다.
+  // ── Orca 구조(2026-11-27, Orca src/renderer/src/components/sidebar/index.tsx 1:1) ──────────────
+  //  [검색][Tasks] → 봇 섹션 → 프로젝트 섹션(PC 머리 아래 그 PC 의 워크스페이스 트리) → 하단 내 정보.
+  //  예전 "내 PC 를 먼저 고르고 그 PC 의 워크스페이스만" 구조를 대신한다 — 모든 PC 를 머리로 한 번에 보여 주고,
+  //  다른 PC 의 워크스페이스를 누르면 그 PC 로 전환된다(setActive 가 기기를 바꾼다).
   const devices = S.pcDevices();
   const activeDev = S.activeDeviceId();
-  // 새 PC 는 이 화면에서 만들 수 없다(그 PC 에 앱을 깔고 로그인해야 나타난다) → + 버튼 없음.
-  //  ★ `PC 연결하기` 안내도 뺐다(2026-08-14 사용자 확정: "PC 에서는 필요 없을 것 같다") —
-  //   PC 앱을 쓰고 있다는 것 자체가 이미 그 방법을 아는 것이다. 폰에서는 그 안내가 여전히 필요해
-  //   앱(SidebarContent) 쪽에는 남겨 둔다.
-  list.appendChild(sectionHead(i18n.t('내 PC'), [
+  list.appendChild(navRow(icons.lcSearch({ size: 15 }), i18n.t('검색'), "⌘K", () => import("./palette.js").then((m) => m.openPalette()).catch(() => {})));
+  if (devices.length) list.appendChild(issuesRow());
+
+  // ── 봇 ──
+  const bots = botsForSidebar();
+  list.appendChild(sectionHeadPlus(i18n.t('봇'), i18n.t('새 봇'), () => openNewBot()));
+  if (!bots.length) list.appendChild(emptyBotsRow());
+  for (const b of bots) list.appendChild(botRow(b));
+
+  // ── 프로젝트(PC 별) ──
+  list.appendChild(sectionHead(i18n.t('프로젝트'), [
+    { icon: icons.plus({ size: 14 }), label: i18n.t('워크스페이스 추가'), onClick: () => startNewWorkspace(activeDev) },
     { icon: icons.sliders({ size: 15 }), label: i18n.t('기기 관리'), onClick: () => import("./settings.js").then((m) => m.openAccountSection()).catch(() => S.setView("settings")) },
-    // 고른 PC 의 깨어 있기 설정(automation-design §6.6) — PC 행 우클릭 메뉴와 같은 시트.
     ...(activeDev != null ? [{ icon: icons.gear({ size: 15 }), label: at("pcSettings"), onClick: () => openPcSettings(activeDev) }] : []),
   ]));
-  if (!devices.length) {
-    list.appendChild(note(state.paired ? i18n.t('불러오는 중…') : i18n.t('PC를 연결하세요')));
-  }
+  if (!devices.length) list.appendChild(note(state.paired ? i18n.t('불러오는 중…') : i18n.t('PC를 연결하세요')));
   for (const d of devices) {
-    list.appendChild(deviceRow(d, activeDev));
+    const folded = hostFolded().has(String(d.id));
+    list.appendChild(hostHead(d, activeDev, folded));
+    if (folded) continue;
+    const mine = S.workspacesForDevice(d.id).filter((w) => !isVmPath(w.localPath));
+    if (!mine.length) {
+      if (String(d.id) === String(activeDev) && state.wsError && !state.workspaces.length) list.appendChild(note(i18n.t('목록을 불러오지 못했습니다')));
+      else list.appendChild(note(i18n.t('워크스페이스가 없어요')));
+    }
+    //  트리(에이전트·워커)는 고른 PC 것만 계산돼 있다 — 다른 PC 의 워크스페이스는 머리 줄만.
+    for (const w of mine) list.appendChild(wsGroup(w, String(d.id) === String(activeDev) ? (sbTree.groups[w.id] || null) : null));
   }
-
-  // ── 알림 채널 — PC 와 무관한 계정 단위 장소(다른 서비스가 보낸 알림 + 그 방에서 AI 대응).
-  list.appendChild(channelsRow());
-
-  // ── ①-1 고른 PC 의 `진행 현황` — 진행 현황은 **PC 안의 장소**다(2026-09-29 사용자 확정: 에이전트는
-  //  그 PC 에서 돈다). 예전엔 "내 PC" 위에서 모든 PC 를 합쳐 셌고, 누르면 켜고/끄는 버튼이었다.
-  //  이제 워크스페이스 행처럼 "들어가는 곳" — 선택 배경은 들어가 있는 곳 하나에만.
-  if (devices.length) {
-    const dn = devices.find((d) => String(d.id) === String(activeDev));
-    list.appendChild(issuesRow());   // 이슈 장소 — 이 PC 의 할 일(자체 이슈 + 연결된 외부 서비스)
-    // `진행 현황`·`자동화` 행은 사이드바에서 뺐다(2026-10-06 사용자 결정) — 워크스페이스 아래 에이전트·작업 행이 같은 것을 말한다.
-    //  장소 자체는 남아 있다: 작업 행을 누르면 그 상세가 열리고, 단축키·팔레트(tasks.dashboard · automations.open)와 알림도 그리로 간다.
-    //  그 아래 둘 것이 없으니 PC 이름 머리도 그리지 않는다(위 PC 목록이 이미 말한다).
-  }
-
-  // ── ② 선택한 PC 의 워크스페이스 ───────────────────────────────────────
-  const wss = (devices.length ? S.workspacesForDevice(activeDev) : []).filter((w) => !isVmPath(w.localPath));
-  //  ★ [+] 와 ⋯ 을 함께 두지 않는다(2026-08-14 사용자 확정) — 둘 다 "워크스페이스 추가" 하나를
-  //   가리켜서, 같은 일을 하는 버튼이 나란히 두 개 있는 꼴이었다. ⋯ 하나로 통일한다.
-  list.appendChild(sectionHead(i18n.t('워크스페이스'), [
-    { icon: icons.plus({ size: 14 }), label: i18n.t('워크스페이스 추가'), onClick: () => startNewWorkspace(activeDev) },
-  ]));
-  if (devices.length && !wss.length) {
-    if (state.wsError && !state.workspaces.length) list.appendChild(note(i18n.t('목록을 불러오지 못했습니다')));
-    else list.appendChild(note(i18n.t('+ 로 이 PC의 폴더를 추가하세요')));
-  }
-  for (const w of wss) list.appendChild(wsGroup(w, sbTree.groups[w.id] || null));
   el.appendChild(list);
   if (prevScroll) list.scrollTop = prevScroll;
   if (focusSel) { try { list.querySelector(focusSel)?.focus({ preventScroll: true }); } catch (_) {} }
@@ -516,15 +502,6 @@ function issuesRow() {
   row.addEventListener("click", () => { if (state.view !== "issues") openIssues(); });
   return row;
 }
-/** 사이드바 `알림 채널 [n]` 행 — 배지 = 끄지 않은 채널의 미읽음 합. 토글이 아니다. */
-function channelsRow() {
-  const n = channelsUnread();
-  const row = document.createElement("button");
-  row.className = "pc-row channels-row" + (state.view === "channels" ? " active" : "");
-  row.innerHTML = `<span class="pc-ic">${icons.bot({ size: 15 })}</span><span class="pc-nm">${escapeHtml(i18n.t("봇"))}</span>` + (n ? `<span class="wsr-badge">${n}</span>` : "");
-  row.addEventListener("click", () => { if (state.view !== "channels") openChannels(); });
-  return row;
-}
 function openPcSettings(hid) {
   import("./power-settings.js").then((m) => m.openPcSettingsSheet(hid)).catch(() => {});
 }
@@ -544,6 +521,78 @@ function note(text) {
  *  · 메뉴 항목은 워크스페이스 우클릭 메뉴(buildMenu)와 **같은 모양**을 쓴다 — 사이드바 안에서
  *    메뉴가 두 종류로 보이면 그건 디자인이 아니라 누락이다.
  */
+/** 위쪽 탐색 행(Orca SidebarNav) — 아이콘 + 이름 + 단축키 힌트. */
+function navRow(iconHtml, label, hint, onClick) {
+  const row = document.createElement("button");
+  row.className = "pc-row nav-row";
+  row.innerHTML = `<span class="pc-ic">${iconHtml}</span><span class="pc-nm">${escapeHtml(label)}</span>` + (hint ? `<span class="nav-kbd">${escapeHtml(hint)}</span>` : "");
+  row.addEventListener("click", onClick);
+  return row;
+}
+/** 섹션 머리 + [+] 하나(Orca 섹션 머리: 제목 · 오른쪽 작은 + ). */
+function sectionHeadPlus(title, addLabel, onAdd) {
+  const head = document.createElement("div");
+  head.className = "sb-sec";
+  head.innerHTML = `<span class="sb-sec-nm">${escapeHtml(title)}</span><span class="sb-sec-acts"><button class="sb-sec-btn" title="${escapeHtml(addLabel)}">${icons.plus({ size: 14 })}</button></span>`;
+  head.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); onAdd(); });
+  return head;
+}
+/** 봇 행(Orca BotSidebarRow) — 아바타(상태 배지) · 이름 · 활동 줄 · 시각 · 결정 필요 수. */
+function botRow(b) {
+  const row = document.createElement("button");
+  row.className = "bot-row" + (b.active ? " active" : "");
+  row.dataset.botId = String(b.id);
+  row.innerHTML = `${b.avatarHtml}<span class="bot-row-main"><span class="bot-row-top"><b>${escapeHtml(b.name)}</b><span class="bot-row-time">${escapeHtml(b.time)}</span></span>` +
+    `<span class="bot-row-line${b.needs ? " needs" : ""}">${escapeHtml(b.line)}</span></span>` + (b.count ? `<span class="wsr-badge${b.needs ? " pc-needs" : ""}">${b.count}</span>` : "");
+  row.addEventListener("click", () => openChannels(b.id));
+  return row;
+}
+function emptyBotsRow() {
+  const row = document.createElement("button");
+  row.className = "pc-row bot-empty-row";
+  row.innerHTML = `<span class="pc-ic">${icons.bot({ size: 15 })}</span><span class="pc-nm">${escapeHtml(i18n.t('봇 만들기'))}</span>`;
+  row.addEventListener("click", () => openNewBot());
+  return row;
+}
+// PC 머리 접기 — 접은 PC 만 기억한다(기본 펼침, Orca 와 같다).
+const HOST_FOLD_KEY = "cpt.sb.hostFold";
+let hostFoldCache = null;
+function hostFolded() {
+  if (!hostFoldCache) { try { hostFoldCache = new Set(JSON.parse(localStorage.getItem(HOST_FOLD_KEY) || "[]")); } catch (_) { hostFoldCache = new Set(); } }
+  return hostFoldCache;
+}
+function toggleHostFold(id) {
+  const f = hostFolded(); const k = String(id);
+  if (f.has(k)) f.delete(k); else f.add(k);
+  try { localStorage.setItem(HOST_FOLD_KEY, JSON.stringify([...f])); } catch (_) {}
+  sbSig = ""; updateSidebar();
+}
+/** PC 머리(Orca 의 "Local Mac" 줄) — 접기 · 이름 · 다른 PC 의 입력 대기 수 · 깨어 있기. 꺼진 PC 는 흐리게. */
+function hostHead(d, activeId, folded) {
+  const on = d.online !== false;
+  const sel = String(d.id) === String(activeId);
+  const row = document.createElement("button");
+  row.className = "host-head" + (sel ? " cur" : "") + (on ? "" : " pc-off");
+  row.dataset.devId = String(d.id);
+  const unread = S.workspacesForDevice(d.id).reduce((n, w) => n + S.unreadForWs(w), 0);
+  row.innerHTML = `<span class="host-fold">${folded ? icons.chevronRight({ size: 12 }) : icons.chevronDown({ size: 12 })}</span>` +
+    `<span class="host-ic">${icons.monitor({ size: 13 })}</span><span class="host-nm">${escapeHtml(d.name || i18n.t('내 PC'))}</span>` +
+    (!sel && sbNeedsByHost[d.id] ? `<span class="wsr-badge pc-needs">${sbNeedsByHost[d.id]}</span>` : "") +
+    (unread ? `<span class="wsr-badge">${unread}</span>` : "") +
+    (hostAwake(d.id) ? `<span class="pc-awake" title="${escapeHtml(at("awakeNow"))}">${icons.sun({ size: 12 })}</span>` : "");
+  row.addEventListener("click", (e) => {
+    if (e.target.closest(".host-fold")) { toggleHostFold(d.id); return; }
+    if (!sel) S.setActiveDevice(d.id); else toggleHostFold(d.id);
+  });
+  row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    showPopupMenu(e.clientX, e.clientY, [
+      { icon: icons.plus({ size: 14 }), label: i18n.t('워크스페이스 추가'), onClick: () => startNewWorkspace(d.id) },
+      { icon: icons.gear({ size: 15 }), label: at("pcSettings"), onClick: () => openPcSettings(d.id) },
+    ]);
+  });
+  return row;
+}
 function sectionHead(title, items) {
   const head = document.createElement("div");
   head.className = "sb-sec";
@@ -567,39 +616,6 @@ function sectionHead(title, items) {
   }
   head.appendChild(acts);
   return head;
-}
-
-/** PC 행 — 클릭 = 그 PC 로 전환(오프라인도 고를 수 있다: 뭘 등록해 뒀는지 볼 수 있어야 한다).
- *  ★ 상태 점은 그리지 않는다(2026-08-14 사용자 확정). 오프라인은 **행 전체가 흐려지는 것**으로 이미
- *   드러난다 — 같은 사실을 점으로 한 번 더 말하면 신호가 아니라 장식이다. */
-function deviceRow(d, activeId) {
-  const on = d.online !== false;
-  const sel = String(d.id) === String(activeId);
-  const row = document.createElement("button");
-  // ★ 고른 PC 는 배경이 아니라 체크로(2026-09-29) — 배경 명암은 "지금 들어가 있는 곳"(진행 현황·로컬 행)
-  //  하나에만 쓴다. PC 는 장소가 아니라 그 아래 목록의 필터다.
-  row.className = "pc-row" + (sel ? " picked" : "") + (on ? "" : " pc-off");
-  row.dataset.devId = String(d.id);
-  // 미읽음은 그 PC 의 워크스페이스 것을 합산한다 — 다른 PC 를 보고 있어도 "저기서 뭔가 왔다"를 안다.
-  const unread = S.workspacesForDevice(d.id).reduce((n, w) => n + S.unreadForWs(w), 0);
-  row.innerHTML =
-    // ★ `이 PC` 라벨은 그리지 않는다(2026-08-14 사용자 확정) — 지금 이 앱이 도는 PC 라는 사실은
-    //  목록에서 할 일이 없다(고르는 기준이 아니다). 이름만 남긴다.
-    `<span class="pc-ic">${icons.monitor({ size: 15 })}</span>` +
-    `<span class="pc-nm">${escapeHtml(d.name || i18n.t('내 PC'))}</span>` +
-    // 다른 PC 에서 입력을 기다리는 에이전트 수(warn) — 고른 PC 의 수는 바로 아래 `진행 현황` 배지가 말한다.
-    (!sel && sbNeedsByHost[d.id] ? `<span class="wsr-badge pc-needs">${sbNeedsByHost[d.id]}</span>` : "") +
-    (unread ? `<span class="wsr-badge">${unread}</span>` : "") +
-    // 깨어 있기(잠자기 방지 층)가 지금 잡혀 있음 — 무채색 글리프(§6.6, 상태 신호지만 경고가 아니다).
-    (hostAwake(d.id) ? `<span class="pc-awake" title="${escapeHtml(at("awakeNow"))}" aria-label="${escapeHtml(at("awakeNow"))}">${icons.sun({ size: 12 })}</span>` : "") +
-    (sel ? `<span class="pc-check">${icons.check({ size: 15 })}</span>` : "");
-  row.addEventListener("click", () => { if (!sel) S.setActiveDevice(d.id); });
-  // PC 메뉴 — `PC 설정`(깨어 있기). 우클릭(워크스페이스 행과 같은 방식).
-  row.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    showPopupMenu(e.clientX, e.clientY, [{ icon: icons.gear({ size: 15 }), label: at("pcSettings"), onClick: () => openPcSettings(d.id) }]);
-  });
-  return row;
 }
 
 /** 새 워크스페이스 — 고른 PC 를 대상으로 연다(다른 PC 를 보는 중이면 그 PC 의 폴더를 고른다). */
