@@ -156,6 +156,7 @@ export class ConvView {
       <div class="chat-scroll conv-scroll"><div class="conv-rows"></div></div>
       <div class="chat-approvals conv-dock"></div>
       <div class="conv-dock-more hidden"></div>
+      <div class="conv-queue hidden"></div>
       <div class="conv-cut hidden"></div>`;
     this.host.appendChild(el);
     this.el = el;
@@ -165,6 +166,23 @@ export class ConvView {
     this.rowsEl = el.querySelector(".conv-rows");
     this.dockEl = el.querySelector(".conv-dock");
     this.dockMoreEl = el.querySelector(".conv-dock-more");
+    this.queueEl = el.querySelector(".conv-queue");
+    this.queueEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-act]");
+      const q = b && ((this.m.thread && this.m.thread.queue) || []).find((x) => x.clientId === b.dataset.id);
+      if (!q || !this.m.threadId) return;
+      b.disabled = true;
+      const action = b.dataset.act === "now" ? "now" : "remove";
+      this._rpc("conv.queue", { threadId: this.m.threadId, clientId: q.clientId, action })
+        .then((r) => {
+          if (b.dataset.act !== "edit" || !r || r.ok === false) return;   // 그 사이 전송됐으면 입력칸에 되돌리지 않는다
+          const cur = String(this.composer.text ? this.composer.text() : this.ctx.getDraft?.() || "").trim();
+          this.composer.setText(cur ? `${cur}\n${q.text}` : q.text);
+          this.composer.focus();
+        })
+        .catch((err) => { if (!isOfflineCode(err.code)) this._setBanner(convErrorText(err.code), "warn", 4000); })
+        .finally(() => { b.disabled = false; void this._catchUp(); });
+    });
     this.cutEl = el.querySelector(".conv-cut");
     this.cutEl.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
@@ -610,7 +628,7 @@ export class ConvView {
           void this._catchUp();              // 만드는 사이 지나간 이벤트
         }
       } else {
-        r = await this._rpc("conv.send", { threadId: this.m.threadId, clientId, text: p.text, ...(atts ? { attachments: atts } : {}) });
+        r = await this._rpc("conv.send", { threadId: this.m.threadId, clientId, text: p.text, ...(isBusy(this.m) ? { hold: true } : {}), ...(atts ? { attachments: atts } : {}) });
       }
       if (r && r.ok === false) {
         // 데몬이 받았지만 에이전트에 전달하지 않았다(정상 응답 — 예외가 아니다).
@@ -620,6 +638,9 @@ export class ConvView {
           markPending(this.m, clientId, "ack_sent");
           void this._catchUp();
         } else markPending(this.m, clientId, "error", r.code || "");
+      } else if (r && r.status === "held") {
+        this.m.pending.delete(clientId);   // 대기열 카드(thread.queue)가 그린다
+        void this._catchUp();
       } else markPending(this.m, clientId, r && r.status === "queued" ? "ack_queued" : "ack_sent");
     } catch (e) {
       markPending(this.m, clientId, isOfflineCode(e.code) ? "offline" : "error", e.code || "");
@@ -701,6 +722,7 @@ export class ConvView {
     this._syncWorking();
     this._renderDock();
     this._syncCut();
+    this._syncQueue();
     this._syncHead();
     this._syncConn();
     this._syncUsage();
@@ -900,6 +922,27 @@ export class ConvView {
     this.cutEl.innerHTML = `<span class="conv-cut-dot"></span><span class="conv-cut-text">${escapeHtml(text)}</span>`
       + `<button type="button" class="conv-cut-btn" data-act="no">${escapeHtml(i18n.t('이어가지 않기'))}</button>`
       + `<button type="button" class="conv-cut-btn primary" data-act="go">${escapeHtml(i18n.t('지금 이어가기'))}</button>`;
+  }
+
+  /** 대기열(데몬 thread.queue §4.10) — [지금 끼워넣기][수정][빼기]. 첨부가 있으면 수정은 없다(첨부가 사라지지 않게). */
+  _syncQueue() {
+    if (!this.queueEl) return;
+    const q = (this.m.thread && this.m.thread.queue) || [];
+    const working = isBusy(this.m);
+    const sig = q.length ? JSON.stringify([working, q]) : "";
+    if (sig === this._queueSig) return;
+    this._queueSig = sig;
+    this.queueEl.classList.toggle("hidden", !q.length);
+    if (!q.length) { this.queueEl.innerHTML = ""; return; }
+    const btn = (act, id, title, ic) => `<button type="button" data-act="${act}" data-id="${escapeHtml(id)}" title="${escapeHtml(title)}">${ic}</button>`;
+    this.queueEl.innerHTML = `<div class="conv-queue-h">${escapeHtml(working ? i18n.t('대기열 {n}개 · 끝나면 차례로 보내요', { n: q.length }) : i18n.t('대기열 {n}개 · 멈춰 있어요', { n: q.length }))}</div>`
+      + q.map((x) => {
+        const n = (x.attachments || []).length;
+        return `<div class="conv-queue-row"><span title="${escapeHtml(x.text)}">${escapeHtml(x.text.trim() || i18n.t('첨부 {n}개', { n }))}</span>`
+          + btn("now", x.clientId, working ? i18n.t('지금 끼워넣기') : i18n.t('지금 보내기'), icons.arrowUp({ size: 14 }))
+          + (n ? "" : btn("edit", x.clientId, i18n.t('수정'), icons.edit({ size: 13 })))
+          + btn("remove", x.clientId, i18n.t('대기열에서 빼기'), icons.x({ size: 13 })) + `</div>`;
+      }).join("");
   }
 
   _renderDock() {

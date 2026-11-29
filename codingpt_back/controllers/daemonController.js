@@ -1323,7 +1323,7 @@ async function agentctlRpc(req, res) {
 //    읽으므로 THREAD_BUSY 류를 409 로 가르지 않는다 — 분기 근거는 상태 코드가 아니라 detail.code).
 const CONV_RPC_OK = new Map([
   ['conv.caps', 15000], ['conv.list', 15000], ['conv.create', 30000], ['conv.open', 30000], ['conv.since', 15000],
-  ['conv.before', 15000], ['conv.send', 30000], ['conv.respond', 15000], ['conv.interrupt', 15000], ['conv.continue', 30000], ['conv.dismissCut', 15000], ['conv.set', 15000],
+  ['conv.before', 15000], ['conv.send', 30000], ['conv.respond', 15000], ['conv.interrupt', 15000], ['conv.continue', 30000], ['conv.dismissCut', 15000], ['conv.queue', 30000], ['conv.usage', 15000], ['conv.set', 15000],
   ['conv.stop', 15000], ['conv.remove', 15000], ['conv.detail', 15000], ['conv.commands', 15000],
   ['conv.toTerminal', 30000], ['conv.adopt', 30000], ['conv.file', 30000],
 ]);

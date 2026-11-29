@@ -367,10 +367,13 @@ function view(s) {
 /** 파일 경로 → 지금 아는 상태 | null. chat.open/chat.since 가 응답에 싣는다. */
 function get(file) { return file ? view(status.get(file) || null) : null; }
 
+/** 지금 아는 상태 전부(계정 사용량 집계용). */
+function all() { return [...status.values()].map(view); }
+
 function clear() { status.clear(); bySession.clear(); itemsCache = null; }
 
 module.exports = {
-  setEmitter, noteCodexLines, noteClaudeHook, get, getBySession, set, clear,
+  setEmitter, noteCodexLines, noteClaudeHook, get, getBySession, all, set, clear,
   // 순수 함수(테스트 정본)
   fromClaude, fromCodexLine, fromCodexTokenCount, fromCodexThreadSettings, fromCodexTurnContext, merge, windowLabel,
   codexStatusItems, codexLine, _oneLine: oneLine,

@@ -45,6 +45,7 @@ import { startUpdateScheduler, applyNow, deferApply } from "./update-scheduler.j
 import { startOrchBackground } from "./orch-view.js";
 import { mountTasksView, updateTasksView, openTasksDashboard, closeTasksDashboard, openNewTask, startTasksBackground, toast as tasksToast } from "./tasks-view.js";
 import { mountIssuesView, updateIssuesView } from "./issues-view.js";
+import { mountStatusBar } from "./status-bar.js";
 import { mountChannelsView, updateChannelsView } from "./channels-view.js";
 import { tt } from "./text/tasks.js";
 import * as i18n from './i18n/index.js';
@@ -115,6 +116,7 @@ if (issuesViewEl) mountIssuesView(issuesViewEl);
 { const v = document.getElementById("channelsView"); if (v) mountChannelsView(v); } // 알림 채널 장소
 // 보고 있던 작업 워크스페이스가 데몬 정리(머지·폐기)로 사라졌다 — state.js 가 현황판으로 돌려놓고 여기서 알린다(§4).
 S.onTaskWsRemoved(() => tasksToast(tt("wsRemoved")));
+mountStatusBar(document.getElementById("statusBar"));
 mountLoginGate(loginGateEl);
 mountApprovals(); // 승인 카드 스택(하단 중앙) — 워크스페이스/설정 어느 화면에서도 응답 가능해야 한다
 

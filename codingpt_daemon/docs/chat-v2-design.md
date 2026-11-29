@@ -366,6 +366,14 @@ back 은 모든 프레임에 `hostDeviceId`(프레임이 온 PC)를 붙인다 �
   `conv.create` 에 `agent` 로 넘긴다.
 - 대화 안 검색: 클라 전용. 불러온 이벤트 범위 안에서 찾고, 더 앞은 "이전 내역 더 불러오기"로 넓힌다.
 
+
+### 4.10 대기열·사용량 (2026-11-30)
+- `conv.send {hold:true}` — 턴 진행 중이면 에이전트에 넘기지 않고 `thread.queue[{clientId,text,attachments?,at}]` 에 둔다(회신 `status:'held'`, 최대 20). 쉬는 중이면 평소대로 보낸다.
+- 턴이 **성공으로** 끝나면 맨 앞 하나를 보낸다(턴마다 하나). 중단·실패·한도 뒤에는 자동으로 보내지 않는다.
+- `conv.queue {threadId, clientId, action:'now'|'remove'}` — now = 지금 끼워넣기(에이전트가 다음 도구 경계에서 읽는다). 편집은 클라가 remove 후 입력칸으로 되돌린다. 없으면 `NOT_QUEUED`.
+- `conv.usage` → `{agents:[{agent,limits:[{id,label,pct,resetsAt}],at}]}` — 계정 구독 한도의 최근 값. 초기화 시각이 지난 창은 뺀다. 모르면 빈 배열.
+- hold 를 모르는 구 데몬은 무시하고 즉시 보낸다(회신 'queued') — 클라는 둘 다 처리한다.
+
 ## 5. 프로세스 수명
 
 - thread 당 프로세스 0 또는 1. 첫 `send`/`create` 에 뜬다.

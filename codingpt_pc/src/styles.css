@@ -4072,3 +4072,41 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .bots-view .chat-md pre code { white-space: pre-wrap; word-break: break-word; overflow: visible; }
 .bc-day { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--dim); }
 .bc-day::before, .bc-day::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* ── 상태바(status-bar.js) — 창 맨 아래 24px, 사이드바까지 가로지른다 ── */
+.shell { grid-template-rows: minmax(0, 1fr) 24px; }
+#statusBar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 24px; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; border-top: 1px solid var(--border); background: var(--surface); color: var(--text3); font-size: 11px; user-select: none; -webkit-user-select: none; }
+.stb-left, .stb-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.stb-left { overflow: hidden; }
+.stb-right { flex: none; }
+.stb-btn { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); font: inherit; cursor: pointer; }
+.stb-btn:hover { background: var(--hover); color: var(--text); }
+.stb-usage { gap: 14px; min-width: 0; overflow: hidden; }
+.stb-chip, .stb-win { display: inline-flex; align-items: center; gap: 6px; }
+.stb-chip { gap: 10px; }
+.stb-lab, .stb-dev, .stb-none { color: var(--text3); }
+.stb-none, .stb-dev { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
+.stb-meter { display: inline-block; width: 40px; height: 4px; border-radius: 2px; background: var(--elevated2); overflow: hidden; }
+.stb-meter i { display: block; height: 100%; border-radius: 2px; background: var(--text2); }
+.stb-meter i.warn { background: var(--warn); } .stb-meter i.err { background: var(--error); }
+.stb-pct { font-variant-numeric: tabular-nums; } .stb-pct.warn { color: var(--warn); } .stb-pct.err { color: var(--error); }
+.stb-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--warn); }
+.stb-ref.spin svg { animation: stb-spin 0.9s linear infinite; }
+@keyframes stb-spin { to { transform: rotate(360deg); } }
+.stb-pop { position: fixed; bottom: 30px; z-index: 900; width: 280px; padding: 6px 12px 10px; border: 1px solid var(--border-ctrl); border-radius: 10px; background: var(--elevated); box-shadow: 0 8px 24px rgba(0,0,0,.4); color: var(--text); font-size: 12px; }
+.stb-card { padding: 8px 0 4px; } .stb-card + .stb-card { border-top: 1px solid var(--border); }
+.stb-card-h { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.stb-row { display: grid; grid-template-columns: 44px 1fr 36px; align-items: center; gap: 8px; color: var(--text2); }
+.stb-row .stb-pct { text-align: right; color: var(--text); } .stb-meter.big { width: 100%; height: 6px; border-radius: 3px; }
+.stb-reset { margin: 1px 0 6px 52px; color: var(--text3); font-size: 11px; }
+@media (max-width: 720px) { .stb-dev, .stb-win + .stb-win { display: none; } }
+
+/* ── 대기열 카드(conv-view) — 컴포저 위 ── */
+.conv-queue { flex: none; margin: 8px 12px 0; border: 1px solid var(--border); border-radius: 10px; background: var(--elevated); font-size: 12px; overflow: hidden; }
+.conv-queue.hidden { display: none; }
+.conv-queue-h { padding: 7px 12px 2px; color: var(--text3); font-weight: 600; font-size: 11px; }
+.conv-queue-row { display: flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 4px 0 12px; }
+.conv-queue-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.conv-queue-row button { flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); cursor: pointer; }
+.conv-queue-row button:hover { background: var(--hover); color: var(--text); }
+.conv-queue-row button:disabled { opacity: .4; }

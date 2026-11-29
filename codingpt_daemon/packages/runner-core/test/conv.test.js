@@ -1171,3 +1171,30 @@ test('conv.continue / conv.dismissCut — 버튼 경로', async () => {
   await waitTurnEnd(id, 2);
   assert.ok(eventsOf(id).some((e) => e.op === 'msg' && e.msg.auto === 'restart'));
 });
+
+test('대기열(hold) — 턴 중엔 붙들고, 턴이 잘 끝나면 보낸다 · remove/now', async () => {
+  const { id } = await start('slow 400');
+  await waitFor(() => store.getThread(id).state === 'working', 3000, 'working');
+  const a = cid(); const b = cid();
+  assert.strictEqual((await rpc('conv.send', { threadId: id, clientId: a, text: 'say 하나', hold: true })).status, 'held');
+  assert.strictEqual((await rpc('conv.send', { threadId: id, clientId: a, text: 'say 하나', hold: true })).status, 'held');
+  assert.strictEqual((await rpc('conv.send', { threadId: id, clientId: b, text: 'say 둘', hold: true })).status, 'held');
+  assert.strictEqual(store.getThread(id).queue.length, 2);
+  const rm = await rpc('conv.queue', { threadId: id, clientId: b, action: 'remove' });
+  assert.ok(rm.ok && rm.item.text === 'say 둘');
+  assert.strictEqual((await rpc('conv.queue', { threadId: id, clientId: b, action: 'now' })).code, 'NOT_QUEUED');
+  await waitTurnEnd(id, 2);
+  assert.ok(eventsOf(id).some((e) => e.op === 'msg' && e.msg.clientId === a));
+  assert.ok(!eventsOf(id).some((e) => e.op === 'msg' && e.msg.clientId === b));
+  assert.ok(!store.getThread(id).queue);
+});
+
+test('conv.usage — 모르면 빈 배열, 지난 창은 뺀다', async () => {
+  const { id } = await start('say hi');
+  await waitTurnEnd(id, 1);
+  const now = Math.floor(Date.now() / 1000);
+  store.patchThread(id, { usage: { rateLimit: { at: Date.now() + 1e6, windows: { five_hour: { utilization: 0.42, resetsAt: now + 3600 }, seven_day: { utilization: 0.9, resetsAt: now - 5 } } } } });
+  const r = await rpc('conv.usage', {});
+  const c = r.agents.find((x) => x.agent === 'claude');
+  assert.deepStrictEqual(c.limits.map((l) => [l.id, l.pct]), [['five_hour', 42]]);
+});

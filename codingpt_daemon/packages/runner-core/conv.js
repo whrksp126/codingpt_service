@@ -708,10 +708,11 @@ function onResult(proc, thread, ev) {
   const usageChanged = !!usage && JSON.stringify(usage) !== JSON.stringify(thread.usage || null);
   patch(id, { state: failed ? 'error' : 'idle', pending: 0, ...(usage ? { usage } : {}) }, { event: failed || usageChanged });
   if (failed) notify(thread, 'conv_error', { subtitle: `${where(thread)}에서 오류`, body: ev.authFailed ? '로그인이 필요합니다' : '작업이 실패로 끝났습니다' });
-  else if (!ev.interrupted && !hasViewer(id)) {
+  else if (!ev.interrupted && !queueOf(id).length && !hasViewer(id)) {
     const cur = store.getThread(id);
     notify(thread, 'conv_done', { subtitle: `${where(thread)}에서 완료`, body: (cur && cur.preview) || undefined });
   }
+  if (ev.ok && !ev.interrupted) flushQueue(id);
 }
 
 /**
@@ -944,6 +945,45 @@ function sendInto(thread, args) {
   const p = sendOnce(thread, args).finally(() => { if (sending.get(k) === p) sending.delete(k); });
   sending.set(k, p);
   return p;
+}
+
+// ── 대기열(§4.10) — 턴 진행 중에 쓴 글을 데몬이 붙들고 있다가 턴이 잘 끝나면 하나씩 보낸다 ─────
+//  에이전트에 바로 넘기면(끼워넣기) 고치거나 뺄 수 없다. 그래서 클라가 hold 를 달면 thread.queue 에만 둔다.
+//  중단·실패·한도로 끝난 턴 뒤에는 자동으로 보내지 않는다 — 사람이 멈춘 일을 대기열이 다시 시작하면 안 된다.
+const QUEUE_MAX = 20;
+function queueOf(id) { const t = store.getThread(id); return t && Array.isArray(t.queue) ? t.queue : []; }
+function setQueue(id, q) { patch(id, { queue: q.length ? q : null }, { event: true }); }
+function holdMessage(thread, { clientId, text, attachments }) {
+  const q = queueOf(thread.id);
+  if (q.some((m) => m.clientId === clientId)) return { ok: true, status: 'held' };
+  if (q.length >= QUEUE_MAX) throw coded('BAD_REQUEST', `대기열은 ${QUEUE_MAX}개까지입니다`);
+  const { text: full } = composeText(text, attachments);
+  if (!full.trim()) throw coded('BAD_REQUEST', '보낼 내용이 없습니다');
+  if (full.length > MESSAGE_MAX) throw coded('BAD_REQUEST', '메시지가 너무 깁니다');
+  setQueue(thread.id, [...q, { clientId, text: String(text || ''), ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}), at: deps.now() }]);
+  return { ok: true, status: 'held' };
+}
+/** 대기열에서 하나를 빼 보낸다. 못 보냈으면 제자리(맨 앞)로 되돌린다 — 글이 사라지지 않게. */
+async function sendHeld(id, clientId) {
+  const q = queueOf(id);
+  const m = q.find((x) => x.clientId === clientId);
+  if (!m) return { ok: false, code: 'NOT_QUEUED' };
+  setQueue(id, q.filter((x) => x !== m));
+  try { return await sendInto(store.getThread(id), m); } catch (e) {
+    const cur = queueOf(id);
+    if (store.getThread(id) && !cur.some((x) => x.clientId === clientId)) setQueue(id, [m, ...cur]);
+    throw e;
+  }
+}
+function flushQueue(id) {
+  const q = queueOf(id);
+  if (!q.length) return;
+  setImmediate(() => {
+    const proc = live.get(id);
+    if (!proc || proc.turnOpen || proc.stopping || proc.exited) return;
+    const first = queueOf(id)[0];
+    if (first) sendHeld(id, first.clientId).catch((e) => log(`대기열 전송 실패 thread=${id}: ${e && e.message}`));
+  });
 }
 
 async function sendOnce(thread, { clientId, text, attachments, auto }) {
@@ -1428,7 +1468,56 @@ const HANDLERS = {
     if (!p.clientId || typeof p.clientId !== 'string') throw coded('BAD_REQUEST', 'clientId 가 필요합니다');
     viewed(thread.id);
     heal(thread.id);
-    return sendInto(thread, { clientId: p.clientId.slice(0, 120), text: p.text, attachments: p.attachments });
+    const msg = { clientId: p.clientId.slice(0, 120), text: p.text, attachments: p.attachments };
+    const proc = live.get(thread.id);
+    // hold 재시도인데 이미 대화에 들어간 글이면 멱등 경로(sendInto)로 — 같은 글이 대기열에 다시 서지 않게.
+    if (p.hold && proc && proc.turnOpen && !store.latestOf(thread.id, 'msg', 'u:' + msg.clientId)) return holdMessage(thread, msg);
+    // 타임아웃 뒤 재시도 — 첫 요청이 이미 대기열에 넣었다.
+    if (queueOf(thread.id).some((m) => m.clientId === msg.clientId)) return { ok: true, status: 'held' };
+    return sendInto(thread, msg);
+  },
+
+  /** 대기열 조작 — now(지금 끼워넣기) · remove(빼기). 편집 = 클라가 remove 하고 글을 입력칸으로 되돌린다. */
+  async 'conv.queue'(p) {
+    const thread = need(p.threadId);
+    const cid = String(p.clientId || '');
+    viewed(thread.id);
+    if (p.action === 'now') { heal(thread.id); return sendHeld(thread.id, cid); }
+    if (p.action === 'remove') {
+      const q = queueOf(thread.id);
+      const m = q.find((x) => x.clientId === cid);
+      if (!m) return { ok: false, code: 'NOT_QUEUED' };
+      setQueue(thread.id, q.filter((x) => x !== m));
+      return { ok: true, item: m };
+    }
+    throw coded('BAD_REQUEST', '알 수 없는 동작입니다');
+  },
+
+  /** 이 PC 의 구독 사용량(계정 단위) — 대화·터미널 어느 쪽이든 가장 최근에 알려진 값. 모르면 빈 목록(추정하지 않는다). */
+  async 'conv.usage'() {
+    const best = new Map();
+    const put = (agent, limits, at) => {
+      if (!agent || !limits.length) return;
+      const cur = best.get(agent);
+      if (!cur || at > cur.at) best.set(agent, { agent, limits, at });
+    };
+    for (const th of store.listThreads()) {
+      const rl = th && th.usage && th.usage.rateLimit;
+      if (!rl) continue;
+      const wins = rl.windows || (rl.kind ? { [rl.kind]: { utilization: rl.utilization, resetsAt: rl.resetsAt } } : {});
+      const limits = [];
+      for (const [k, label] of [['five_hour', '5시간'], ['seven_day', '7일']]) {
+        const w = wins[k];
+        if (w && Number.isFinite(w.utilization)) limits.push({ id: k, label, pct: Math.max(0, Math.min(100, Math.round(w.utilization * 100))), resetsAt: Number.isFinite(w.resetsAt) ? w.resetsAt : null });
+      }
+      put(th.agent || 'claude', limits, rl.at || th.lastAt || 0);
+    }
+    for (const s of require('./agent-status').all()) put(s.agent, Array.isArray(s.limits) ? s.limits : [], s.at || 0);
+    const now = Math.floor(deps.now() / 1000);
+    // 이미 초기화 시각이 지난 창의 옛 사용률은 사실이 아니다 — 0 으로 꾸미지 않고 뺀다.
+    const agents = [...best.values()].map((a) => ({ ...a, limits: a.limits.filter((l) => !l.resetsAt || l.resetsAt > now) })).filter((a) => a.limits.length);
+    agents.sort((a, b) => (a.agent === 'claude' ? -1 : b.agent === 'claude' ? 1 : 0));
+    return { agents };
   },
 
   'conv.respond': respond,

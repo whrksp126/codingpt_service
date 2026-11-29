@@ -14,7 +14,7 @@ function qs(obj) {
 }
 
 // 기동·가져오기·TUI 종료 대기가 끼는 conv 메서드 — back 30초 + 5초(conv-model.convTimeoutSecs 와 같은 표).
-const CONV_LONG = new Set(["conv.create", "conv.send", "conv.open", "conv.adopt", "conv.toTerminal", "conv.file"]);
+const CONV_LONG = new Set(["conv.create", "conv.send", "conv.queue", "conv.open", "conv.adopt", "conv.toTerminal", "conv.file"]);
 
 export const api = {
   // ── 데몬 상태/페어링(기존 유지, 설정→연결에서 사용) ──
@@ -388,6 +388,8 @@ export const api = {
   convSend: (params, host) => api.conv("conv.send", params, host),
   convRespond: (params, host) => api.conv("conv.respond", params, host),
   convInterrupt: (params, host) => api.conv("conv.interrupt", params, host),
+  convUsage: (host) => api.conv("conv.usage", {}, host),
+  convQueue: (params, host) => api.conv("conv.queue", params, host),
   convContinue: (params, host) => api.conv("conv.continue", params, host),
   convDismissCut: (params, host) => api.conv("conv.dismissCut", params, host),
   convSet: (params, host) => api.conv("conv.set", params, host),
