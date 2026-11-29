@@ -44,13 +44,13 @@ const interrupt = wrap(async (req) => svc.interrupt(uid(req), req.params.id));
 /** 앱에서 "테스트 알림 보내기" — 웹훅과 같은 길을 탄다. */
 const test = wrap(async (req) => {
   const ch = await svc.get(uid(req), req.params.id);
-  return svc.ingest(ch, { title: '테스트 알림', text: '이 채널로 알림이 잘 도착합니다.', level: 'info', source: 'CodingPT' }, { via: 'test' });
+  return svc.ingest(ch, { title: '테스트 알림', text: '이 봇에게 알림이 잘 도착합니다.', level: 'info', source: 'CodingPT' }, { via: 'test' });
 });
 
 // ── 공개 웹훅(토큰 = URL) ─────────────────────────────────────────────────────
 async function hookChannel(req, res) {
   const ch = await svc.byToken(req.params.token);
-  if (!ch) { fail(res, Object.assign(new Error('채널을 찾을 수 없습니다. 웹훅 URL 을 확인하세요'), { code: 'CHANNEL_NOT_FOUND' })); return null; }
+  if (!ch) { fail(res, Object.assign(new Error('봇을 찾을 수 없습니다. 웹훅 URL 을 확인하세요'), { code: 'CHANNEL_NOT_FOUND' })); return null; }
   return ch;
 }
 async function hookPost(req, res) {

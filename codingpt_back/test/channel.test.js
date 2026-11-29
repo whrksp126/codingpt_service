@@ -45,3 +45,16 @@ test('첫 지시엔 안내와 알림을 붙이고, 알림 본문은 데이터로
   assert.match(p, /\[받은 알림\][\s\S]*env: prod[\s\S]*\[주인의 지시\]\n고쳐줘$/);
   assert.strictEqual(await buildPrompt({ name: '결제' }, [], '이어서', false), '이어서');
 });
+
+test('작업 폴더 — 화면이 보내는 홈 기준 상대경로를 받는다(저장·생성이 전부 400 이던 버그)', () => {
+  const { cleanCwd, sameCwd } = svc._internals;
+  assert.strictEqual(cleanCwd('other/project/shop/'), 'other/project/shop');
+  assert.strictEqual(cleanCwd('~/other/shop'), '~/other/shop');
+  assert.strictEqual(cleanCwd('/Users/me/shop'), '/Users/me/shop');
+  assert.strictEqual(cleanCwd(''), null);
+  assert.throws(() => cleanCwd('a/../../etc'), (e) => e.code === 'BAD_REQUEST');
+  assert.ok(sameCwd('/Users/me/other/shop', 'other/shop'));
+  assert.ok(sameCwd('~/other/shop', 'other/shop'));
+  assert.ok(!sameCwd('/Users/me/a/other/shop', 'other/shop'));
+  assert.ok(!sameCwd('other/shop', 'shop'));
+});

@@ -176,7 +176,7 @@ async function list(userId) {
 }
 async function get(userId, id) {
   const ch = await AlertChannel.findOne({ where: { id: Number(id) || 0, user_id: userId, archived_at: null } });
-  if (!ch) throw coded('CHANNEL_NOT_FOUND', '채널을 찾을 수 없습니다', 404);
+  if (!ch) throw coded('CHANNEL_NOT_FOUND', '봇을 찾을 수 없습니다', 404);
   return ch;
 }
 async function byToken(token) {
@@ -192,7 +192,7 @@ async function checkDevice(userId, deviceId) {
 }
 function cleanName(v) {
   const name = oneLine(v, 60);
-  if (!name) throw coded('BAD_REQUEST', '채널 이름이 필요합니다', 400);
+  if (!name) throw coded('BAD_REQUEST', '봇 이름이 필요합니다', 400);
   return name;
 }
 function cleanMode(v) {
@@ -208,15 +208,29 @@ function cleanAgent(v) {
 function cleanCwd(v) {
   if (v == null || v === '') return null;
   const s = String(v).trim();
-  if (!s.startsWith('/') && !s.startsWith('~')) throw coded('BAD_REQUEST', '작업 폴더는 절대경로여야 합니다', 400);
-  if (s.length > 1000 || s.includes('\0')) throw coded('BAD_REQUEST', '작업 폴더 경로가 올바르지 않습니다', 400);
+  //  워크스페이스 localPath 는 **데몬 홈 기준 상대경로**다(절대경로만 받던 탓에 화면에서 고른 폴더의 저장·생성이 전부 400 이었다, 2026-11-30).
+  //  상대경로·~·절대경로를 다 받고, 실제 범위 판정은 데몬(safeResolve 홈 jail)이 한다. 위로 올라가는 경로만 여기서 막는다.
+  if (s.length > 1000 || s.includes('\0') || s.split(/[\\/]/).includes('..')) throw coded('BAD_REQUEST', '작업 폴더 경로가 올바르지 않습니다', 400);
   return s.replace(/\/+$/, '') || '/';
+}
+
+/** 같은 폴더인가 — 절대경로(API 가 만든 봇)와 홈 기준 상대경로(화면)가 섞여 있다. */
+function sameCwd(a, b) {
+  const n = (v) => String(v || '').replace(/^~\/?/, '').replace(/\/+$/, '');
+  const x = n(a); const y = n(b);
+  if (x === y) return true;
+  if (!x || !y) return false;
+  if (x.startsWith('/') === y.startsWith('/')) return false;
+  //  홈 = /Users/<이름> · /home/<이름> — 홈 바로 아래부터가 상대경로와 같을 때만 같은 폴더다
+  const [abs, rel] = x.startsWith('/') ? [x, y] : [y, x];
+  const m = /^\/(?:Users|home)\/[^/]+\/(.+)$/.exec(abs);
+  return !!m && m[1] === rel;
 }
 
 async function create(userId, input, { via = 'app', apiKeyId = null } = {}) {
   const b = input || {};
   const count = await AlertChannel.count({ where: { user_id: userId, archived_at: null } });
-  if (count >= MAX_CHANNELS) throw coded('TOO_MANY_CHANNELS', '채널이 너무 많습니다. 쓰지 않는 채널을 지우세요', 400);
+  if (count >= MAX_CHANNELS) throw coded('TOO_MANY_CHANNELS', '봇이 너무 많습니다. 쓰지 않는 봇을 지우세요', 400);
   const deviceId = await checkDevice(userId, b.deviceId);
   const cwd = cleanCwd(b.cwd);
   const ch = await AlertChannel.create({
@@ -262,7 +276,8 @@ async function update(userId, id, input) {
     //  그걸 그대로 돌려보낸 저장이 매번 DEVICE_NOT_FOUND 로 실패해 이름·성격 같은 다른 값도 못 고치던 버그(2026-11-27 신고).
     const same = b.deviceId !== undefined && Number(b.deviceId) === Number(ch.device_id);
     const deviceId = b.deviceId === undefined || same ? ch.device_id : await checkDevice(userId, b.deviceId);
-    const cwd = b.cwd !== undefined ? cleanCwd(b.cwd) : ch.cwd;
+    const want = b.cwd !== undefined ? cleanCwd(b.cwd) : ch.cwd;
+    const cwd = want && ch.cwd && sameCwd(want, ch.cwd) ? ch.cwd : want;   // 표기만 다르면 바꾸지 않는다(이어 가던 대화 유지)
     patch.device_id = deviceId;
     patch.cwd = deviceId ? cwd : null;
     //  일할 곳이 바뀌면 이어 가던 대화는 놓는다(그 세션은 옛 PC·폴더에 있다)
@@ -460,7 +475,7 @@ async function sendToAgent(userId, id, input) {
   const ch = await get(userId, id);
   const text = String((input && input.text) || '').trim();
   if (!text) throw coded('BAD_REQUEST', '보낼 내용이 필요합니다', 400);
-  if (!ch.device_id || !ch.cwd) throw coded('NO_WORKSPACE', '이 채널에 AI 가 일할 PC·폴더를 먼저 정하세요', 409);
+  if (!ch.device_id || !ch.cwd) throw coded('NO_WORKSPACE', '봇이 일할 PC·폴더를 먼저 정하세요', 409);
   const alerts = await contextAlerts(ch, input && input.refs);
   const clientId = String((input && input.clientId) || crypto.randomUUID()).slice(0, 80);
   const auto = input && input.auto && typeof input.auto === 'object' ? input.auto : null;
@@ -696,5 +711,5 @@ module.exports = {
   watch, resumeAll, ownsThread,
   channelView, publicChannelView, messageView,
   _bot: { addMessage, addSystem, pushAlert, fanout },
-  _internals: { normalizeInbound, normLevel, normFields, buildPrompt, authOf, watchers, TOKEN_PREFIX },
+  _internals: { cleanCwd, sameCwd, normalizeInbound, normLevel, normFields, buildPrompt, authOf, watchers, TOKEN_PREFIX },
 };
