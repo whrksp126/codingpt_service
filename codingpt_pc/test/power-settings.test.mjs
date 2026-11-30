@@ -32,6 +32,6 @@ ok(!/password|암호를 입력/.test(src.replace(/\/\/.*$/gm, "")), "암호를 �
 const st = fs.readFileSync(path.join(PC, "settings.js"), "utf8");
 ok(/renderPowerCard\(ph, state\.daemon\?\.deviceId \?\? null, \{ remote: false \}\)/.test(st) && /IS_WINDOWS \? "" : `[\s\S]{0,80}keepAwake/.test(st), "설정 > 시스템: 이 PC 카드(비 Windows)");
 const sb = fs.readFileSync(path.join(PC, "sidebar.js"), "utf8");
-ok(/addEventListener\("contextmenu"[\s\S]{0,200}pcSettings/.test(sb), "PC 행 우클릭 메뉴 `PC 설정`");
+ok(/addEventListener\("contextmenu"[\s\S]{0,400}pcSettings/.test(sb), "PC 행 우클릭 메뉴 `PC 설정`");
 console.log(`\n${fail === 0 ? "ALL PASS" : "FAILED"} — pass ${pass} / fail ${fail}`);
 process.exit(fail === 0 ? 0 : 1);

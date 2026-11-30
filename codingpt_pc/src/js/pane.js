@@ -27,8 +27,10 @@ import { workerGlyph } from "./orch-model.js";
 import { ot } from "./text/orch.js";
 import { state as appState } from "./state.js";
 import { shellQuote } from "./path-utils.js";
-import { bindings, comboOf, IS_WINDOWS } from "./shortcuts.js";
-import { commandForCombo } from "./commands.js";
+import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
+import { commandForCombo, formatCombo } from "./commands.js";
+import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
+import { cachedAgents, loadAgents } from "./agents-view.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -819,6 +821,7 @@ export class PaneView {
 
   // ── 헤더(탭 + 컨트롤) ──
   buildHead() {
+    if (this._renamingTab) return;   // 이름을 치는 중 — 다시 그리면 글자가 사라진다(끝나면 그린다)
     this.head.innerHTML = "";
     const tabsEl = document.createElement("div");
     tabsEl.className = "pane-tabs";
@@ -870,32 +873,34 @@ export class PaneView {
         //  워커·코디네이터는 맡은 일의 제목, 채팅은 대화 제목. 에이전트가 없는 터미널에는 아무것도 안 단다.
         const sess = twin != null ? tabSession(this.ctx.hostDeviceId, tcwd, { win: twin })
           : t.kind === "chat" && t.threadId ? tabSession(this.ctx.hostDeviceId, tcwd, { threadId: t.threadId }) : null;
-        const shown = (sess && sess.title) || label;
+        const pref = tabPref(this.ctx.wsId, this.node, t);
+        const shown = (pref && pref.name) || (sess && sess.title) || label;
         const oroleHtml = sess
           ? `<span class="ptab-orch">${agentGlyphHtml(sess.glyph, sess.worker ? ot("roleWorkerTip", { name: sess.title || "" }) : (GLYPH_TEXT[sess.glyph] ? ot(GLYPH_TEXT[sess.glyph]) : ""))}</span>`
           : "";
-        tab.innerHTML = `<span class="ptab-ic">${iconHtml}</span><span class="ptab-title">${escapeHtml(shown)}</span>${modeGlyph}${oroleHtml}`
+        tab.title = shown;
+        tab.innerHTML = (pref && pref.color ? `<span class="ptab-color" style="background:${escapeHtml(pref.color)}"></span>` : "") + `<span class="ptab-ic">${iconHtml}</span><span class="ptab-title">${escapeHtml(shown)}</span>${modeGlyph}${oroleHtml}`
           + (waiting ? `<span class="ptab-wait" title="${i18n.t('응답을 기다리는 중')}"></span>` : "");
         const x = document.createElement("span");
-        x.className = "ptab-x";
-        x.innerHTML = icons.x({ size: 11 });
-        x.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          // 모바일 화면 탭이면 켜진 기기를 끌지 먼저 묻는다(emulator-close.js). 취소면 그대로 둔다.
-          const tt = this.node.tabs[i];
-          if (tt && tt.kind === "emulator") {
-            const ok = await confirmEmulatorClose(tt, this.ctx.layout?.() || null).catch(() => true);
-            if (!ok) return;
-            const at = this.node.tabs.indexOf(tt); // 묻는 사이 탭 순서가 바뀌었을 수 있다
-            if (at >= 0) this.closeTab(at);
-            return;
-          }
-          this.closeTab(i);
-        });
+        if (pref && pref.pin) {
+          // 고정한 탭 — 닫기 대신 핀. 가운데 클릭·"다른 탭 닫기" 로도 안 닫힌다.
+          x.className = "ptab-pin";
+          x.title = i18n.t('고정됨');
+          x.innerHTML = icons.pin({ size: 11 });
+        } else {
+          x.className = "ptab-x";
+          x.innerHTML = icons.x({ size: 11 });
+          x.addEventListener("click", (e) => { e.stopPropagation(); void this._askCloseTab(t); });
+        }
         tab.appendChild(x);
-        // 에이전트가 붙은 터미널 탭 — 우클릭 메뉴로 그 대화를 채팅 탭에서 이어 간다(chat-v2-design §6.2).
-        if (isT) tab.addEventListener("contextmenu", (e) => this._openTermTabMenu(e, t));
-        tab.addEventListener("click", () => {
+        tab.addEventListener("contextmenu", (e) => this._openTabMenu(e, t));
+        // 가운데 클릭 = 닫기(자동 스크롤은 막는다).
+        tab.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+        tab.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); if (!tabPref(this.ctx.wsId, this.node, t)?.pin) void this._askCloseTab(t); } });
+        tab.addEventListener("click", (e) => {
+          if (e.target.closest?.(".ptab-rename")) return;
+          // 두 번 누르기 = 이름 바꾸기. 첫 클릭이 머리를 다시 그려 dblclick 은 오지 않을 수 있다 → 누른 횟수로 본다.
+          if (e.detail === 2) { this._renameTab(t); return; }
           this.switchTab(i);
           // 사용자가 탭을 직접 클릭 = 그 터미널을 봄 → 알림 읽음(프로그램적 전환은 안 읽음).
           const tt = this.node.tabs[i];
@@ -903,7 +908,7 @@ export class PaneView {
         });
         // 포인터 기반 드래그(WKWebView 에서 HTML5 draggable 불안정 → 텍스트 드래그 방지).
         tab.addEventListener("pointerdown", (e) => {
-          if (e.button !== 0 || e.pointerType === "touch" || e.target.closest(".ptab-x")) return;
+          if (e.button !== 0 || e.pointerType === "touch" || e.target.closest(".ptab-x, .ptab-rename")) return;
           // 탭 헤더 클릭 시에도 pane 포커스 — pointerdown preventDefault 가 pane 의 focus용 mousedown(l.341)을
           //  억제해 탭을 눌러도 활성 pane 이 안 바뀌던 문제. 여기서 직접 포커스한다.
           this.ctx.onFocus?.(this.id);
@@ -1323,25 +1328,27 @@ export class PaneView {
 
   // 터미널 탭 우클릭 메뉴 — 지금은 한 줄("채팅으로 이어가기"). 조건이 안 되면 메뉴를 띄우지 않는다
   //  (눌러도 안 되는 메뉴를 만들지 않는다): 에이전트가 붙어 있고, 이 PC 와 서버가 conv.v1 을 광고할 때만.
-  _openTermTabMenu(e, tab) {
-    if (!isTermTab(tab) || typeof tab.win !== "number") return;
-    if (!this._agentOn(tab) || this.ctx.convGate?.() !== true) return;
+  /** 탭 메뉴(Orca SortableTabContextMenu 순서) — 채팅으로 이어가기 · 고정 · 닫기들 · 이름 · 색. */
+  _openTabMenu(e, tab) {
     e.preventDefault();
     e.stopPropagation();
-    document.querySelectorAll(".ctx-menu").forEach((el) => el.remove());
-    const menu = document.createElement("div");
-    menu.className = "ctx-menu";
-    const item = document.createElement("div");
-    item.className = "ctx-item";
-    item.textContent = i18n.t('채팅으로 이어가기');
-    menu.appendChild(item);
-    const close = () => { menu.remove(); document.removeEventListener("mousedown", closer, true); };
-    const closer = (ev) => { if (!menu.contains(ev.target)) close(); };
-    item.addEventListener("click", () => { close(); void this._adoptToChat(tab); });
-    document.body.appendChild(menu);
-    menu.style.left = Math.max(6, Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6)) + "px";
-    menu.style.top = Math.max(6, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6)) + "px";
-    setTimeout(() => document.addEventListener("mousedown", closer, true), 0);
+    const ws = this.ctx.wsId;
+    const pref = tabPref(ws, this.node, tab) || {};
+    const others = this.node.tabs.filter((t) => t !== tab && !tabPref(ws, this.node, t)?.pin).length;
+    const adopt = isTermTab(tab) && typeof tab.win === "number" && this._agentOn(tab) && this.ctx.convGate?.() === true;
+    const items = [
+      ...(adopt ? [{ icon: icons.chat({ size: 15 }), label: i18n.t('채팅으로 이어가기'), onClick: () => { void this._adoptToChat(tab); } }, { type: "sep" }] : []),
+      { icon: icons.pin({ size: 15 }), label: pref.pin ? i18n.t('고정 해제') : i18n.t('고정'), onClick: () => { setTabPref(ws, this.node, tab, { pin: !pref.pin }); this.buildHead(); } },
+      { type: "sep" },
+      ...(pref.pin ? [] : [{ icon: icons.x({ size: 15 }), label: i18n.t('닫기'), onClick: () => { void this._askCloseTab(tab); } }]),
+      ...(others ? [{ icon: icons.x({ size: 15 }), label: i18n.t('다른 탭 닫기'), onClick: () => this._closeOthers(tab) }] : []),
+      ...((this.ctx.paneCount?.() || 1) > 1 ? [{ icon: icons.x({ size: 15 }), label: i18n.t('영역 닫기'), onClick: () => this.ctx.onClosePane?.(this.id) }] : []),
+      { type: "sep" },
+      { icon: icons.edit({ size: 15 }), label: i18n.t('이름 변경'), onClick: () => this._renameTab(tab) },
+      ...(pref.name ? [{ icon: icons.refresh({ size: 15 }), label: i18n.t('원래 이름으로'), onClick: () => { setTabPref(ws, this.node, tab, { name: "" }); this.buildHead(); } }] : []),
+      { type: "colors", icon: icons.palette({ size: 15 }), label: i18n.t('색상'), colors: TAB_COLORS.map(([title, c]) => ({ title, c, sel: (pref.color || "") === c, onClick: () => { setTabPref(ws, this.node, tab, { color: c }); this.buildHead(); } })) },
+    ];
+    import("./sidebar.js").then((m) => m.showPopupMenu(e.clientX, e.clientY, items)).catch(() => {});
   }
 
   // 터미널 → 채팅(§6.2). 데몬이 TUI 를 끝내고(소유자는 항상 1명) 그 대화를 채팅의 것으로 만든다.
@@ -1647,6 +1654,54 @@ export class PaneView {
     this.ctx.persist?.();
     this.focus();
   }
+  /** 닫기 — 모바일 화면 탭이면 켜진 기기를 끌지 먼저 묻는다(emulator-close.js). 취소면 그대로. */
+  async _askCloseTab(tab) {
+    if (tab.kind === "emulator") {
+      const ok = await confirmEmulatorClose(tab, this.ctx.layout?.() || null).catch(() => true);
+      if (!ok) return;
+    }
+    const at = this.node.tabs.indexOf(tab); // 묻는 사이 탭 순서가 바뀌었을 수 있다
+    if (at >= 0) this.closeTab(at);
+  }
+  /** 다른 탭 닫기 — 고정한 것은 남긴다. 터미널이 끼어 있으면(완전히 끝난다) 한 번 묻는다. */
+  _closeOthers(tab) {
+    const victims = this.node.tabs.filter((t) => t !== tab && !tabPref(this.ctx.wsId, this.node, t)?.pin);
+    const terms = victims.filter((t) => isTermTab(t)).length;
+    const run = async () => { for (const t of victims) await this._askCloseTab(t); };
+    if (!terms) { void run(); return; }
+    import("./sidebar.js").then((m) => m.confirmDialog({
+      title: i18n.t('다른 탭 닫기'),
+      lines: [i18n.t('터미널 {n}개가 완전히 끝나요. 실행 중인 작업도 멈춰요.', { n: terms })],
+      confirmLabel: i18n.t('닫기'),
+      onConfirm: () => { void run(); },
+    })).catch(() => {});
+  }
+  _renameTab(tab) {
+    const i = this.node.tabs.indexOf(tab);
+    const el = this.head.querySelectorAll(".pane-tabs .ptab")[i]?.querySelector(".ptab-title");
+    if (!el || this._renamingTab) return;
+    const input = document.createElement("input");
+    input.className = "ptab-rename";
+    input.value = el.textContent;
+    input.spellcheck = false;
+    el.replaceWith(input);
+    this._renamingTab = true;
+    const done = (save) => {
+      if (!this._renamingTab) return;
+      this._renamingTab = false;
+      if (save) setTabPref(this.ctx.wsId, this.node, tab, { name: input.value.trim().slice(0, 80) });
+      this.buildHead();
+      if (document.activeElement === document.body) this.focus();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); done(false); }
+    });
+    input.addEventListener("blur", () => done(true));
+    for (const ev of ["pointerdown", "mousedown", "click", "dblclick"]) input.addEventListener(ev, (e) => e.stopPropagation());
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  }
   closeTab(i) {
     const tab = this.node.tabs[i];
     if (isTermTab(tab)) {
@@ -1655,6 +1710,7 @@ export class PaneView {
       if (this._attachedWin === tab.win) this._attachedWin = null; // 죽은 attach — 아래서 갈아탐
     } else {
       // IDE/프리뷰 탭 = 이 기기 뷰만 닫힘. 프리뷰면 다른 기기도 같이 닫도록 신호(원격 적용 중이면 재전파 안 함).
+      noteClosed(this.ctx.wsId, tab);
       this.disposeMixedTab(tab);
       if (tab.kind === "preview") this.ctx.onSurfaceClosed?.("preview");
     }
@@ -1770,16 +1826,54 @@ export class PaneView {
     this._syncModeToggle();
   }
 
-  /** 빈 터미널 자리표시의 문구·버튼 — 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
+  /** 빈 칸 — 무엇을 열지 고르는 자리(Orca SplitPaneLanding). 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
   _paintEmptyState() {
     const off = !!this.ctx.hostOffline;
-    if (this._emptyOff === off) return;   // 바뀔 때만 손댄다(매 렌더 DOM 수정 금지)
-    this._emptyOff = off;
-    if (this._emptyMsg) {
-      this._emptyMsg.textContent = off
-        ? i18n.t('이 PC가 꺼져 있어요 · 켜면 여기에 터미널이 나타나요')
-        : i18n.t('열린 터미널이 없습니다');
+    const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed).slice(0, 3);
+    const sig = JSON.stringify([off, agents.map((a) => a.id), hasClosed(this.ctx.wsId), this.ctx.paneCount?.() > 1, this.ctx.convGate?.() === true, i18n.getLang?.()]);
+    if (this._emptyOff === sig) return;   // 바뀔 때만 손댄다(매 렌더 DOM 수정 금지)
+    this._emptyOff = sig;
+    if (!this._emptyMsg) return;
+    this._emptyMsg.textContent = off ? i18n.t('이 PC가 꺼져 있어요 · 켜면 여기에 터미널이 나타나요') : i18n.t('이 자리에 열기');
+    this.emptyEl.querySelector(".pane-land")?.remove();
+    if (off) return;
+    if (!cachedAgents().agents.length) loadAgents(false).then(() => { if (this.emptyEl?.isConnected && !this.node.tabs.length) this._paintEmptyState(); }).catch(() => {});
+    const land = document.createElement("div");
+    land.className = "pane-land";
+    const binds = bindings();
+    const row = (icon, label, run, cmd) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pane-land-row";
+      b.innerHTML = `<span class="pl-ic">${icon}</span><span class="pl-nm"></span>` + (cmd && binds[cmd] ? `<kbd>${escapeHtml(formatCombo(binds[cmd], IS_APPLE))}</kbd>` : "");
+      b.querySelector(".pl-nm").textContent = label;
+      b.addEventListener("click", () => { this.ctx.onFocus?.(this.id); run(); });
+      land.appendChild(b);
+    };
+    const open = (kind, extra) => this.ctx.onLanding?.(this.id, kind, extra);
+    for (const a of agents) row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
+    row(icons.terminal({ size: 16 }), i18n.t('터미널'), () => open("terminal"), "ws.addTerminal");
+    if (this.ctx.convGate?.() === true) row(icons.chat({ size: 16 }), i18n.t('채팅'), () => open("chat"));
+    row(icons.globe({ size: 16 }), i18n.t('브라우저'), () => open("preview"), "ws.addPreview");
+    row(icons.search({ size: 16 }), i18n.t('파일로 가기'), () => import("./palette.js").then((m) => m.openPalette()).catch(() => {}), "palette.open");
+    row(icons.smartphone({ size: 16 }), i18n.t('모바일 화면'), () => open("emulator"));
+    if (hasClosed(this.ctx.wsId)) {
+      const hr = document.createElement("i"); hr.className = "pl-hr"; land.appendChild(hr);
+      row(icons.refresh({ size: 16 }), i18n.t('닫은 탭 다시 열기'), () => { const c = takeClosed(this.ctx.wsId); if (c) open(c.kind, c.opts); }, "tab.reopen");
     }
+    if ((this.ctx.paneCount?.() || 1) > 1) {
+      const c = document.createElement("button");
+      c.type = "button"; c.className = "pane-land-close"; c.textContent = i18n.t('영역 닫기');
+      c.addEventListener("click", () => this.ctx.onClosePane?.(this.id));
+      land.appendChild(c);
+    }
+    land.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const rows = [...land.querySelectorAll("button")];
+      const at = rows.indexOf(document.activeElement);
+      e.preventDefault();
+      rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+    });
+    this.emptyEl.appendChild(land);
   }
 
   // 첫 chat 진입 시에만 ChatView 생성(lazy). ctx 는 전부 라이브 getter — 재클레임으로 host 가 바뀌거나

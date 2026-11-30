@@ -57,8 +57,8 @@ export function issuesSnapshot(host) { return data.get(Number(host)) || null; }
 export function issuesProviders(host) { const d = data.get(Number(host)); return d ? [...new Set((d.sources || []).filter((x) => x.ok && x.provider !== "codingpt").map((x) => x.provider))] : []; }
 export function issuesOpenCount(host) { const d = data.get(Number(host)); return d ? openCount(d.issues) : 0; }
 
-export async function refreshIssues({ fresh = false } = {}) {
-  const h = curHost();
+export async function refreshIssues({ fresh = false, host } = {}) {
+  const h = host != null ? Number(host) : curHost();
   if (!Number.isFinite(h) || h <= 0) return;
   const cur = data.get(h) || { issues: [], sources: [], at: 0, error: null };
   //  읽는 중에 또 바뀌었으면(자동 저장 직후의 신호) 끝난 뒤 한 번 더 읽는다 — 그냥 버리면 저장 전 사본이 목록에 남는다.
@@ -72,7 +72,20 @@ export async function refreshIssues({ fresh = false } = {}) {
   }
   S.emit();
   if (sheet && sheet.onRemote && h === curHost()) sheet.onRemote();   // 열린 이슈 — 고치는 중이 아닌 칸만 따라간다
-  if (cur.again) { cur.again = false; void refreshIssues(); }
+  if (cur.again) { cur.again = false; void refreshIssues({ host: h }); }
+}
+/** 팔레트 — 그 PC 의 이슈 사본(20초 안에 읽었으면 그대로). 실패는 조용히(이슈 줄만 없다). */
+export async function loadIssuesFor(host) {
+  const d = data.get(Number(host));
+  if (d && (d.loading || Date.now() - d.at < 20000)) return;
+  await refreshIssues({ host });
+}
+/** 그 PC 의 이슈 하나를 바로 연다(팔레트). */
+export function openIssueAt(host, id) {
+  if (String(S.activeDeviceId()) !== String(host)) S.setActiveDevice(host);
+  openIssues();
+  const x = ((data.get(Number(host)) || {}).issues || []).find((y) => y.id === id);
+  if (x) setTimeout(() => openSheet(x), 0);
 }
 /** ui_command orch.changed(reason=issues) — 화면이 닫혀 있어도 다시 읽는다. 사이드바 Tasks 배지가 이 목록을 세고,
  *  닫혀 있을 때 옛 목록을 들고 있으면 들어가는 순간 옛 카드가 보였다가 사라졌다(2026-10-25 신고). 신호 폭주는 250ms 로 합친다. */

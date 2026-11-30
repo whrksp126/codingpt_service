@@ -14,13 +14,15 @@ import {
   smartAdd,
   addChatGated,
   openWebviewMenu,
-  closePaneAsked,
+  closePaneAsked, openSurfaces, activateSurface, reopenClosedTab
 } from "./workspace-view.js";
 import { registerCommands, runCommand } from "./command-run.js";
 import { commandForCombo, commandById } from "./commands.js";
 import { bindings, comboOf, IS_WINDOWS } from "./shortcuts.js";
 import { basename } from "./path-utils.js";
 import { initWinCaption } from "./win-caption.js";
+import { startVisits } from "./visits.js";
+import { initTabSwitcher } from "./tab-extra.js";
 import { openPalette, isPaletteOpen } from "./palette.js";
 import { initPrefix } from "./prefix.js";
 import { mountSettings, updateSettings, deepLinkPair, openSettingsSection } from "./settings.js";
@@ -117,6 +119,8 @@ if (issuesViewEl) mountIssuesView(issuesViewEl);
 // 보고 있던 작업 워크스페이스가 데몬 정리(머지·폐기)로 사라졌다 — state.js 가 현황판으로 돌려놓고 여기서 알린다(§4).
 S.onTaskWsRemoved(() => tasksToast(tt("wsRemoved")));
 mountStatusBar(document.getElementById("statusBar"));
+initTabSwitcher({ surfaces: () => openSurfaces(), activate: (p, i) => activateSurface(p, i), blocked: () => isPaletteOpen() || state.view !== "workspace" });
+startVisits();   // 최근 본 워크스페이스·탭(팔레트·⌃Tab)
 mountLoginGate(loginGateEl);
 mountApprovals(); // 승인 카드 스택(하단 중앙) — 워크스페이스/설정 어느 화면에서도 응답 가능해야 한다
 
@@ -233,6 +237,7 @@ registerCommands({
   // 이것은 고르는 것이 목적이라 메뉴를 연다(헤더 [+] 와 같은 자리·같은 함수).
   "ws.ports": () => openWebviewMenu(),
 
+  "tab.reopen": () => reopenClosedTab(),
   "pane.splitRight": () => S.splitFocused("h", "terminal"),
   "pane.splitDown": () => S.splitFocused("v", "terminal"),
   "pane.close": () => { void closePaneAsked(S.wsRuntime(state.activeWsId)?.focusId); },
@@ -296,7 +301,7 @@ function startPreviewShieldWatch() {
   //  클릭이 뒤의 프리뷰로 내려가 "허용 버튼이 안 눌리는" 사고가 난다(punch-through 규율).
   // .ag-sheet — 에이전트 설치 시트(설정 밖, 온보딩에서도 뜬다). 안에 실제 터미널이 있어 클릭·키
   //  입력이 뒤의 프리뷰로 새면 명령이 엉뚱한 곳에 들어간다.
-  const SEL = ".bootstrap-gate, .settings-modal:not(.hidden), .ag-sheet, .pv-menu, .pv-suggest, .wv-sheet-overlay, .notif-panel:not(.hidden), .ctx-menu, .fd-menu:not(.hidden), .login-gate:not(.hidden), .quit-guard-backdrop, .drag-overlay, .approval-card, .chat-lightbox, .conv-pop, .tasks-view:not([hidden]), .issues-view:not([hidden]), .channels-view:not([hidden]), .ch-modal-bd, body.tab-dragging, body.resizing-col, body.resizing-row, body.os-dragging";
+  const SEL = ".bootstrap-gate, .settings-modal:not(.hidden), .ag-sheet, .pv-menu, .pv-suggest, .wv-sheet-overlay, .notif-panel:not(.hidden), .ctx-menu, .fd-menu:not(.hidden), .login-gate:not(.hidden), .quit-guard-backdrop, .drag-overlay, .approval-card, .chat-lightbox, .conv-pop, .cp-overlay, .tsw, .stb-pop, .tasks-view:not([hidden]), .issues-view:not([hidden]), .channels-view:not([hidden]), .ch-modal-bd, body.tab-dragging, body.resizing-col, body.resizing-row, body.os-dragging";
   let cur = null;
   const check = () => {
     const hit = document.querySelector(SEL);

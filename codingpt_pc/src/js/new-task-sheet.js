@@ -77,7 +77,7 @@ export function openNewTaskSheet(prefill) {
   const pf = prefill || {};
   const st = {
     host: null, wsId: null, base: "", branches: null, branchErr: null,
-    prompt: "", agents: {}, sels: {}, agentList: null, agentErr: null,
+    prompt: typeof pf.prompt === "string" ? pf.prompt : "", agents: {}, sels: {}, agentList: null, agentErr: null,
     copyEnv: true, fetch: false, busy: false, err: null,
     // ★ 멱등 키(§2.12) — 결과가 불명한 실패(TIMEOUT·전송 실패)는 호스트가 이미 만들었을 수 있다. 다시 [시작] 해도
     //   같은 opId 를 보내야 데몬 createOps 재생이 중복 작업(worktree·에이전트 N개 더)을 막는다.

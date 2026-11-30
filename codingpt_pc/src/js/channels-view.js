@@ -198,7 +198,7 @@ export function channelsUnread() { return st.channels.reduce((n, c) => n + (c.mu
 /** 사이드바 "봇" 섹션이 그리는 행. */
 export function botsForSidebar() {
   return st.channels.map((c) => ({
-    id: c.id, name: c.name, avatarHtml: botAvatarHtml(c, 28, badgeOf(c)), line: activityLine(c),
+    id: c.id, name: c.name, deviceId: c.deviceId ?? null, avatarHtml: botAvatarHtml(c, 28, badgeOf(c)), smallAvatarHtml: botAvatarHtml(c, 16, null), line: activityLine(c),
     time: ago(c.lastMessageAt || c.createdAt), count: needsYou(c.id) || (c.muted ? 0 : c.unreadCount || 0),
     active: state.view === "channels" && st.selected === c.id, needs: needsYou(c.id) > 0,
   }));

@@ -1,0 +1,111 @@
+# CodingPT × Orca 동등화 작업 계획
+
+목표: Orca 의 기능·구조·사용 흐름·배치·상호작용을 소스 기준으로 CodingPT(PC·폰)에 갖추고, 그 위에 우리 차별점을 얹는다.
+**색·글꼴만 우리 것**(현재 테마 토큰), 나머지 디자인은 Orca 를 따른다. 우리에게 이미 있는 기능도 Orca 와 대조해 더 나은 쪽으로 고친다.
+
+## 1. 자료
+- Orca 소스: `~/other/project/_ref/orca` (MIT, 8ea596dc). `O:`=`src/renderer/src/components/` · `M:`=`src/main/` · `Mo:`=`mobile/src/`
+- 디자인 규칙: Orca `docs/STYLEGUIDE.md` · `docs/styleguide/` 를 먼저 읽는다.
+- 우리: `P:`=`codingpt_pc/src/js/` · `D:`=`codingpt_daemon/packages/runner-core/` · `B:`=`codingpt_back/` · `A:`=`codingpt_app/src/`
+- 아래 격차는 기능 목록·폴더 구조·코드 검색으로 잡았다. 파일 정독은 각 항목 첫 단계에서 한다. **표와 실제가 다르면 실제를 믿고 표를 고친다.**
+- Orca 코드·에셋을 가져오면 MIT 고지를 남긴다. Orca 이름·로고는 쓰지 않는다.
+
+## 2. 진행 방식
+1. **묶음 하나 = 새 채팅 하나.** 긴 대화는 매 호출이 비싸다. 묶음이 끝나면 이 문서의 체크와 다음 묶음에 필요한 사실만 적고 닫는다.
+2. 항목 순서: Orca 정독(화면 구조·상태·키보드·빈/오류 상태·수치) → 우리 코드 대조 → 지시서 → 구현 → diff 검토 → 사용자용 테스트 순서.
+3. 모델
+   - **메인(Opus)**: 설계, 데몬 프로토콜·상태 동기화·동시성·보안·마이그레이션, 원인 불명 버그, 최종 diff 검토.
+   - **Sonnet 서브에이전트**: Orca 폴더 정독 요약(Explore), 지시서가 완성된 화면 구현, PC→폰 이식, 설정 폼, i18n, 테스트 작성.
+   - 서브에이전트는 시작 비용이 있다. **대략 150줄 이하 수정이나 이미 메인이 읽은 파일은 메인이 직접** 한다. 병렬은 서로 다른 파일을 만질 때만 최대 2개. 보고는 200단어 이내.
+   - Sonnet 결과가 한 번 틀리면 다시 시키지 말고 메인이 고친다(왕복이 더 비싸다).
+4. 검증: 묶음 끝에 한 번 — PC `test/parse-esm.mjs`·`contract.mjs`, 앱 `tsc`·`jest`, 바뀐 데몬/백 테스트. 화면·실기 테스트는 사용자가 한다. 최종 보고에 "무엇을 누르면 무엇이 보여야 하는지" 순서를 적는다.
+5. 안정성 규칙: 상태 정본은 데몬. 새 RPC 는 구 데몬·구 앱이 모를 때의 동작을 정한다. 사용자 파일·git 을 지우는 동작은 확인을 거친다. PC·폰을 같은 묶음에서 끝낸다.
+6. 데몬을 따로 하나 더 띄우지 않는다: 같은 자리(소켓·기기 등록)를 두고 PC 앱의 데몬과 서로 종료시켜, 돌고 있는 모든 터미널·에이전트 연결이 끊긴다. 데몬 검증은 `node --test` 로 한다.
+7. 배포·PC 릴리스·스토어 제출은 사용자가 요청할 때. 서버가 먼저, PC·앱이 다음.
+
+## 3. 없는 것 · 크게 부족한 것
+크기: S 반나절 · M 하루 · L 여러 날
+
+| # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
+|---|---|---|---|---|---|
+| 2 | Git 패널 | worktree 병합·PR 만 → 변경 목록·스테이지·커밋·브랜치·동기화·충돌(일반 폴더 포함) | O:right-sidebar/source-control, O:editor/git-graph | D:task-git.js | L |
+| 3 | AI 커밋·PR 초안 | 없음 → diff 로 초안 | O:right-sidebar/source-control/ai, M:text-generation | #2 위 | S |
+| 4 | 체크·리뷰 댓글 → 에이전트 | 상태 표시 → 로그·스레드·한 번에 맡기기 | O:right-sidebar/checks-panel, O:pull-request-page | D:tasks.js, P:task-detail.js | M |
+| 5 | 구조화 채팅 여러 에이전트 | claude 만 → codex, 이후 ACP 계열 | M:native-chat, M:codex, M:acp | D:conv.js | L |
+| 6 | 세션 보관함 | 폴더별 목록 → 전체 횡단·본문 검색·다른 에이전트로 이어가기 | O:right-sidebar/ai-vault, M:ai-vault-search, O:agent-session-continuation | D:conv-store.js | M |
+| 7 | 워크스페이스 시작 | 새 작업 시트 → 이슈·PR·브랜치에서 시작, 셋업 스크립트, 진행 로그 | O:new-workspace, O:worktree-creation, M:workspace-hooks | P:new-task-sheet.js, D:tasks.js | M |
+| 8 | Automations(일반) | 봇 전용 → 저장소 단위 예약·실행 기록·템플릿. 봇 스케줄러 재사용, 11-09 에 뺀 이유(qa_round 메모리)를 먼저 읽을 것 | O:automations, M:automations | B:services/botService.js, P:automations-model.js | L |
+| 9 | Computer Use | 없음 → **이 Mac 을 직접** 조작(VM 없음). 접근성 트리·클릭·입력·화면, 권한 안내, 앱별 허용, 즉시 중지 | M:computer, native/computer-use-macos, skills/orca-computer-use | 신규 `cpt computer` | L |
+| 10 | 플러그인 | 없음 → Orca 플러그인 형식 호환(§5) | O:plugins, M:plugins, docs/reference/plugin-manifest.md | 신규 | L |
+| 11 | 에디터 | CodeMirror 5 → PC Monaco · 폰 CodeMirror 6(§6) | O:editor, O:right-sidebar/search | P:ide.js, A:workspace/IdeBody.tsx | L |
+| 12 | 이슈 연동 | 로컬+GitHub → Linear·GitLab·Jira | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
+| 13 | 계정·통계 | 한도 막대 → 계정 전환, 일별 사용 통계 | O:provider-accounts, O:stats, M:claude-accounts, M:codex-accounts | D:conv.js, P:status-bar.js | L |
+| 14 | 지원 에이전트 | claude·codex·gemini·cursor → opencode·copilot·amp 등 | M:agent-launch 및 에이전트별 폴더 | D:agents.js | M |
+| 15 | Quick commands | 없음 → 폴더별 명령·프롬프트 버튼 | O:terminal-quick-commands | 신규 | S |
+| 16 | 플로팅 터미널 | 없음 | O:floating-terminal | P:pane.js 재사용 | M |
+| 17 | 정리·디스크 | 없음 → 안 쓰는 worktree·용량 | O:workspace-cleanup, O:workspace-space | D:tasks.js | M |
+| 18 | 메모 | 없음 → 작업공간 메모를 에이전트에게 | O:notes, O:right-sidebar/source-control/notes | 신규 | S |
+| 19 | Dictation | 채팅 입력만 → 전역 단축키·터미널 | O:dictation, M:speech | P:conv-composer.js | M |
+| 20 | 원격 | PC 앱 설치 기기만 → SSH 호스트·헤드리스 서버 | M:ssh, M:server | 데몬 단독 실행 | L |
+| 21 | 봇 양방향 | 웹훅 수신 → Slack·GitHub·Linear 에서 부르고 답장. Orca 커넥터는 비공개 서버라 우리 방식으로 | O:bots, M:bots, M:webhooks | B:services/bot*.js | L |
+| 22 | 아티팩트 공유 | 없음 → 결과물 링크 | O:artifacts | objectstore | M |
+
+## 4. 이미 있지만 Orca 기준으로 다듬을 것
+
+| # | 영역 | 볼 것 | Orca | 우리 |
+|---|---|---|---|---|
+| 25 | 채팅 화면 | 포크·인용·`@`멘션·초안·도구 묶음·서브에이전트·생각 표시 | O:native-chat | P:conv-*.js, A:workspace/conv |
+| 26 | 터미널 | 검색·링크·붙여넣기·복구 | O:terminal-pane, O:terminal | P:pane.js, terminal-stream-v3.js |
+| 27 | diff·리뷰 | 합쳐 보기, 줄 메모, 범위 선택, 보내기 | O:diff-comments, O:editor/{diff,combined-diff} | P:review-view.js |
+| 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
+| 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
+| 30 | 작업 현황·오케스트레이션 | 보드·묶음·crew 띠·워커 멘션 | O:dashboard, O:activity, O:orchestration-crew | P:tasks-view.js, orch-view.js |
+| 31 | 봇 | 할 일·홈 채팅·Connectors·Files | O:bots | P:channels-view.js, A:workspace/channels |
+| 32 | 설정 | 검색·섹션 구조·호스트 범위 | O:settings | P:settings.js, A:components/SettingsModal.tsx |
+| 33 | 알림·온보딩·업데이트 | 문구·시점·되돌리기 | O:notifications, O:onboarding, O:setup-guide | P:notifications.js, agents-view.js |
+| 35 | 프리뷰 | 노트북·다이어그램·이미지·PDF | O:editor/{notebook,diagrams,csv,pdf} | P:preview-kind.js |
+| 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
+| 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A 에서 끝) 세션(C)·새 작업공간(D)·설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
+
+## 5. 플러그인 설계 방향
+Orca 공개 카탈로그(github `stablyai/orca-plugins`, `orca-plugin.json` 44개)를 그대로 설치하는 것이 목표.
+- 매니페스트 v2 는 실행 권한이 4단계다. **안전한 것부터 연다**:
+  1. `data`·`declarative` — 앱/터미널/아이콘 테마, 글꼴, 문법 강조, 언어 팩, 단축키, 새 파일
+  2. `sandboxed-ui` — 격리된 iframe 패널·커스텀 에디터(우리 쪽 host API 어댑터)
+  3. `trusted-worker` — Node worker(명령·이벤트·훅·상태바). 별도 프로세스 + 권한 동의
+- 먼저 할 일: 44개를 종류별로 세어 1단계만으로 몇 개가 되는지, `engines.orca` 를 어느 버전으로 맞출지 확인.
+- 카탈로그 저장소에 라이선스 표기가 없다(GitHub 조회 기준). 플러그인마다 `license` 를 확인하고, 우리 서버에 복제하지 않고 사용자가 원본에서 내려받게 한다.
+- 무결성 해시·설치 동의·권한 철회·차단 목록을 2단계 전에 갖춘다(M:plugins 의 audit/approval/integrity 참고).
+- Orca 전용 기능을 부르는 플러그인은 "지원 안 됨"으로 명확히 표시한다.
+
+## 6. 에디터 (결정: PC=Monaco, 폰=CodeMirror)
+Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 는 모바일 웹을 공식 지원하지 않아 폰은 CodeMirror 로 간다.
+1. **시험본 먼저(통과해야 교체 착수)** — Tauri WebKit 에서 한글 조합(자모 유실·중복·방향키 유령 문자), ⌘Z·⌘X/C/V, 큰 파일(5MB·5만 줄), 테마 전환, 앱 시작 시간·메모리 증가. 에이전트가 시험 화면과 점검 순서를 만들고 사용자가 확인한다. 실패 시 **PC 도 CodeMirror 6**.
+2. Monaco 는 파일을 처음 열 때만 불러온다(첫 화면에 싣지 않는다). 필요한 언어만 묶고 워커는 앱 안에 포함한다(외부 CDN 금지).
+3. 교체 단위: 편집기 어댑터 하나(`열기·저장·커서·선택·찾기·읽기 전용·diff`)를 두고 P:ide.js 가 그 뒤만 본다 → 편집 → diff/리뷰(P:review-view.js) → blame·git 그래프 → 문법·테마 플러그인.
+4. 지켜야 할 기존 동작: 탭·미저장 표시·자동 저장, 다른 기기 동시 편집 반영, `cpt ide` 명령, 파일 드롭, 줄 댓글, 종료 시 미저장 확인.
+5. 어댑터 뒤에 옛 편집기를 한 릴리스 동안 남겨 되돌릴 수 있게 하고, 이상 없으면 다음 릴리스에서 지운다.
+6. 폰은 CodeMirror 5 → 6 으로 올린다(번들은 앱에 포함). PC 와 테마 토큰·단축 동작을 맞춘다.
+
+## 7. 묶음과 순서
+- [x] **A 탐색·껍데기** 1, 23, 24, 34, 37(폰 홈·호스트 화면) — 2026-11-30 코드·자동 테스트까지. **사용자 화면 확인 전**(§8)
+- [ ] **B Git·리뷰** 2, 3, 4, 27 — 가장 큰 기능 공백
+- [ ] **C 채팅** 25, 5, 6, 37(폰 세션) — 안정성 체감
+- [ ] **D 일 시작** 7, 15, 30, 12(Linear 먼저)
+- [ ] **E 자동화·Computer Use** 8, 9 — 보안 설계 먼저
+- [ ] **F 설정·계정·정리** 32, 33, 13, 17, 14
+- [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
+- [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
+- [ ] **I 확장** 20, 21, 22
+
+묶음이 크면 앞 항목부터 끝내고 나눠 닫는다. 끝낸 항목은 표에서 지우고 묶음에 체크한다.
+
+## 8. 끝난 묶음 기록 (다음 묶음에 필요한 사실만)
+### A (2026-11-30)
+- 어디든 이동: 판정 `P:palette-jump.js` = `A:palette/jump.ts`(대조 `test/palette-jump.mjs`), 화면 `P:palette.js` · `A:workspace/{PaletteSheet,jump/JumpHost}.tsx`. 항목 종류를 더할 때는 `querySections` 의 kind 목록과 양쪽 화면의 섹션 이름(text/palette)을 같이 고친다. 최근 기록 = `P:visits.js` · `A:workspace/jump/visits.ts`(기기별, 열쇠 `wsId|t:번호 / c:대화 / p:탭`).
+- 목록 보기(정렬·필터·카드): `P:sidebar-view.js` = `A:workspace/home/wsView.ts`(대조 `test/sidebar-view.mjs`). 사이드바는 **행마다 그 워크스페이스의 PC(hostOf)** 로 조회한다 — 고른 PC 로 조회하면 다른 PC 의 같은 경로에 엉뚱한 에이전트가 붙었다.
+- 탭: `P:tab-extra.js`(이름·색·고정은 이 PC 설정, 닫은 탭은 메모리). 터미널 탭은 닫으면 끝나므로 다시 열기 대상이 아니다.
+- 상태바: 접힘은 `status-bar.js fit()` 이 재서 정한다(판정 `status-density.js`). 색 기준 60/80%.
+- 다른 묶음으로 넘긴 것: 메모리·세션 자원(17) · SSH 칸(20) · 계정 전환(13) · 상태별 묶기/보드(30) · 작업공간 재우기·여러 개 선택·부모자식(7·17) · 폰 탭 메뉴/빈 칸(37 세션, C) · Finder 열기(open_path 가 파일만 허용).
+- 새 문구는 한국어만 있다(다른 6개 언어는 한국어로 보인다) — 번역은 릴리스 전에 한 번에.
+- 이 묶음과 무관하게 예전부터 실패하는 PC 테스트: `emulator-crossimpl`(23)·`surface-sync`(1) — 에이전트 PC(VM) 제거 뒤 남은 검사. `npm test` 가 여기서 멈추므로 파일별로 돌려야 나머지가 보인다.

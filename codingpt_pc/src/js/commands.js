@@ -41,6 +41,7 @@ export const COMMANDS = [
   { id: "ws.addChat", key: null, scope: "workspace", group: "add", pc: true, app: true, palette: true },
 
   // ── pane 조작 ──
+  { id: "tab.reopen", key: "Mod+Shift+T", scope: "workspace", group: "pane", pc: true, app: false, palette: true },
   { id: "pane.splitRight", key: "Mod+D", scope: "pane", group: "pane", pc: true, app: false, palette: true },
   { id: "pane.splitDown", key: "Mod+Shift+D", scope: "pane", group: "pane", pc: true, app: false, palette: true },
   { id: "pane.close", key: "Mod+W", scope: "pane", group: "pane", pc: true, app: true, palette: true },
@@ -96,6 +97,7 @@ const WIN_KEYS = {
   "ws.addTerminal": "Mod+Shift+T",
   "ws.addIde": "Mod+Shift+E",
   "ws.addPreview": "Mod+Shift+O",
+  "tab.reopen": "Alt+Shift+T",
   "pane.splitRight": "Mod+Shift+D",
   "pane.splitDown": "Alt+Shift+D",
   "pane.close": "Mod+Shift+W",

@@ -8,7 +8,7 @@ import { getPane, stripAgentGlyph } from "./pane.js";
 import { renderNotifPanel, jumpLatestUnread } from "./notifications.js";
 import { openNewWorkspace } from "./folder-picker.js";
 import lan from "./lan.js";
-import { tasksIcon, dashboard, dashboardRows, scopedDashboard, needsInputPerHost, agentName, openTasksDashboard, openRunTerminal, findTask } from "./tasks-view.js";
+import { tasksIcon, dashboard, dashboardRows, scopedDashboard, needsInputPerHost, agentName, openTasksDashboard, openRunTerminal, findTask, prLine } from "./tasks-view.js";
 import { buildSidebarTasks } from "./sidebar-tasks.js";
 import { isLocalHostId, hostHasTasks, serverHasTasks } from "./tasks-api.js";
 import { taskNotifTarget, pcNotifTarget } from "./notifications.js";
@@ -21,6 +21,10 @@ import { openIssues, issuesOpenCount, issuesProviders } from "./issues-view.js";
 import { openChannels, botsForSidebar, openNewBot } from "./channels-view.js";
 import { orchSnapshot, openOrchSheet, openWorkerTerminal } from "./orch-view.js";
 import { ot, wsStatusText } from "./text/orch.js";
+import { bindings, IS_APPLE } from "./shortcuts.js";
+import { formatCombo } from "./commands.js";
+import { normView, activeFilters, viewList } from "./sidebar-view.js";
+import { visitedAt } from "./visits.js";
 import * as i18n from './i18n/index.js';
 //  옛 에이전트 PC(VM) 워크스페이스 자리(~/.codingpt/vm/<os>/ws/…) — 기능 제거(2026-11-25) 뒤에도 목록에 섞이지 않게 숨긴다.
 const isVmPath = (p) => /(?:^|\/)\.codingpt\/vm\/(macos|linux)\/ws\//.test(String(p || "") + "/");
@@ -218,6 +222,35 @@ function closeNotif() {
 let sbSig = "";
 // 이번 렌더의 저장소 트리 파생(§2) — 시그니처 계산과 행 렌더가 같은 값을 쓴다(모델 1회 계산).
 let sbTree = { groups: {} };
+/** 그 워크스페이스를 들고 있는 PC. 모든 PC 를 한 목록에 그리므로 "고른 PC" 로 조회하면 다른 PC 의 같은 폴더 이름에 엉뚱한 에이전트가 붙는다. */
+function hostOf(w) {
+  if (w && w.hostDeviceId != null) return Number(w.hostDeviceId);
+  const mine = S.pcDevices().find((d) => d.isCurrent || String(d.id) === String(state.currentDeviceId));
+  return Number(mine ? mine.id : S.activeDeviceId());
+}
+// 목록 보기(정렬·필터·카드 모양) — 이 PC 의 설정. 판정은 sidebar-view.js(폰 호스트 화면과 한 벌).
+const VIEW_KEY = "cpt.sb.view.v1";
+let sbView = normView(null);
+try { sbView = normView(JSON.parse(localStorage.getItem(VIEW_KEY) || "null")); } catch (_) { /* 기본값 */ }
+function setView(patch) {
+  sbView = normView({ ...sbView, ...patch });
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(sbView)); } catch (_) { /* noop */ }
+  sbSig = ""; updateSidebar();
+}
+/** 그 PC 의 워크스페이스를 보기 설정대로. */
+function viewOf(devId) {
+  const list = S.workspacesForDevice(devId).filter((w) => !isVmPath(w.localPath));
+  const items = list.map((w) => {
+    const g = sbTree.groups[w.id];
+    const host = hostOf(w);
+    return {
+      id: w.id, w, name: S.wsDisplayName(w), pinned: S.wsPinned(w.id), at: visitedAt(w.id), unread: S.unreadForWs(w) > 0,
+      attention: !!(g && g.needsInput) || orchAttention(host, w) > 0, online: w.hostOnline !== false,
+      live: S.wsTerminalCount(w.id) > 0 || agentTree(host, w).length > 0 || !!(g && g.openCount), active: w.id === state.activeWsId && state.view === "workspace",
+    };
+  });
+  return { total: list.length, shown: viewList(items, sbView).map((x) => x.w) };
+}
 let sbTasksN = 0;
 let sbNeedsByHost = {}; // host → 입력 대기 수(PC 행 배지)
 export function updateSidebar() {
@@ -226,8 +259,8 @@ export function updateSidebar() {
   {
     const devices0 = S.pcDevices();
     const activeDev0 = S.activeDeviceId();
-    const wss0 = devices0.length ? S.workspacesForDevice(activeDev0) : [];
-    computeTree(activeDev0, wss0);
+    const wss0 = devices0.length ? devices0.flatMap((d) => (hostFolded().has(String(d.id)) ? [] : S.workspacesForDevice(d.id).filter((w) => !isVmPath(w.localPath)))) : [];
+    computeTree(devices0);
     const tasksN = sbTasksN;
     const sig = JSON.stringify([
       tasksN, issuesOpenCount(activeDev0), issuesProviders(activeDev0).join(),
@@ -235,7 +268,8 @@ export function updateSidebar() {
       !!state.daemon?.running, state.daemon?.device_name, state.creatingWs, totalUnread,
       state.me?.nickname, state.me?.email, state.me?.profileImg,
       notifOpen, state.notifications.length, state.notifications[0]?.id, state.notifications[0]?.read,
-      activeDev0, botsForSidebar(), [...hostFolded()],
+      activeDev0, botsForSidebar(), [...hostFolded()], sbView,
+      sbView.sort === "manual" && !activeFilters(sbView) ? 0 : devices0.map((d) => viewOf(d.id).shown.map((w) => w.id)),
       devices0.map((d) => [d.id, d.name, d.online, S.workspacesForDevice(d.id).reduce((n, w) => n + S.unreadForWs(w), 0), sbNeedsByHost[d.id] || 0, hostAwake(d.id)]),
       wss0.map((w) => {
         const rt = S.wsRuntime(w.id);
@@ -245,12 +279,12 @@ export function updateSidebar() {
           w.hostOnline, wsMissing(w), w.localPath, st?.status?.[0]?.value, st?.progress,
           (rt?.ports || []).slice(0, 3),
           // 저장소 트리(agent-tasks-sidebar.md §3.1) — 여기 없는 값은 화면에 반영되지 않는다.
-          groupCollapsed(w.id), w.git?.branch || "", S.wsTerminalCount(w.id),
+          headGlyph(hostOf(w), w, g), groupCollapsed(w.id), w.git?.branch || "", S.wsTerminalCount(w.id),
           g ? g.openCount : 0, g ? g.needsInput : false,
           // 오케스트레이션(묶음·워커·한 줄 메모) — 여기 없는 값은 화면에 반영되지 않는다.
-          orchSig(activeDev0, w),
+          orchSig(hostOf(w), w),
           (g ? g.tasks : []).map((t) => [t.taskId, t.title, t.group, t.dot, t.sub.key, t.sub.diff?.a, t.sub.diff?.d,
-            t.fanout, fanExpanded.has(t.taskId), t.runs.map((r) => [r.runId, r.group, r.dot, r.agent, r.branch, r.workspaceId || null, r.tid || null])])];
+            t.fanout, prChipHtml(taskPr(hostOf(w), t)), fanExpanded.has(t.taskId), t.runs.map((r) => [r.runId, r.group, r.dot, r.agent, r.branch, r.workspaceId || null, r.tid || null])])];
       }),
     ]);
     if (sig === sbSig) return;
@@ -258,6 +292,7 @@ export function updateSidebar() {
   }
   // 재구축은 목록(스크롤 컨테이너)을 새로 만든다 — 스크롤 위치와 키보드 포커스를 옮겨 심지 않으면
   //  그룹 토글·작업 상태 변화마다 맨 위로 튀고(더블클릭 두 번째 클릭이 엉뚱한 행에 떨어진다) 포커스가 사라진다.
+  closeHover();
   const prevScroll = el.querySelector(".sb-list")?.scrollTop || 0;
   const focusSel = focusKey(el);
   el.innerHTML = "";
@@ -286,7 +321,7 @@ export function updateSidebar() {
   //  다른 PC 의 워크스페이스를 누르면 그 PC 로 전환된다(setActive 가 기기를 바꾼다).
   const devices = S.pcDevices();
   const activeDev = S.activeDeviceId();
-  list.appendChild(navRow(icons.lcSearch({ size: 15 }), i18n.t('검색'), "⌘K", () => import("./palette.js").then((m) => m.openPalette()).catch(() => {})));
+  list.appendChild(navRow(icons.lcSearch({ size: 15 }), i18n.t('검색'), bindings()["palette.open"] ? formatCombo(bindings()["palette.open"], IS_APPLE) : "", () => import("./palette.js").then((m) => m.openPalette()).catch(() => {})));
   if (devices.length) list.appendChild(issuesRow());
 
   // ── 봇 ──
@@ -296,24 +331,32 @@ export function updateSidebar() {
   for (const b of bots) list.appendChild(botRow(b));
 
   // ── 프로젝트(PC 별) ──
-  list.appendChild(sectionHead(i18n.t('프로젝트'), [
-    { icon: icons.plus({ size: 14 }), label: i18n.t('워크스페이스 추가'), onClick: () => startNewWorkspace(activeDev) },
-    { icon: icons.sliders({ size: 15 }), label: i18n.t('기기 관리'), onClick: () => import("./settings.js").then((m) => m.openAccountSection()).catch(() => S.setView("settings")) },
-    ...(activeDev != null ? [{ icon: icons.gear({ size: 15 }), label: at("pcSettings"), onClick: () => openPcSettings(activeDev) }] : []),
-  ]));
+  list.appendChild(wsSectionHead(activeDev));
   if (!devices.length) list.appendChild(note(state.paired ? i18n.t('불러오는 중…') : i18n.t('PC를 연결하세요')));
+  let shownAny = false, hiddenAny = false;
   for (const d of devices) {
     const folded = hostFolded().has(String(d.id));
+    const v = viewOf(d.id);
     list.appendChild(hostHead(d, activeDev, folded));
-    if (folded) continue;
-    const mine = S.workspacesForDevice(d.id).filter((w) => !isVmPath(w.localPath));
-    if (!mine.length) {
+    if (folded) { shownAny = true; continue; }
+    if (!v.total) {
       if (String(d.id) === String(activeDev) && state.wsError && !state.workspaces.length) list.appendChild(note(i18n.t('목록을 불러오지 못했습니다')));
       else list.appendChild(note(i18n.t('워크스페이스가 없어요')));
+      shownAny = true;
+      continue;
     }
-    //  트리(에이전트·워커)는 고른 PC 것만 계산돼 있다 — 다른 PC 의 워크스페이스는 머리 줄만.
-    for (const w of mine) list.appendChild(wsGroup(w, String(d.id) === String(activeDev) ? (sbTree.groups[w.id] || null) : null));
+    if (v.shown.length) shownAny = true;
+    if (v.shown.length < v.total) hiddenAny = true;
+    for (const w of v.shown) list.appendChild(wsGroup(w, sbTree.groups[w.id] || null));
   }
+  if (devices.length && !shownAny && hiddenAny) {
+    const e = document.createElement("div");
+    e.className = "sb-empty";
+    e.innerHTML = `<span>${escapeHtml(i18n.t('필터에 맞는 워크스페이스가 없어요'))}</span><button type="button">${escapeHtml(i18n.t('필터 지우기'))}</button>`;
+    e.querySelector("button").addEventListener("click", () => setView({ hideOffline: false, hideIdle: false, unreadOnly: false }));
+    list.appendChild(e);
+  }
+  list.addEventListener("keydown", onListKey);
   el.appendChild(list);
   if (prevScroll) list.scrollTop = prevScroll;
   if (focusSel) { try { list.querySelector(focusSel)?.focus({ preventScroll: true }); } catch (_) {} }
@@ -339,7 +382,17 @@ export function updateSidebar() {
   txt.innerHTML = `<span class="me-name">${escapeHtml(name)}</span><span class="me-sub">${escapeHtml(sub)}</span>`;
   foot.append(av, txt);
   foot.addEventListener("click", () => S.setView(state.view === "settings" ? "workspace" : "settings"));
-  el.appendChild(foot);
+  //  오른쪽 = 지금 워크스페이스로 스크롤 · 작업 현황판(Orca SidebarToolbar).
+  const bar = document.createElement("div");
+  bar.className = "sb-foot";
+  const locate = footBtn(icons.target({ size: 15 }), i18n.t('지금 워크스페이스로 이동'), () => scrollToCurrent());
+  locate.disabled = !state.activeWsId;
+  const board = footBtn(tasksIcon({ size: 15 }), tt("overview"), () => (state.view === "tasks" ? S.setView("workspace") : openTasksDashboard()));
+  board.classList.toggle("on", state.view === "tasks");
+  board.setAttribute("aria-pressed", state.view === "tasks" ? "true" : "false");
+  if (sbTasksN) board.insertAdjacentHTML("beforeend", '<i class="sb-foot-dot"></i>');
+  bar.append(foot, locate, board);
+  el.appendChild(bar);
 
   if (notifOpen) renderNotifPanel(notifPanel, (n) => jumpToNotification(n));
 }
@@ -593,31 +646,152 @@ function hostHead(d, activeId, folded) {
   });
   return row;
 }
-function sectionHead(title, items) {
+function footBtn(html, title, onClick) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "sb-foot-btn"; b.title = title; b.setAttribute("aria-label", title); b.innerHTML = html;
+  b.addEventListener("click", onClick);
+  return b;
+}
+/** 지금 워크스페이스가 보이게 — 접힌 PC·그룹은 펼친다. */
+function scrollToCurrent() {
+  const w = state.workspaces.find((x) => x.id === state.activeWsId);
+  if (!w) return;
+  if (hostFolded().has(String(hostOf(w)))) toggleHostFold(hostOf(w));
+  if (groupCollapsed(w.id)) toggleGroup(w.id);
+  sbSig = ""; updateSidebar();
+  requestAnimationFrame(() => {
+    const row = el?.querySelector(`.wsg-local[data-ws-local="${CSS.escape(String(w.id))}"]`);
+    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+    row?.classList.add("flash");
+    setTimeout(() => row?.classList.remove("flash"), 900);
+  });
+}
+/** 프로젝트 머리 — [모두 접기][보기 설정][+][⋯](Orca SidebarHeader). */
+function wsSectionHead(activeDev) {
   const head = document.createElement("div");
-  head.className = "sb-sec";
-  const nm = document.createElement("span");
-  nm.className = "sb-sec-nm";
-  nm.textContent = title;
-  head.appendChild(nm);
-  const acts = document.createElement("span");
-  acts.className = "sb-sec-acts";
-  if (items && items.length) {
-    const m = document.createElement("button");
-    m.className = "sb-sec-btn" + (state.creatingWs && title === i18n.t('워크스페이스') ? " busy" : "");
-    m.title = i18n.t('더 보기');
-    m.innerHTML = icons.dots({ size: 15 });
-    m.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const r = m.getBoundingClientRect();
-      showPopupMenu(r.left, r.bottom + 4, items);
-    });
-    acts.appendChild(m);
-  }
-  head.appendChild(acts);
+  head.className = "sb-sec sb-sec-ws";
+  const n = activeFilters(sbView);
+  const ids = S.sortedWorkspaces().map((w) => w.id);
+  const allFolded = ids.length > 0 && ids.every((id) => groupCollapsed(id));
+  head.innerHTML = `<span class="sb-sec-nm">${escapeHtml(i18n.t('프로젝트'))}</span><span class="sb-sec-acts">` +
+    `<button class="sb-sec-btn" data-a="fold" title="${escapeHtml(allFolded ? i18n.t('모두 펼치기') : i18n.t('모두 접기'))}">${icons[allFolded ? "chevronDown" : "chevronRight"]({ size: 14 })}</button>` +
+    `<button class="sb-sec-btn${n ? " on" : ""}" data-a="view" title="${escapeHtml(n ? i18n.t('보기 설정(필터 {n}개)', { n }) : i18n.t('보기 설정'))}">${icons.sliders({ size: 14 })}${n ? `<b class="sb-sec-n">${n}</b>` : ""}</button>` +
+    `<button class="sb-sec-btn" data-a="add" title="${escapeHtml(i18n.t('워크스페이스 추가'))}">${icons.plus({ size: 14 })}</button>` +
+    `<button class="sb-sec-btn" data-a="more" title="${escapeHtml(i18n.t('더 보기'))}">${icons.dots({ size: 15 })}</button></span>`;
+  head.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-a]");
+    if (!b) return;
+    e.stopPropagation();
+    const r = b.getBoundingClientRect();
+    if (b.dataset.a === "fold") {
+      const m = loadCollapsed();
+      for (const id of ids) { if (allFolded) delete m[id]; else m[id] = 1; }
+      try { localStorage.setItem(GROUP_COLLAPSED_KEY, JSON.stringify(m)); } catch (_) { /* noop */ }
+      sbSig = ""; updateSidebar();
+    } else if (b.dataset.a === "view") showViewMenu(r.left, r.bottom + 4);
+    else if (b.dataset.a === "add") startNewWorkspace(activeDev);
+    else showPopupMenu(r.left, r.bottom + 4, [
+      { icon: icons.monitor({ size: 15 }), label: i18n.t('기기 관리'), onClick: () => import("./settings.js").then((m) => m.openAccountSection()).catch(() => S.setView("settings")) },
+      ...(activeDev != null ? [{ icon: icons.gear({ size: 15 }), label: at("pcSettings"), onClick: () => openPcSettings(activeDev) }] : []),
+    ]);
+  });
   return head;
 }
-
+/** 보기 설정 — 고르면 닫히지 않고 그 자리에서 다시 그린다(여러 개를 이어서 고른다). */
+function showViewMenu(x, y) {
+  const again = (patch) => { setView(patch); showViewMenu(x, y); };
+  const SORT = { manual: i18n.t('직접 정렬(끌어서)'), activity: i18n.t('에이전트 활동'), recent: i18n.t('최근에 본 순'), name: i18n.t('이름') };
+  showCtxDom(x, y, [
+    { type: "label", label: i18n.t('정렬') },
+    ...Object.keys(SORT).map((k) => ({ type: "check", radio: true, on: sbView.sort === k, label: SORT[k], onClick: () => again({ sort: k }) })),
+    { type: "sep" },
+    { type: "label", label: i18n.t('필터') },
+    { type: "check", on: sbView.unreadOnly, label: i18n.t('알림 있는 것만'), onClick: () => again({ unreadOnly: !sbView.unreadOnly }) },
+    { type: "check", on: sbView.hideIdle, label: i18n.t('쉬는 것 숨기기'), onClick: () => again({ hideIdle: !sbView.hideIdle }) },
+    { type: "check", on: sbView.hideOffline, label: i18n.t('꺼진 PC 의 것 숨기기'), onClick: () => again({ hideOffline: !sbView.hideOffline }) },
+    { type: "sep" },
+    { type: "label", label: i18n.t('카드') },
+    { type: "check", radio: true, on: !sbView.compact, label: i18n.t('자세히'), onClick: () => again({ compact: false }) },
+    { type: "check", radio: true, on: sbView.compact, label: i18n.t('간단히'), onClick: () => again({ compact: true }) },
+    ...(activeFilters(sbView) ? [{ type: "sep" }, { icon: icons.x({ size: 13 }), label: i18n.t('필터 지우기'), onClick: () => setView({ hideOffline: false, hideIdle: false, unreadOnly: false }) }] : []),
+  ]);
+}
+/** 화살표로 행 사이 이동 — ←→ 는 머리 접기/펼치기(Orca sidebar navigation). Enter·Space 는 각 행의 동작. */
+function onListKey(e) {
+  if (e.target.matches?.("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const rows = [...e.currentTarget.querySelectorAll(".pc-row, .bot-row, .host-head, .wsg-head, .wsg-child")];
+  const at = rows.indexOf(e.target.closest?.(".pc-row, .bot-row, .host-head, .wsg-head, .wsg-child"));
+  if (at < 0) return;
+  const go = (i) => { e.preventDefault(); rows[Math.max(0, Math.min(rows.length - 1, i))]?.focus(); };
+  if (e.key === "ArrowDown") go(at + 1);
+  else if (e.key === "ArrowUp") go(at - 1);
+  else if (e.key === "Home") go(0);
+  else if (e.key === "End") go(rows.length - 1);
+  else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && rows[at].classList.contains("wsg-head")) {
+    const id = rows[at].dataset.wsId;
+    if (groupCollapsed(id) === (e.key === "ArrowRight")) { e.preventDefault(); toggleGroup(id); }
+  } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && rows[at].classList.contains("host-head")) {
+    const id = rows[at].dataset.devId;
+    if (hostFolded().has(String(id)) === (e.key === "ArrowRight")) { e.preventDefault(); toggleHostFold(id); }
+  }
+}
+// ── 머무르면 뜨는 요약(Orca WorktreeCard hover, 250ms) ─────────────────────────
+let hoverEl = null, hoverTimer = null;
+function closeHover() { clearTimeout(hoverTimer); hoverTimer = null; if (hoverEl) { hoverEl.remove(); hoverEl = null; } }
+function bindHover(row, w) {
+  row.addEventListener("mouseenter", () => {
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => { if (row.isConnected && !wsMenuEl && !wsDrag && !row.querySelector(".wsr-rename")) openHover(row, w); }, 250);
+  });
+  row.addEventListener("mouseleave", closeHover);
+  row.addEventListener("mousedown", closeHover);
+}
+function openHover(row, w) {
+  closeHover();
+  const host = hostOf(w);
+  const dev = S.pcDevices().find((d) => Number(d.id) === host);
+  const tree = agentTree(host, w);
+  const g = sbTree.groups[w.id];
+  const snap = orchSnapshot(host);
+  const n = snap ? noteFor(snap, w.localPath || "") : null;
+  const ports = (S.wsRuntime(w.id)?.ports || []).slice(0, 6);
+  const line = (ic, tx) => (tx ? `<div class="sbh-l">${ic}<span>${escapeHtml(tx)}</span></div>` : "");
+  const prs = ((g && g.tasks) || []).map((t) => ({ t, pr: taskPr(host, t) })).filter((x) => x.pr);
+  hoverEl = document.createElement("div");
+  hoverEl.className = "sb-hover";
+  hoverEl.innerHTML = `<b>${escapeHtml(S.wsDisplayName(w))}</b>` +
+    line(icons.monitor({ size: 12 }), dev ? dev.name + (dev.online === false ? ` · ${i18n.t('꺼짐')}` : "") : "") +
+    line(icons.folder({ size: 12 }), w.localPath != null ? "~/" + w.localPath : "") +
+    line(icons.gitBranch({ size: 12 }), w.git?.branch || "") +
+    line(icons.terminal({ size: 12 }), tree.length ? i18n.t('에이전트 {n}개', { n: tree.length }) : "") +
+    prs.slice(0, 4).map((x) => line(icons.gitBranch({ size: 12 }), `#${x.pr.number} ${x.t.title || ""}`)).join("") +
+    line(icons.globe({ size: 12 }), ports.map((p) => ":" + p).join(" · ")) +
+    (n && n.comment ? `<p>${escapeHtml(n.comment)}</p>` : "");
+  document.body.appendChild(hoverEl);
+  const r = row.getBoundingClientRect();
+  hoverEl.style.left = Math.min(r.right + 8, window.innerWidth - hoverEl.offsetWidth - 8) + "px";
+  hoverEl.style.top = Math.max(8, Math.min(r.top, window.innerHeight - hoverEl.offsetHeight - 8)) + "px";
+}
+/** 그 작업의 PR(하나라도 있으면 — 열린 것 먼저). */
+function taskPr(host, t) {
+  const task = findTask(host, t.taskId);
+  const prs = ((task && task.runs) || []).map((r) => r && r.pr).filter((p) => p && p.number);
+  return prs.find((p) => p.state === "open") || prs[0] || null;
+}
+function prChipHtml(pr) {
+  if (!pr) return "";
+  const ck = pr.checks && pr.checks.status;
+  const cls = pr.state === "merged" ? "merged" : pr.state === "closed" ? "closed" : ck === "failing" ? "bad" : ck === "pending" ? "wait" : ck === "passing" ? "ok" : "";
+  return `<span class="wsg-pr ${cls}" title="${escapeHtml(prLine(pr))}">#${pr.number}</span>`;
+}
+/** 접힌 머리에 남기는 상태 하나 — 그 아래에서 가장 급한 것. */
+function headGlyph(host, w, g) {
+  const tree = agentTree(host, w);
+  const all = [...tree, ...tree.flatMap((r) => r.children)].map((r) => r.glyph);
+  const pick = ["blocked", "waiting", "failed", "working", "done"].find((k) => all.includes(k));
+  if (pick) return pick;
+  return g && g.needsInput ? "waiting" : "";
+}
 /** 새 워크스페이스 — 고른 PC 를 대상으로 연다(다른 PC 를 보는 중이면 그 PC 의 폴더를 고른다). */
 function startNewWorkspace(deviceId) {
   if (S.blockedOffline(i18n.t('워크스페이스 추가'))) return;
@@ -676,23 +850,29 @@ function toggleFan(taskId) {
 }
 
 /** 이번 렌더의 트리 + `진행 현황` 배지 수를 계산한다(현황판 모델은 한 번만 돈다). */
-function computeTree(activeDev, wss) {
+function computeTree(devices) {
   let dash = null;
   try { dash = dashboard(); } catch (_) { dash = null; }
   sbTasksN = dash ? scopedDashboard(dash).counts.needs_input : 0;
   sbNeedsByHost = dash ? needsInputPerHost(dash) : {};
-  const host = Number(activeDev);
-  if (!dash || !Number.isFinite(host) || host <= 0) { sbTree = { groups: {} }; return; }
-  // 서버 미가용(캐시 목록) — 다른 PC 버킷은 조회할 수 없으니 이 PC 의 것만(§6).
-  const bucket = state.wsStale && !isLocalHostId(state, host) ? null : state.tasks.byHost[String(host)];
-  try {
-    sbTree = buildSidebarTasks({
-      host,
-      workspaces: wss.map((w) => ({ id: w.id, localPath: w.localPath || "" })),
-      tasks: (bucket && bucket.items) || [],
-      rows: dashboardRows(dash),
-    });
-  } catch (_) { sbTree = { groups: {} }; }
+  sbTree = { groups: {} };
+  if (!dash) return;
+  const rows = dashboardRows(dash);
+  for (const d of devices) {
+    const host = Number(d.id);
+    if (!Number.isFinite(host) || host <= 0) continue;
+    // 서버 미가용(캐시 목록) — 다른 PC 버킷은 조회할 수 없으니 이 PC 의 것만(§6).
+    const bucket = state.wsStale && !isLocalHostId(state, host) ? null : state.tasks.byHost[String(host)];
+    try {
+      const t = buildSidebarTasks({
+        host,
+        workspaces: S.workspacesForDevice(d.id).map((w) => ({ id: w.id, localPath: w.localPath || "" })),
+        tasks: (bucket && bucket.items) || [],
+        rows,
+      });
+      Object.assign(sbTree.groups, t.groups);
+    } catch (_) { /* 그 PC 만 작업 행 없이 그린다 */ }
+  }
 }
 
 /** 워크스페이스 열기 — 예전 wsRow 클릭 본문 그대로(로컬 행 클릭·머리 더블클릭). */
@@ -779,7 +959,7 @@ function agRowHtml({ glyph, glyphTitle, agent, lead, trail, model, at, extra }) 
 }
 /** 에이전트 행(최상위) — 워커를 거느리면 부모 행(접기 + 묶음 시트 버튼). 클릭 = 그 터미널. */
 function agentSessionRow(w, r) {
-  const host = Number(S.activeDeviceId());
+  const host = hostOf(w);
   const b = document.createElement("button");
   const parent = r.children.length > 0 || r.runIds.length > 0;
   const kidsHere = r.children.filter((c) => !inWorktree(c));   // 다른 브랜치의 워커는 제 작업 폴더 줄 아래에 있다
@@ -817,7 +997,7 @@ function openChatRow(w, r) {
 }
 /** 워커 행(자식) — 클릭 = 그 터미널. 답이 필요하거나 터미널이 없으면 묶음 시트(답하는 자리). */
 function agentWorkerRow(w, c) {
-  const host = Number(S.activeDeviceId());
+  const host = hostOf(w);
   const b = document.createElement("button");
   //  작업 폴더(브랜치) 줄 아래의 워커는 그 폴더의 에이전트다 — 시킨 에이전트의 자식 표시(가지 선)를 달지 않는다.
   b.className = "wsg-child wsg-ag" + (inWorktree(c) ? " in-wt" : " child");
@@ -831,7 +1011,7 @@ function agentWorkerRow(w, c) {
 }
 /** 작업 폴더(worktree) 줄 — 브랜치 이름. `로컬 · main` 과 같은 층이다. 클릭 = 그 작업 상세(없으면 그 워커의 터미널). */
 function worktreeRow(w, g) {
-  const host = Number(S.activeDeviceId());
+  const host = hostOf(w);
   const b = document.createElement("button");
   const wsId = wtWorkspaceId(host, g);
   const active = wsId != null && wsId === state.activeWsId && state.view === "workspace";
@@ -865,7 +1045,7 @@ function wsGroup(w, g) {
     const kids = document.createElement("div");
     kids.className = "wsg-children";
     kids.appendChild(localRow(w));
-    const ohost = Number(S.activeDeviceId());
+    const ohost = hostOf(w);
     //  작업 폴더 단위(Orca 와 같다): `로컬 · <브랜치>` 아래에는 그 폴더에서 도는 에이전트만, 다른 브랜치의 워커는 제 브랜치 줄 아래에.
     const tree = agentTree(ohost, w);
     for (const r of tree) {
@@ -898,7 +1078,7 @@ function wsHead(w, g, folded) {
   const color = S.wsColor(w.id);
   const pinned = S.wsPinned(w.id);
   const row = document.createElement("div");
-  row.className = "ws-row wsg-head";
+  row.className = "ws-row wsg-head" + (unread ? " unread" : "") + (sbView.compact ? " compact" : "");
   row.setAttribute("role", "button");
   row.tabIndex = 0;
   row.setAttribute("aria-expanded", folded ? "false" : "true");
@@ -906,7 +1086,7 @@ function wsHead(w, g, folded) {
   // 색 = 이름 앞 6px 점(.wsr-color). 옛 3px 안쪽 띠(box-shadow)는 선택 테두리와 겹쳐 폐기(디자인 리프레시 2026-09-30).
 
   const openN = g ? g.openCount : 0;
-  const ohost = Number(S.activeDeviceId());
+  const ohost = hostOf(w);
   const oWorkers = orchRuns(ohost, w).reduce((n, r) => n + visibleWorkers(r).filter((x) => x.terminal !== "released").length, 0);
   const oAttn = orchAttention(ohost, w);
   const name = document.createElement("div");
@@ -916,6 +1096,7 @@ function wsHead(w, g, folded) {
     (pinned ? `<span class="wsr-pin" title="${i18n.t('고정됨')}">${icons.pin({ size: 12 })}</span>` : "") +
     `<span class="wsr-nm">${escapeHtml(S.wsDisplayName(w))}</span>` +
     (unread ? `<span class="wsr-badge">${unread}</span>` : "") +
+    (folded && headGlyph(ohost, w, g) ? agentGlyphHtml(headGlyph(ohost, w, g), "") : "") +
     (folded && openN ? `<span class="wsg-cnt${g.needsInput ? " warn" : ""}" title="${escapeHtml(tt("openTasksN", { n: openN }))}">${icons.gitBranch({ size: 11 })}${openN}</span>` : "") +
     (folded && oWorkers ? `<span class="wsg-cnt${oAttn ? " warn" : ""}" title="${escapeHtml(ot("workersN", { n: oWorkers }))}">${icons.orch({ size: 11 })}${oWorkers}</span>` : "");
   // `⋯` — 워크스페이스 메뉴(우클릭과 같은 것). 옛 `+ 작업` 버튼을 대신한다(2026-10-05 사용자 확정):
@@ -955,7 +1136,7 @@ function wsHead(w, g, folded) {
     miss.className = "wsr-path wsr-missing";
     miss.textContent = i18n.t('폴더를 찾을 수 없음');
     row.appendChild(miss);
-  } else if (w.localPath) {
+  } else if (w.localPath && !sbView.compact) {
     const path = document.createElement("div");
     path.className = "wsr-path";
     path.textContent = "~/" + w.localPath;
@@ -963,7 +1144,7 @@ function wsHead(w, g, folded) {
   }
   // 한 줄 메모(`cpt ws set --comment … --status …`) — 에이전트가 "지금 어디까지 왔는지" 남긴 것. 단계는 앞에 작은 꼬리표로.
   const note = (() => { const snap = orchSnapshot(ohost); return snap ? noteFor(snap, w.localPath || "") : null; })();
-  if (note && !wsMissing(w)) {
+  if (note && !wsMissing(w) && !sbView.compact) {
     const n = document.createElement("div");
     n.className = "wsr-note";
     const stx = wsStatusText(note.status);
@@ -973,7 +1154,7 @@ function wsHead(w, g, folded) {
     row.appendChild(n);
   }
   const ports = (rt?.ports || []).slice(0, 3);
-  if (ports.length) {
+  if (ports.length && !sbView.compact) {
     const p = document.createElement("div");
     p.className = "wsr-ports";
     // 칩이 아니라 한 줄 보조 텍스트(`:3000 · :5173`) — 각 포트는 `.port` 스팬으로 남긴다.
@@ -999,7 +1180,8 @@ function wsHead(w, g, folded) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroup(w.id); }
   });
   row.addEventListener("contextmenu", (e) => { e.preventDefault(); showWsMenu(e, w); });
-  bindWsDrag(row, w);
+  if (sbView.sort === "manual") bindWsDrag(row, w);   // 다른 정렬에서는 놓은 자리가 유지되지 않는다
+  bindHover(row, w);
   return row;
 }
 
@@ -1036,6 +1218,7 @@ function localRow(w) {
     `<span class="wsg-ic">${icons.folder({ size: 15 })}</span>` +
     `<span class="wsg-title">${escapeHtml(tt("local") + (branch ? " · " + branch : ""))}</span>`;
   b.addEventListener("click", () => openWs(w));
+  bindHover(b, w);
   // 우클릭 = 워크스페이스 메뉴(머리와 같은 것) — 웹뷰 기본 메뉴(다시 로드·요소 검사)가 뜨던 것 대체.
   b.addEventListener("contextmenu", (e) => { e.preventDefault(); showWsMenu(e, w); });
   return b;
@@ -1043,7 +1226,7 @@ function localRow(w) {
 
 /** 작업 행 — 제목 + (팬아웃 ×N · 캐럿) / 부제(상태 점 + 상태 문구 · diff). 클릭 = 현황판 그 작업 상세. */
 function taskRow(w, t) {
-  const host = Number(S.activeDeviceId());
+  const host = hostOf(w);
   const b = document.createElement("button");
   b.className = "wsg-child wsg-task";
   b.dataset.taskId = t.taskId;
@@ -1056,6 +1239,7 @@ function taskRow(w, t) {
   b.innerHTML =
     `<span class="wsg-line"><span class="wsg-ic">${icons.gitBranch({ size: 15 })}</span>` +
     `<span class="wsg-title">${escapeHtml(t.title || tt("title"))}</span>` +
+    prChipHtml(taskPr(host, t)) +
     (fan ? `<span class="wsg-fan">×${t.fanout}</span><span class="wsg-caret2">${open ? icons.chevronDown({ size: 12 }) : icons.chevronRight({ size: 12 })}</span>` : "") +
     `</span>` +
     `<span class="wsg-sub"><span class="tv-dot${dotCls}"></span><span class="wsg-subtx">${escapeHtml(subText)}</span></span>`;
@@ -1068,7 +1252,7 @@ function taskRow(w, t) {
 
 /** 팬아웃 에이전트 자식 행 — 클릭 = 그 run 의 터미널(작업 워크스페이스 미등록이면 현황판 상세로). */
 function agentRow(w, t, r) {
-  const host = Number(S.activeDeviceId());
+  const host = hostOf(w);
   const b = document.createElement("button");
   const active = !!r.workspaceId && r.workspaceId === state.activeWsId && state.view === "workspace";
   b.className = "wsg-child wsg-agent" + (active ? " active" : "");
@@ -1106,6 +1290,8 @@ function wsDragMove(e) {
   const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".wsg-head[data-ws-id]");
   d.target = null;
   if (!hit || hit.dataset.wsId === String(d.id)) return;
+  const src = state.workspaces.find((x) => String(x.id) === String(d.id)), dst = state.workspaces.find((x) => String(x.id) === hit.dataset.wsId);
+  if (!src || !dst || hostOf(src) !== hostOf(dst)) return;   // 순서는 같은 PC 안에서만 뜻이 있다
   const r = hit.getBoundingClientRect();
   d.target = hit.dataset.wsId;
   d.after = e.clientY > r.top + r.height / 2;
@@ -1175,6 +1361,17 @@ function buildCtxEl(items, onAfter) {
       if (!menu.lastElementChild || menu.lastElementChild.classList.contains("ctx-sep")) continue;
       const d = document.createElement("div"); d.className = "ctx-sep"; menu.appendChild(d); continue;
     }
+    if (it.type === "label") { const d = document.createElement("div"); d.className = "ctx-head"; d.textContent = it.label; menu.appendChild(d); continue; }
+    if (it.type === "check") {
+      const c = document.createElement("button");
+      c.className = "ctx-item";
+      c.setAttribute("role", it.radio ? "menuitemradio" : "menuitemcheckbox");
+      c.setAttribute("aria-checked", it.on ? "true" : "false");
+      c.innerHTML = `<span class="ctx-ic ctx-ck">${it.on ? icons.check({ size: 13 }) : ""}</span><span class="ctx-label">${escapeHtml(it.label)}</span>`;
+      c.addEventListener("click", () => it.onClick());
+      menu.appendChild(c);
+      continue;
+    }
     if (it.type === "colors") {
       const row = document.createElement("div");
       row.className = "ctx-item ctx-static";
@@ -1203,6 +1400,10 @@ function buildCtxEl(items, onAfter) {
   return menu;
 }
 
+function copyText(v) {
+  const say = (m) => import("./workspace-view.js").then((x) => x.wvToast(m)).catch(() => {});
+  navigator.clipboard.writeText(v).then(() => say(i18n.t('복사했어요')), () => say(i18n.t('복사하지 못했어요')));
+}
 // 워크스페이스 우클릭 메뉴 항목 모델.
 function wsMenuItems(w) {
   const pinned = S.wsPinned(w.id);
@@ -1215,10 +1416,16 @@ function wsMenuItems(w) {
     { icon: icons.edit({ size: 15 }), label: i18n.t('이름 변경'), onClick: () => inlineRename(w) },
     { icon: icons.pin({ size: 15 }), label: pinned ? i18n.t('고정 해제') : i18n.t('고정'), onClick: () => S.togglePinWs(w.id) },
     { type: "colors", icon: icons.palette({ size: 15 }), label: i18n.t('색상'), colors: WS_COLORS.map(([title, c]) => ({ title, c, sel: (S.wsColor(w.id) || "") === c, onClick: () => S.setWsColor(w.id, c) })) },
+    ...(w.localPath && S.unreadForWs(w) ? [{ icon: icons.check({ size: 15 }), label: i18n.t('알림 모두 읽음'), onClick: () => S.readScope(w.localPath, null) }] : []),
     { type: "sep" },
-    { icon: icons.arrowUp({ size: 15 }), label: i18n.t('위로 이동'), onClick: () => S.moveWs(w.id, "up") },
-    { icon: icons.arrowDown({ size: 15 }), label: i18n.t('아래로 이동'), onClick: () => S.moveWs(w.id, "down") },
-    { icon: icons.arrowTop({ size: 15 }), label: i18n.t('맨 위로 이동'), onClick: () => S.moveWs(w.id, "top") },
+    ...(w.localPath ? [{ icon: icons.copy({ size: 15 }), label: i18n.t('경로 복사'), onClick: () => copyText("~/" + w.localPath) }] : []),
+    { icon: icons.copy({ size: 15 }), label: i18n.t('이름 복사'), onClick: () => copyText(S.wsDisplayName(w)) },
+    { type: "sep" },
+    ...(sbView.sort === "manual" ? [
+      { icon: icons.arrowUp({ size: 15 }), label: i18n.t('위로 이동'), onClick: () => S.moveWs(w.id, "up") },
+      { icon: icons.arrowDown({ size: 15 }), label: i18n.t('아래로 이동'), onClick: () => S.moveWs(w.id, "down") },
+      { icon: icons.arrowTop({ size: 15 }), label: i18n.t('맨 위로 이동'), onClick: () => S.moveWs(w.id, "top") },
+    ] : []),
     { type: "sep" },
   ];
   // ★ 프로젝트 분리/합치기 제거(2026-08-14 사용자 확정) — 기기 우선 구조에서는 한 화면에 한 PC 의
@@ -1295,6 +1502,7 @@ function showWsMenu(e, w) {
 
 function showCtxDom(x, y, items) {
   closeWsMenu();
+  closeHover();
   const menu = buildCtxEl(items, closeWsMenu);
   document.body.appendChild(menu);
   wsMenuEl = menu;

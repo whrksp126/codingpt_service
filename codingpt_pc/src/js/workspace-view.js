@@ -11,15 +11,13 @@ import { api } from "./api.js";
 import { icons, agentMarkHtml } from "./icons.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
 import { tx } from "./text/index.js";
-import { PALETTE_TEXT } from "./text/palette.js";
-import { bindings, IS_APPLE } from "./shortcuts.js";
-import { formatCombo } from "./commands.js";
 import * as i18n from './i18n/index.js';
 import { openTasksDashboard, taskTitleForWs, tasksIcon } from "./tasks-view.js";
 import { tt } from "./text/tasks.js";
 import { hostCaps, serverHasCap, refreshHostCaps } from "./tasks-api.js";
 import { pickConvTab, urlKey } from "./conv-model.js";
 import { confirmEmulatorClose } from "./emulator-close.js";
+import { noteClosed, takeClosed } from "./tab-extra.js";
 import { IdeView } from "./ide.js";
 import { makeRemoteFs } from "./remote-fs.js";
 
@@ -128,6 +126,8 @@ export async function closePaneAsked(paneId, wsId = state.activeWsId) {
   if (leaf) {
     const ok = await confirmEmulatorClose(leaf, w.layout).catch(() => true);
     if (!ok) return false;
+    noteClosed(wsId, leaf);
+    for (const t of leaf.tabs || []) noteClosed(wsId, t);
   }
   S.closePane(wsId, paneId);
   return true;
@@ -286,6 +286,7 @@ function paneCtx(ws) {
   //  자기 PC 워크스페이스를 "원격"으로 착각해 릴레이 경로를 탄다(실측 — pane 을 옮기면(재생성) 정상).
   const live = () => state.workspaces.find((w) => w.id === ws?.id) || ws;
   return {
+    wsId: ws?.id ?? null,
     localPath: ws?.localPath || "",
     get isLocal() { return isThisHost(live()); },
     get hostDeviceId() { return live()?.hostDeviceId ?? null; },
@@ -310,6 +311,8 @@ function paneCtx(ws) {
     onSurfacesChanged: () => {},
     onSurfaceClosed: (kind) => S.fireSurfaceClose(kind, ws.id),
     onClosePane: (paneId) => { void closePaneAsked(paneId); },
+    paneCount: () => { const l = S.wsRuntime(ws?.id)?.layout; return l ? T.leafIds(l).length : 1; },
+    onLanding: (paneId, kind, extra) => { if (state.activeWsId === ws?.id) { S.focusPane(paneId); smartAdd(kind, extra); } },
     layout: () => S.wsRuntime(state.activeWsId)?.layout || null,
     onMoveTab: (srcId, index, dstId) => moveTab(srcId, index, dstId),
     onTabDragStart: (paneId, index, e) => beginTabDrag(paneId, index, e),
@@ -482,17 +485,7 @@ function beginTabDrag(srcId, index, e) {
     }
     insEl.classList.add("hidden");
     let zone = "center";
-    if (ev.clientY > r.top + headH) {
-      const fx = (ev.clientX - r.left) / r.width;
-      const fy = (ev.clientY - r.top) / r.height;
-      const m = Math.min(fx, 1 - fx, fy, 1 - fy);
-      if (m < 0.25) {
-        if (m === fx) zone = "left";
-        else if (m === 1 - fx) zone = "right";
-        else if (m === fy) zone = "top";
-        else zone = "bottom";
-      }
-    }
+    if (ev.clientY > r.top + headH) zone = dropZoneAt(ev.clientX, ev.clientY, r);
     drop = { paneId, zone };
     // 존 하이라이트 배치 — 표시는 "실제 드랍 결과" 기준으로 보정:
     //  · no-op 드랍(자기 pane 통째/단일 탭, 비터미널 pane 가운데로 탭 이동)은 숨김/제자리 표시
@@ -784,31 +777,14 @@ function renderMainTop(ws) {
     spacer.className = "mt-spacer";
     const adds = document.createElement("span");
     adds.className = "mt-adds";
-    // 명령 팔레트(2026-08-04) — **[+] 의 왼쪽에 구분선을 두고** 놓는다.
-    //  왼쪽 = 찾아 열기, 오른쪽 = 새로 추가. 워크스페이스 단위인 이유(사용자 확정): 기본 모드가
-    //  파일 열기라 워크스페이스가 없으면 보여줄 것이 없고, `>` 명령도 대부분 이 워크스페이스의
-    //  터미널·탭에서 벌어진다. 전역 명령(설정 등)은 팔레트 안의 행으로 들어간다.
-    const palBtn = document.createElement("button");
-    palBtn.className = "pane-ctrl";
-    palBtn.dataset.cmd = "palette.open";
-    // 툴팁에 **지금 걸린 조합**을 붙인다(기본값이 아니라). 사용자가 바꿔 놓고 옛 조합이 적혀
-    //  있으면 그 툴팁은 거짓말이 된다.
-    const palCombo = bindings()["palette.open"];
-    palBtn.title = tx(PALETTE_TEXT).open + (palCombo ? "  " + formatCombo(palCombo, IS_APPLE) : "");
-    palBtn.innerHTML = icons.search({ size: 16, sw: 1.6 });   // 타이틀바 지표(sidebar.js TITLEBAR_ICON 과 한 벌)
-    palBtn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      import("./palette.js").then((m) => m.openPalette());
-    });
-    const palDiv = document.createElement("span");
-    palDiv.className = "mt-div";
+    // 검색(팔레트)은 사이드바 맨 위 한 곳 — 타이틀바 돋보기는 중복이라 뺐다(2026-11-30). 단축키는 그대로.
     const addBtn = document.createElement("button");
     addBtn.className = "pane-ctrl";
     addBtn.title = i18n.t('추가');
     addBtn.dataset.cmd = "ws.add";
     addBtn.innerHTML = icons.plus({ size: 16, sw: 1.9 });     // cmux 의 plus 는 medium weight — 이웃(1.6)보다 살짝 굵다
     addBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openAddMenu(addBtn); });
-    adds.append(palBtn, palDiv, addBtn);
+    adds.append(addBtn);
     mtDyn.append(spacer, adds);
   }
 }
@@ -1174,9 +1150,9 @@ export function openConvTab(threadId, title) {
 //  **어디에 어떻게** 는 여기가 정한다 — 탭 클릭·드래그·Chat 의 "열기"와 같은 길을 타야
 //  한 곳만 고쳐도 전부 맞는다.
 
-/** 지금 열려 있는 표면 목록(팔레트 "열린 탭" 구역). 화면에 보이는 순서 그대로. */
-export function openSurfaces() {
-  const rt = wsRuntime(state.activeWsId);
+/** 열려 있는 표면 목록(팔레트 "열린 탭" 구역 — 다른 워크스페이스도). 화면에 보이는 순서 그대로. */
+export function openSurfaces(wsId = state.activeWsId) {
+  const rt = wsRuntime(wsId);
   if (!rt || !rt.layout) return [];
   const out = [];
   T.eachLeaf(rt.layout, (leaf) => {
@@ -1560,6 +1536,19 @@ async function moveTabToIndex(srcId, index, dstId, insertIndex) {
   S.emit();
 }
 
+/** 드롭 존 — 네 변 10% 안쪽은 가운데(합치기). 바깥은 왼쪽 1/3·오른쪽 1/3·위/아래(Orca tab-drop-zone). */
+export function dropZoneAt(x, y, r) {
+  const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+  if (fx > 0.1 && fx < 0.9 && fy > 0.1 && fy < 0.9) return "center";
+  return fx < 1 / 3 ? "left" : fx > 2 / 3 ? "right" : fy < 0.5 ? "top" : "bottom";
+}
+/** 닫은 탭 다시 열기 — 지금 워크스페이스에서 가장 최근에 닫은 것. */
+export function reopenClosedTab() {
+  const c = takeClosed(state.activeWsId);
+  if (!c) { wvToast(i18n.t('다시 열 탭이 없어요')); return; }
+  smartAdd(c.kind, c.opts);
+}
+
 // 좌표 아래 pane 의 드롭 존(center/edges) 계산 — IDE 파일탭 드래그아웃 등 공용.
 export function paneDropZone(clientX, clientY) {
   const el = document.elementFromPoint(clientX, clientY);
@@ -1569,16 +1558,7 @@ export function paneDropZone(clientX, clientY) {
   const head = pane.querySelector(".pane-head");
   const headH = head ? head.getBoundingClientRect().height : 0;
   let zone = "center";
-  if (clientY > r.top + headH) {
-    const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;
-    const m = Math.min(fx, 1 - fx, fy, 1 - fy);
-    if (m < 0.25) {
-      if (m === fx) zone = "left";
-      else if (m === 1 - fx) zone = "right";
-      else if (m === fy) zone = "top";
-      else zone = "bottom";
-    }
-  }
+  if (clientY > r.top + headH) zone = dropZoneAt(clientX, clientY, r);
   return { paneId: pane.dataset.paneId, zone, rect: { left: r.left, top: r.top, width: r.width, height: r.height }, headH };
 }
 
