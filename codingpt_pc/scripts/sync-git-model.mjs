@@ -5,3 +5,10 @@ const dst = new URL("../../../codingpt_app/src/workspace/git/gitModel.ts", impor
 const s = fs.readFileSync(src, "utf8");
 const body = s.slice(s.indexOf("// ── 공용"));
 fs.writeFileSync(dst, `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/git-model.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${body}`);
+
+{
+  const src2 = new URL("../src/js/conv-extra.js", import.meta.url);
+  const dst2 = new URL("../../../codingpt_app/src/workspace/conv/convExtra.ts", import.meta.url);
+  const t = fs.readFileSync(src2, "utf8");
+  fs.writeFileSync(dst2, `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/conv-extra.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
+}

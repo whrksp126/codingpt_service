@@ -452,14 +452,18 @@ const TITLE_PROMPT = 'In your FIRST text reply of this conversation only, start 
   + '<!--cpt-title: SHORT TITLE--> where SHORT TITLE is a concise 3-8 word title for the user\'s request, written in the '
   + 'language the user used. Put nothing before it. Never write this line again in later replies, never explain or mention it.';
 
-function argsFor({ sessionId, resume, mode, model, effort, askTitle }) {
+function argsFor({ sessionId, resume, mode, model, effort, askTitle, fork }) {
   const args = [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--include-partial-messages', '--replay-user-messages',
     '--permission-prompt-tool', 'stdio',
     '--permission-mode', MODES.includes(mode) ? mode : 'default',
   ];
-  if (sessionId) args.push(resume ? '--resume' : '--session-id', String(sessionId));
+  //  갈래(fork) — 원본 세션을 그 지점까지만 읽어 새 id 의 세션으로 시작한다(원본 파일은 바뀌지 않는다).
+  if (fork && fork.sid) {
+    args.push('--resume', String(fork.sid), '--fork-session', '--session-id', String(sessionId));
+    if (fork.ref) args.push('--resume-session-at', String(fork.ref));
+  } else if (sessionId) args.push(resume ? '--resume' : '--session-id', String(sessionId));
   if (model) args.push('--model', String(model));
   if (effort && require('./agent-models').valid(String(effort))) args.push('--effort', String(effort));
   if (askTitle) args.push('--append-system-prompt', TITLE_PROMPT);
@@ -706,6 +710,7 @@ function resumeCommand(sessionId) {
 
 module.exports = {
   id: 'claude',
+  canFork: true,
   modes: MODES.slice(),
   // 모델 별칭 — CLI 가 --model/set_model 로 받는 공식 별칭(최신 버전으로 풀린다). 2026-09-30 실측: 턴 사이 set_model haiku
   //  → control success, 다음 init·assistant 가 claude-haiku-4-5 로 바뀜. 목록이 비면 클라는 모델 선택을 숨긴다.

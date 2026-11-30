@@ -910,7 +910,7 @@ test('게이팅 — 서버가 conv.v1 을 선언하지 않았거나 설정으로
   serverCaps = ['caps.v1', 'conv.v1'];
   const caps = await rpc('conv.caps');
   assert.strictEqual(caps.enabled, true);
-  assert.deepStrictEqual(caps.agents.map((a) => [a.id, a.label, a.available]), [['claude', 'Claude', true]]);
+  assert.deepStrictEqual(caps.agents.filter((a) => a.id === 'claude').map((a) => [a.id, a.label, a.available]), [['claude', 'Claude', true]]);
   assert.ok(caps.modes.includes('plan'));
   serverCaps = []; // 선언 자체가 없다(연결 전·구 서버) — 판정하지 않는다
   assert.strictEqual((await rpc('conv.caps')).enabled, true);

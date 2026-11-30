@@ -21,6 +21,7 @@ import {
 } from "./chat-model.js";
 import { ATTACH_MAX, attachInfo } from "./conv-model.js";
 import { IS_WINDOWS, shellQuote, basename } from "./path-utils.js";
+import { atQuery } from './conv-extra.js';
 import * as i18n from './i18n/index.js';
 
 // 조합 경로·방향키로 새어 드는 제어문자와 맥 기능키 전용 문자(PUA). 본문에 남으면 □ 로 보인다.
@@ -198,7 +199,7 @@ export class ConvComposer {
         const row = (this._cmdRows || [])[this._cmdIdx];
         if (row) {
           e.preventDefault(); e.stopPropagation();
-          this._pickCmd(row.name);
+          if (row.at) this._pickAt(row.name); else this._pickCmd(row.name);
           return;
         }
       }
@@ -223,6 +224,14 @@ export class ConvComposer {
       if (this.pickEl) { e.preventDefault(); e.stopPropagation(); this._closePicker(); return; }
       if (this.o.busy?.()) { e.preventDefault(); e.stopPropagation(); this.o.onStop?.(); }
       return;
+    }
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !composing && !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey && this.o.history) {
+      const cur = this.text();
+      const mine = this._recallIdx != null && cur === this._recallText;
+      if (!mine) { this._recallIdx = null; this._recallList = null; }
+      if ((e.key === "ArrowUp" && (mine || (!cur && !this._atts.length))) || (e.key === "ArrowDown" && mine)) {
+        if (this._recallList?.length || this.o.history().length) { e.preventDefault(); e.stopPropagation(); this._recall(e.key === "ArrowUp" ? 1 : -1); return; }
+      }
     }
     // 방향키는 우리가 직접 캐럿을 옮긴다(Selection.modify — ⇧ 선택·⌥ 단어·⌘ 줄 끝 보존).
     //  기본 경로를 아예 타지 않으므로 유령 문자가 생길 자리가 없다. 조합 중에는 IME 의 것.
@@ -722,10 +731,73 @@ export class ConvComposer {
   //  실행은 언제나 사용자가 전송을 눌러야 일어난다.
   _syncSlash() {
     const q = slashQuery(this.text());
-    if (q == null) { this._closeCmds(); return; }
+    if (q == null) { this._syncAt(); return; }
+    this._at = null;
     if (!this.cmdsEl) this._openCmds();
     this._renderCmds(q);
     void this._loadCmds();
+  }
+
+  // ── @ 언급 — 워크스페이스 파일을 본문에 `@경로` 로 적는다(에이전트가 그 파일을 읽는다) ──
+  _beforeCaret() {
+    const sel = window.getSelection();
+    if (!sel || !sel.isCollapsed || !sel.rangeCount || !this.inputEl.contains(sel.anchorNode)) return "";
+    const r = document.createRange();
+    r.selectNodeContents(this.inputEl);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    return r.toString().replace(/\u00a0/g, " ");
+  }
+  _syncAt() {
+    const at = this.o.fs?.() ? atQuery(this._beforeCaret()) : null;
+    if (!at) { this._at = null; this._closeCmds(); return; }
+    this._at = at;
+    if (!this.cmdsEl) this._openCmds();
+    this._renderAt();
+    void this._loadAt();
+  }
+  async _loadAt() {
+    const root = this.o.cwd?.() || "";
+    if (this._atLoading || (this._atFiles && this._atRoot === root && Date.now() - this._atAt < 30000)) return;
+    this._atLoading = true;
+    try { const list = flattenFiles(await this.o.fs().fsTree(root, 6)); this._atFiles = list; this._atRoot = root; this._atAt = Date.now(); }
+    catch (_) { if (!this._atFiles) this._atFiles = []; }
+    finally { this._atLoading = false; if (this._at && this.cmdsEl) this._renderAt(); }
+  }
+  _renderAt() {
+    const list = this.cmdsEl && this.cmdsEl.querySelector(".chat-cmds-list");
+    if (!list) return;
+    if (!this._atFiles) { list.innerHTML = `<div class="chat-cmds-empty empty-desc">${i18n.t('불러오는 중…')}</div>`; return; }
+    const root = this.o.cwd?.() || "";
+    const rows = filterFiles(this._atFiles, root, this._at.q, 40).map((p) => ({ name: relToRoot(root, p), at: true }));
+    this._cmdRows = rows;
+    if (this._cmdIdx >= rows.length) this._cmdIdx = 0;
+    if (!rows.length) { list.innerHTML = `<div class="chat-cmds-empty empty-desc">${i18n.t('일치하는 파일 없음')}</div>`; return; }
+    list.innerHTML = rows.map((c, i) => {
+      const k = Math.max(c.name.lastIndexOf("/"), c.name.lastIndexOf("\\"));
+      return `<div class="chat-cmds-row${i === this._cmdIdx ? " on" : ""}" data-name="${escapeHtml(c.name)}"><span class="chat-cmds-name">${escapeHtml(k < 0 ? c.name : c.name.slice(k + 1))}</span><span class="chat-cmds-desc">${escapeHtml(k < 0 ? "" : c.name.slice(0, k))}</span></div>`;
+    }).join("");
+    list.querySelector(".chat-cmds-row.on")?.scrollIntoView({ block: "nearest" });
+  }
+  _pickAt(rel) {
+    const at = this._at;
+    this._at = null;
+    this._closeCmds();
+    this.focus();
+    const sel = window.getSelection();
+    try { for (let i = 0; at && i < at.len; i++) sel.modify("extend", "backward", "character"); } catch (_) { /* noop */ }
+    this.insertText("@" + (/\s/.test(rel) ? `"${rel}"` : rel) + " ");
+  }
+
+  // ── 보낸 말 되부르기(↑↓) — 빈 입력칸에서 시작하고, 손대지 않은 동안만 이어진다 ──
+  _recall(d) {
+    const list = this._recallList || (this._recallList = this.o.history?.() || []);
+    const i = (this._recallIdx == null ? -1 : this._recallIdx) + d;
+    if (i >= list.length) return true;
+    if (i < 0) { this._recallIdx = null; this._recallList = null; this.setText(""); return true; }
+    this._recallIdx = i;
+    this.setText(list[i]);
+    this._recallText = list[i];
+    return true;
   }
 
   _openCmds() {
@@ -741,7 +813,7 @@ export class ConvComposer {
       const row = e.target.closest?.(".chat-cmds-row");
       if (!row) return;
       e.preventDefault();
-      this._pickCmd(row.dataset.name);
+      if (this._at) this._pickAt(row.dataset.name); else this._pickCmd(row.dataset.name);
     });
   }
 
@@ -770,7 +842,7 @@ export class ConvComposer {
   }
 
   _renderCmds(q) {
-    if (!this.cmdsEl) return;
+    if (!this.cmdsEl || this._at) return;
     const list = this.cmdsEl.querySelector(".chat-cmds-list");
     if (!this._cmds) { list.innerHTML = `<div class="chat-cmds-empty empty-desc">${i18n.t('불러오는 중…')}</div>`; return; }
     const rows = filterCommands(this._cmds, q, CHAT.CMD_MAX);
@@ -790,6 +862,7 @@ export class ConvComposer {
     const rows = this._cmdRows || [];
     if (!rows.length) return;
     this._cmdIdx = (this._cmdIdx + d + rows.length) % rows.length;
+    if (this._at) { this._renderAt(); return; }
     this._renderCmds(slashQuery(this.text()) || "");
   }
 

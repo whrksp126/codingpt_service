@@ -28,8 +28,6 @@
 
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
-| 5 | 구조화 채팅 여러 에이전트 | claude 만 → codex, 이후 ACP 계열 | M:native-chat, M:codex, M:acp | D:conv.js | L |
-| 6 | 세션 보관함 | 폴더별 목록 → 전체 횡단·본문 검색·다른 에이전트로 이어가기 | O:right-sidebar/ai-vault, M:ai-vault-search, O:agent-session-continuation | D:conv-store.js | M |
 | 7 | 워크스페이스 시작 | 새 작업 시트 → 이슈·PR·브랜치에서 시작, 셋업 스크립트, 진행 로그 | O:new-workspace, O:worktree-creation, M:workspace-hooks | P:new-task-sheet.js, D:tasks.js | M |
 | 8 | Automations(일반) | 봇 전용 → 저장소 단위 예약·실행 기록·템플릿. 봇 스케줄러 재사용, 11-09 에 뺀 이유(qa_round 메모리)를 먼저 읽을 것 | O:automations, M:automations | B:services/botService.js, P:automations-model.js | L |
 | 9 | Computer Use | 없음 → **이 Mac 을 직접** 조작(VM 없음). 접근성 트리·클릭·입력·화면, 권한 안내, 앱별 허용, 즉시 중지 | M:computer, native/computer-use-macos, skills/orca-computer-use | 신규 `cpt computer` | L |
@@ -51,7 +49,6 @@
 
 | # | 영역 | 볼 것 | Orca | 우리 |
 |---|---|---|---|---|
-| 25 | 채팅 화면 | 포크·인용·`@`멘션·초안·도구 묶음·서브에이전트·생각 표시 | O:native-chat | P:conv-*.js, A:workspace/conv |
 | 26 | 터미널 | 검색·링크·붙여넣기·복구 | O:terminal-pane, O:terminal | P:pane.js, terminal-stream-v3.js |
 | 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
 | 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
@@ -61,7 +58,7 @@
 | 33 | 알림·온보딩·업데이트 | 문구·시점·되돌리기 | O:notifications, O:onboarding, O:setup-guide | P:notifications.js, agents-view.js |
 | 35 | 프리뷰 | 노트북·다이어그램·이미지·PDF | O:editor/{notebook,diagrams,csv,pdf} | P:preview-kind.js |
 | 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
-| 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A 에서 끝) 세션(C)·새 작업공간(D)·설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
+| 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C 에서 끝) 새 작업공간(D)·설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
 
 ## 5. 플러그인 설계 방향
 Orca 공개 카탈로그(github `stablyai/orca-plugins`, `orca-plugin.json` 44개)를 그대로 설치하는 것이 목표.
@@ -86,7 +83,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 ## 7. 묶음과 순서
 - [x] **A 탐색·껍데기** 1, 23, 24, 34, 37(폰 홈·호스트 화면) — 2026-11-30 코드·자동 테스트·배포까지(화면 확인은 끝에 한꺼번에, §8)
 - [x] **B Git·리뷰** 2, 3, 4, 27 — 2026-11-30 코드·자동 테스트·배포까지(§8)
-- [ ] **C 채팅** 25, 5, 6, 37(폰 세션) — 안정성 체감
+- [x] **C 채팅** 25, 5, 6, 37(폰 세션) — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [ ] **D 일 시작** 7, 15, 30, 12(Linear 먼저)
 - [ ] **E 자동화·Computer Use** 8, 9 — 보안 설계 먼저
 - [ ] **F 설정·계정·정리** 32, 33, 13, 17, 14
@@ -115,3 +112,14 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - Orca 와 다르게 한 것: 폐기를 되돌릴 수 있음 · 브랜치 전환 때 변경이 겹치면 막는 대신 임시 보관을 묻는다 · stash 목록 · "봤음" 은 직접 켠다 · 초안은 도구 없이 빈 폴더에서(Orca 는 읽기 도구 허용).
 - 안 한 것: 덩어리(hunk) 단위 스테이지(Orca 에도 없음) · GitLab 등 다른 호스트(12) · PR 스택·반응(reaction)·댓글 편집/삭제 · 큰 커밋 그래프 화면의 열 조절 · 구문 강조(11 에디터 뒤) · 포크 PR 푸시 안내.
 - 리뷰 화면(`cpt review`)은 바뀐 글자 강조만 더했다. 승인/거절 구조는 그대로.
+### C (2026-12-01)
+- 데몬 엔진: 어댑터 표는 `conv.js allAdapters()` — claude · codex(`conv-engine-codex.js`, `codex app-server`) · ACP(`conv-engine-acp.js`: gemini·opencode·cursor-agent). 공용 배관 `conv-rpc-peer.js`. 스스로 세션 id 를 정하는 에이전트(`ownId`)는 `thread.x.sid` 에 두고 **항상 `sidOf(thread)` 로 읽는다**(thread.id 를 세션 id 로 쓰면 틀린다). 터미널 넘기기 응답에 `sid` 가 온다.
+- 새 RPC: `conv.fork {threadId,key,at:after|before}` · `conv.vault {q,cwd,agent,sort,limit,offset}` · `conv.handoff`. 허용 표 = back `CONV_RPC_OK`(+conv-route.test). `conv.caps.features` 로 광고 — 구 데몬이면 화면이 입구를 감춘다. `caps.agents[].modes/canFork` 도 에이전트별.
+- 갈래: claude 는 `--resume <원본> --fork-session --session-id <새 id> --resume-session-at <uuid>`, codex 는 `thread/fork {lastTurnId}`(턴 끝 이벤트의 `ref`). 원본 이벤트를 새 대화 로그에 베끼고 그 앞(`x.forkAt`)의 세션 파일 줄은 가져오지 않는다. ACP 는 갈래 없음.
+- 보관함: `conv-vault.js`(창구) → `conv-vault-worker.js`(별도 스레드). 뽑은 글은 `~/.codingpt/conv/vault/`(0600, 세션당 256KB). claude·codex 파일 + 우리 기록을 합친다. 도구 출력은 색인하지 않는다.
+- 화면 판정 한 벌 = `P:conv-extra.js`, 앱 `A:workspace/conv/convExtra.ts` 는 자동 복사본(`scripts/sync-git-model.mjs`). PC 보관함 = 오른쪽 패널 세 번째 탭(`conv-vault-view.js`, 이어가기 대화상자 포함) · 앱 = `VaultHost`(여는 곳 `convUi.openVault`)·`HandoffSheet`. 데몬이 싣는 새 필드: `tool.todos/task`, `result.files`, `result.patch.add/del`.
+- 폰 머리: 제목+요약 줄, ⋯ 메뉴(파일·변경·체크·보관함·포트·지금 탭). 탭 이름은 `TerminalTab.label`(이 기기만). 탭 길게 누르기는 끌기라 메뉴는 ⋯ 에 있다.
+- Orca 와 다르게 한 것: 되감기(rewind) 대신 "고쳐서 다시 보내기"(그 말 앞까지의 갈래 — 아무것도 지우지 않는다) · codex '매번 물어보기' 는 사용자의 codex 설정 그대로, '계획만' 은 읽기 전용 샌드박스 · codex 거부 사유는 이어지는 말로 전한다.
+- **확인하지 못한 것**: codex·ACP 실제 대화, 갈래의 실제 이어짐(CLI 실행 없이 스키마·도움말로만 맞춤). `--resume-session-at` 은 `claude --help` 에 안 보이는 옵션이다(Orca 는 이 이름을 쓴다). ACP CLI 는 이 PC 에 하나도 없다.
+- 안 한 것: 보관함에서 세션 파일 지우기 · 여러 PC 를 한꺼번에 찾기(고른 워크스페이스의 PC 만) · 답변 속 링크/PR 미리보기 카드 · 폰에서 글 일부만 골라 인용(말 하나 통째) · ACP 모드·추론 강도 · codex 목표(goal)·리뷰 모드 · 폰 새 메시지 선과 눈금.
+- 새 문구는 한국어만 있다.

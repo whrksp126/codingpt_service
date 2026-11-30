@@ -27,10 +27,11 @@ import {
 } from "./conv-model.js";
 import {
   buildUserRow, buildAssistantRow, paintStream, buildThinkingLive, paintThinkingLive, buildThinkingRow,
-  buildToolRow, buildOrphanRow, buildGroupRow, paintToolSheet, sparkHtml, buildDividerRow, buildReportRow, buildTurnRow, buildNoticeRow,
+  buildToolRow, buildOrphanRow, buildGroupRow, paintToolSheet, sparkHtml, buildDividerRow, buildReportRow, buildAgentRow, buildTurnDiffRow, buildTurnRow, buildNoticeRow,
   hydrateMedia, loadMedia, showLightbox, mimeOf, isImagePath,
 } from "./conv-rows.js";
 import { ConvComposer, anchorMenu } from "./conv-composer.js";
+import { taskList, sentPrompts, appendQuote } from "./conv-extra.js";
 import { basename, isAbs } from "./path-utils.js";
 import { toggleSpeak, onSpeaking } from "./tts.js";
 import * as i18n from './i18n/index.js';
@@ -48,6 +49,10 @@ const AGENT_KEY = "cpt.conv.agent.v1"; // 새 대화의 에이전트(고를 수 
 // conv.file 바이트 — 탭·행이 다시 그려져도 같은 파일을 다시 받지 않는다(모든 뷰가 공유, 48MB 상한).
 //  키 = 호스트|대화|경로(권한이 대화 단위라 같은 경로라도 다른 대화면 따로 묻는다).
 const _bytes = createByteCache(48 * 1024 * 1024);
+
+// 갈래·이어가기로 막 만든 대화의 입력칸에 넣어 둘 글(threadId → 글). 그 대화를 여는 뷰가 한 번 꺼내 쓴다.
+const _seeds = new Map();
+export function seedConvDraft(threadId, text) { if (threadId && text) _seeds.set(threadId, String(text)); }
 
 // ── 살아 있는 뷰 ──
 const _live = new Set();
@@ -156,6 +161,7 @@ export class ConvView {
       <div class="chat-scroll conv-scroll"><div class="conv-rows"></div></div>
       <div class="chat-approvals conv-dock"></div>
       <div class="conv-dock-more hidden"></div>
+      <div class="conv-tasks hidden"></div>
       <div class="conv-queue hidden"></div>
       <div class="conv-cut hidden"></div>`;
     this.host.appendChild(el);
@@ -183,6 +189,8 @@ export class ConvView {
         .catch((err) => { if (!isOfflineCode(err.code)) this._setBanner(convErrorText(err.code), "warn", 4000); })
         .finally(() => { b.disabled = false; void this._catchUp(); });
     });
+    this.tasksEl = el.querySelector(".conv-tasks");
+    this.tasksEl.addEventListener("click", (e) => { if (e.target.closest(".conv-tasks-h")) { this._tasksOpen = !this._tasksOpen; this._tasksSig = ""; this._syncTasks(); } });
     this.cutEl = el.querySelector(".conv-cut");
     this.cutEl.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
@@ -250,6 +258,7 @@ export class ConvView {
       getAtts: () => this.ctx.tab?.()?.draftAtts || [],
       setAtts: (list) => this.ctx.patchTab?.({ draftAtts: list && list.length ? list : undefined }, { quiet: true }),
       setDraft: (s) => this.ctx.patchTab?.({ draft: s ? String(s).slice(0, CONV.DRAFT_MAX) : undefined }, { quiet: true }),
+      history: () => sentPrompts([...this.m.msgs.values()].sort((a, b) => a.firstSeq - b.firstSeq).filter((x) => x.msg.role === "user" && x.msg.kind === "text" && !x.msg.hidden && x.msg.clientId).map((x) => splitAttachLines(x.msg.text, x.msg.attachments).body)),
       cwd: () => this.ctx.cwd?.() || "",
       fs: () => this.ctx.fs?.(),
       commands: async () => {
@@ -318,6 +327,43 @@ export class ConvView {
         b.title = on ? i18n.t("읽기 멈춤") : i18n.t("읽어 주기");
       }
     });
+    // 왼쪽 눈금 — 내 말 자리로 건너뛰기(Orca MessageRail).
+    this.railEl = document.createElement("div");
+    this.railEl.className = "conv-rail hidden";
+    this.railEl.setAttribute("role", "toolbar");
+    this.railEl.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) this._gotoRow(b.dataset.key); });
+    this.railEl.addEventListener("keydown", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const n = e.key === "ArrowDown" ? b.nextElementSibling : e.key === "ArrowUp" ? b.previousElementSibling : e.key === "Home" ? this.railEl.firstElementChild : e.key === "End" ? this.railEl.lastElementChild : null;
+      if (n) { e.preventDefault(); n.focus(); }
+    });
+    el.appendChild(this.railEl);
+    this.scrollEl.addEventListener("scroll", () => { if (!this._railRaf) this._railRaf = requestAnimationFrame(() => { this._railRaf = 0; this._markRail(); }); }, { passive: true });
+    // 고른 글 → 인용(Orca SelectionAddToChatPopover). 두 번 누르기로 낱말을 고르는 중에는 세 번째를 기다린다.
+    const selBtn = document.createElement("button");
+    selBtn.type = "button"; selBtn.className = "conv-quote-btn hidden";
+    selBtn.innerHTML = `${icons.reply({ size: 13 })}<span>${escapeHtml(i18n.t('인용'))}</span>`;
+    selBtn.addEventListener("mousedown", (e) => e.preventDefault());
+    selBtn.addEventListener("click", () => {
+      const s = this._quotable();
+      this._hideQuote();
+      if (!s) return;
+      this.composer.setText(appendQuote(this.composer.text(), s.text));
+      window.getSelection()?.removeAllRanges();
+      this.composer.focus();
+    });
+    el.appendChild(selBtn);
+    this.quoteBtn = selBtn;
+    this.scrollEl.addEventListener("mouseup", (e) => {
+      clearTimeout(this._quoteTimer);
+      if (e.button !== 0) return;
+      this._quoteTimer = setTimeout(() => this._showQuote(e.clientX, e.clientY), e.detail === 2 ? 500 : 0);
+    });
+    this.scrollEl.addEventListener("mousedown", () => this._hideQuote());
+    this.scrollEl.addEventListener("scroll", () => this._hideQuote(), { passive: true });
+    this._onSel = () => { if (!this.quoteBtn.classList.contains("hidden") && !this._quotable()) this._hideQuote(); };
+    document.addEventListener("selectionchange", this._onSel);
+
     this.connEl.addEventListener("click", (e) => {
       if (e.target.closest?.("[data-act='adopt']")) void this._adoptCurrent();
     });
@@ -428,6 +474,8 @@ export class ConvView {
         this._lastPullAt = Date.now();
         this._setBanner("");
         this._follow = true;
+        const seed = _seeds.get(id);
+        if (seed) { _seeds.delete(id); if (!this.composer.text().trim()) { this.composer.setText(seed); this.composer.focus(); } }
         this._syncThread();
         this._render();
         if (more) void this._catchUp();
@@ -583,6 +631,7 @@ export class ConvView {
   _send(text, atts) {
     const clientId = newClientId();
     addPending(this.m, { clientId, text, now: Date.now(), attachments: atts });
+    this._newBefore = null;
     this._follow = true;
     this._renderNow();
     this._toBottom();
@@ -693,6 +742,9 @@ export class ConvView {
     if (this._disposed || !this._mounted) return;
     if (this._raf) { (typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout)(this._raf); this._raf = 0; }
     const rows = buildRows(this.m, { openGroups: this._openGroups, openTools: this._openTools });
+    const canFork = this._canFork();
+    for (const r of rows) if (r.type === "turn") { r.canFork = canFork; r.sig += canFork ? "|f" : ""; }
+    this._markNew(rows);
     const want = new Set(rows.map((r) => r.key));
     for (const [key, ent] of this._rows) {
       if (!want.has(key)) { ent.el.remove(); this._rows.delete(key); }
@@ -723,6 +775,8 @@ export class ConvView {
     this._renderDock();
     this._syncCut();
     this._syncQueue();
+    this._syncTasks();
+    this._syncRail(rows);
     this._syncHead();
     this._syncConn();
     this._syncUsage();
@@ -846,6 +900,9 @@ export class ConvView {
       case "report": return buildReportRow(r.msg);
       case "tool": return buildToolRow(r, this._openTools.has(r.key));
       case "orphan": return buildOrphanRow(r);
+      case "agent": return buildAgentRow(r, this._openTools.has(r.key));
+      case "tdiff": return buildTurnDiffRow(r);
+      case "newmark": { const el = document.createElement("div"); el.className = "conv-new"; el.setAttribute("role", "separator"); el.innerHTML = `<span>${escapeHtml(i18n.t('새 메시지'))}</span><i></i>`; return el; }
       case "group": return buildGroupRow(r);
       case "turn": return buildTurnRow(r);
       case "notice": return buildNoticeRow(r);
@@ -999,6 +1056,12 @@ export class ConvView {
       const a = act.dataset.act;
       if (a === "copy") { this._copy(row, act); return; }
       if (a === "tools") { this._openToolSheet(act._tools || [], null); return; }
+      if (a === "fork") { void this._fork(act.dataset.fork, "after", act); return; }
+      if (a === "redo") { void this._fork(key, "before", act); return; }
+      if (a === "agent") { if (this._openTools.has(key)) this._openTools.delete(key); else this._openTools.add(key); this._render(); return; }
+      if (a === "fold") { const open = row.classList.toggle("unfold"); act.textContent = open ? i18n.t('접기') : i18n.t('전체 보기'); return; }
+      if (a === "tdmore") { for (const x of row.querySelectorAll(".conv-tdiff-row.hidden")) x.classList.remove("hidden"); act.remove(); return; }
+      if (a === "tdfile") { void this._openInIde(act.dataset.path || ""); return; }
       if (a === "speak") { toggleSpeak(key, row._copyText || ""); return; }
       if (a === "retry" || a === "discard") {
         const cid = row.dataset.clientId || "";
@@ -1411,6 +1474,8 @@ export class ConvView {
     if (this._pickEl && this._pickFor === "more") { this._closePick(); return; }
     const rows = [
       { id: "new", label: i18n.t('새 대화'), icon: icons.edit({ size: 15 }), kbd: false },
+      ...(this._caps && (this._caps.features || []).includes("vault") ? [{ id: "vault", label: i18n.t('세션 보관함'), icon: icons.folder({ size: 15 }), kbd: false }] : []),
+      ...(this.m.threadId && this._caps && (this._caps.features || []).includes("handoff") ? [{ id: "handoff", label: i18n.t('다른 에이전트로 이어가기'), icon: icons.repeat({ size: 15 }), kbd: false }] : []),
       { id: "list", label: i18n.t('대화 목록'), icon: icons.history({ size: 15 }), kbd: false },
     ];
     // 터미널로 넘기기는 이 PC 의 대화만 — 다른 PC 에 터미널을 만드는 길이 PC 앱에는 없다.
@@ -1421,6 +1486,8 @@ export class ConvView {
       if (id === "new") this.newThread();
       else if (id === "list") this._toggleList();
       else if (id === "term") void this._toTerminal();
+      else if (id === "vault") void import("./git-panel.js").then((m) => m.showGitPanel("vault"));
+      else if (id === "handoff") void import("./conv-vault-view.js").then((m) => m.openHandoff({ host: this.ctx.hostDeviceId?.() ?? null, caps: this._caps, src: { id: this.m.threadId, agent: this._agentId(), title: (this.m.thread && this.m.thread.title) || "", cwd: (this.m.thread && this.m.thread.cwd) || "" }, cwd: this.ctx.cwd?.() || "", open: (id2, title) => this.ctx.openThreadTab?.(id2, title) }));
     }, "top");
     this._pickFor = "more";
   }
@@ -1643,7 +1710,8 @@ export class ConvView {
   // 데몬이 알려 준 것만(모르면 카탈로그 그대로). 지금 모드는 목록에 없어도 남긴다(conv-model.convModeChoices).
   _modeChoices() {
     const cur = this.m.threadId ? (this._mode || "default") : this._newMode;
-    return convModeChoices(cur, this._caps && this._caps.modes);
+    const ag = this._caps && (this._caps.agents || []).find((a) => a.id === this._agentId());
+    return convModeChoices(cur, (ag && ag.modes) || (this._caps && this._caps.modes));
   }
 
   _toggleModeMenu() {
@@ -1899,6 +1967,113 @@ export class ConvView {
     return any;
   }
 
+  // ── 갈래 ──
+  _canFork() {
+    const c = this._caps;
+    if (!c || !Array.isArray(c.features) || !c.features.includes("fork")) return false;
+    const a = (c.agents || []).find((x) => x.id === this._agentId());
+    return !!(a && a.canFork);
+  }
+  async _fork(key, at, btn) {
+    if (!key || !this.m.threadId || this._forking) return;
+    if (!this._canFork()) { this._setBanner(this._caps && !this._caps.features ? i18n.t('이 PC 의 앱을 업데이트하면 쓸 수 있어요.') : i18n.t('이 에이전트는 갈래를 지원하지 않아요.'), "info", 4000); return; }
+    this._forking = true;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await this._rpc("conv.fork", { threadId: this.m.threadId, key, at, clientId: newClientId() });
+      if (r.draft) seedConvDraft(r.thread.id, r.draft);
+      this.ctx.openThreadTab?.(r.thread.id, r.thread.title || "");
+    } catch (e) {
+      if (!isOfflineCode(e.code)) this._setBanner(convErrorText(e.code), "warn", 4000);
+    } finally { this._forking = false; if (btn) btn.disabled = false; }
+  }
+
+  // ── 할 일 도크(Orca DockedTaskList) ──
+  _syncTasks() {
+    if (!this.tasksEl) return;
+    const mark = `${this.m.threadId}|${this.m.headSeq}|${this.m.msgs.size}|${!!this._tasksOpen}`;
+    if (mark === this._tasksMark) return;
+    this._tasksMark = mark;
+    const list = [...this.m.msgs.values()].sort((a, b) => a.firstSeq - b.firstSeq).map((x) => x.msg);
+    const r = taskList(list, (id) => { const e = this.m.msgs.get("r:" + id); return e && e.msg.result; });
+    const sig = r ? JSON.stringify([this._tasksOpen, r]) : "";
+    if (sig === this._tasksSig) return;
+    this._tasksSig = sig;
+    this.tasksEl.classList.toggle("hidden", !r);
+    if (!r) { this.tasksEl.innerHTML = ""; return; }
+    const cur = r.tasks.find((x) => x.status === "in_progress");
+    const ic = (s) => (s === "completed" ? icons.circleCheck({ size: 14 }) : s === "in_progress" ? icons.target({ size: 14 }) : icons.circleDashed({ size: 14 }));
+    this.tasksEl.innerHTML = `<button type="button" class="conv-tasks-h" aria-expanded="${!!this._tasksOpen}">${icons.listTodo({ size: 15 })}<b>${escapeHtml(i18n.t('할 일'))}</b>`
+      + `<span class="cur">${this._tasksOpen || !cur ? "" : escapeHtml(cur.content)}</span><span class="n">${r.done}/${r.tasks.length}</span><span class="conv-line-caret">›</span></button>`
+      + (this._tasksOpen ? `<ul>${r.tasks.map((x) => `<li class="${x.status}">${ic(x.status)}<span>${escapeHtml(x.content)}</span></li>`).join("")}</ul>` : "");
+  }
+
+  // ── 내 말 눈금 ──
+  _syncRail(rows) {
+    const items = rows.filter((r) => r.type === "user");
+    const show = items.length >= 3;
+    this.railEl.classList.toggle("hidden", !show);
+    const sig = show ? items.map((r) => r.key).join("|") : "";
+    if (sig === this._railSig) return;
+    this._railSig = sig;
+    const step = Math.max(1, Math.ceil(items.length / 40));   // 긴 대화는 솎는다(마지막은 남긴다)
+    this.railEl.innerHTML = show ? items.filter((_, i) => (items.length - 1 - i) % step === 0).map((r) => {
+      const text = splitAttachLines(r.msg.text, r.msg.attachments).body.replace(/\s+/g, " ").trim().slice(0, 160) || i18n.t('첨부');
+      return `<button type="button" data-key="${escapeHtml(r.key)}" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}"><i></i></button>`;
+    }).join("") : "";
+    this._markRail();
+  }
+  _markRail() {
+    if (!this.railEl || this.railEl.classList.contains("hidden")) return;
+    const top = this.scrollEl.getBoundingClientRect().top + 40;
+    let on = null;
+    for (const b of this.railEl.children) { const ent = this._rows.get(b.dataset.key); if (ent && ent.el.getBoundingClientRect().top <= top) on = b; }
+    for (const b of this.railEl.children) b.classList.toggle("on", b === on);
+  }
+  _gotoRow(key) {
+    const ent = this._rows.get(key);
+    if (!ent) return;
+    this._follow = false;
+    this.scrollEl.scrollTop += ent.el.getBoundingClientRect().top - this.scrollEl.getBoundingClientRect().top - 12;
+    this._syncJump();
+  }
+
+  // ── 자리를 비운 사이 온 글 표시(Orca NewRowsMarker) — 안 보이는 동안 늘어난 첫 줄 위에 선 하나 ──
+  _markNew(rows) {
+    const keys = rows.filter((r) => r.type !== "live" && r.type !== "pending");
+    if (this._visible && document.hasFocus()) {
+      if (this._awayKey && !this._newBefore) {
+        const i = keys.findIndex((r) => r.key === this._awayKey);
+        const nx = i >= 0 ? keys.slice(i + 1).find((r) => r.type === "assistant" || r.type === "report") : null;
+        if (nx) this._newBefore = nx.key;
+      }
+      this._awayKey = null;
+    } else if (!this._awayKey) { this._newBefore = null; this._awayKey = keys.length ? keys[keys.length - 1].key : null; }
+    if (!this._newBefore) return;
+    const at = rows.findIndex((r) => r.key === this._newBefore);
+    if (at >= 0) rows.splice(at, 0, { type: "newmark", key: "new:" + this._newBefore, sig: "1" });
+  }
+
+  // ── 인용 ──
+  _quotable() {
+    const s = window.getSelection();
+    if (!s || s.isCollapsed || s.rangeCount !== 1) return null;
+    const range = s.getRangeAt(0);
+    const root = range.commonAncestorContainer;
+    const host = (root.nodeType === 1 ? root : root.parentElement)?.closest?.(".conv-assistant, .conv-report, .conv-agent-body");
+    const text = s.toString().trim();
+    return host && this.rowsEl.contains(host) && text ? { text, range } : null;
+  }
+  _showQuote(x, y) {
+    if (this._disposed || !this._quotable() || this.el.classList.contains("conv-asking")) { this._hideQuote(); return; }
+    const box = this.el.getBoundingClientRect();
+    this.quoteBtn.classList.remove("hidden");
+    const w = this.quoteBtn.offsetWidth;
+    this.quoteBtn.style.left = Math.max(8, Math.min(box.width - w - 8, x - box.left - w / 2)) + "px";
+    this.quoteBtn.style.top = Math.max(8, y - box.top - 40) + "px";
+  }
+  _hideQuote() { clearTimeout(this._quoteTimer); this.quoteBtn?.classList.add("hidden"); }
+
   // ── 스크롤 ──
   _atBottom() {
     const s = this.scrollEl;
@@ -1960,6 +2135,8 @@ export class ConvView {
 
   dispose() {
     this._disposed = true;
+    this._hideQuote();
+    if (this._onSel) document.removeEventListener("selectionchange", this._onSel);
     this._closeToolSheet();
     this._offSpeak?.();
     this._stopTick();

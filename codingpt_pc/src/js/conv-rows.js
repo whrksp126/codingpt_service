@@ -12,6 +12,7 @@ import {
 import { splitStreamBlocks, patchStreamTail, turnSummaryText, convErrorText, noticeText, fileMissingText, CONV, fmtDuration } from "./conv-model.js";
 import { ttsAvailable } from "./tts.js";
 import { basename } from "./path-utils.js";
+import { userFolds, TURN_DIFF_LIMIT } from './conv-extra.js';
 import * as i18n from './i18n/index.js';
 
 const IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "tiff"]);
@@ -82,6 +83,16 @@ export function buildUserRow({ key, text, status, code, slash, clientId, files }
   bubble.className = "chat-msg chat-msg-user" + (slash ? " slash" : "");
   const body = String(text || "");
   bubble.innerHTML = slash ? `<span class="chat-slash">${escapeHtml(body)}</span>` : userTextHtml(body);
+  // 긴 말은 접는다(Orca UserMessageFold: 176px 로 자르고 아래를 흐린다).
+  if (!slash && userFolds(body)) {
+    const clip = document.createElement("div");
+    clip.className = "conv-fold";
+    clip.innerHTML = bubble.innerHTML;
+    bubble.innerHTML = "";
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "conv-fold-btn"; more.dataset.act = "fold"; more.textContent = i18n.t("전체 보기");
+    bubble.append(clip, more);
+  }
   const list = Array.isArray(files) ? files : [];
   if (list.length) {
     const strip = document.createElement("div");
@@ -103,7 +114,7 @@ export function buildUserRow({ key, text, status, code, slash, clientId, files }
   } else if (status === "sending") {
     foot.innerHTML = `<span class="conv-note">${i18n.t('보내는 중…')}</span>`;
   } else {
-    foot.innerHTML = actsHtml();
+    foot.innerHTML = actsHtml(slash ? "" : `<button class="conv-act" type="button" data-act="redo" title="${i18n.t('고쳐서 다시 보내기 — 이 말 앞까지를 새 대화로 엽니다')}">${icons.edit({ size: 13 })}</button>`);
   }
   wrap.appendChild(foot);
   wrap._copyText = body;
@@ -457,6 +468,47 @@ export function buildGroupRow(r) {
   return row;
 }
 
+/** 서브에이전트에게 맡긴 일 — 한 줄(점·이름·상태), 누르면 그 아래에 한 일이 펼쳐진다. */
+export function buildAgentRow(r, open) {
+  const res = resOf(r);
+  const state = !res ? "run" : res.ok === false ? "bad" : "done";
+  const tools = r.children.filter((c) => c.type === "tool").length;
+  const label = toolTarget(r.msg);
+  const word = state === "run" ? i18n.t("작업 중") : state === "bad" ? i18n.t("실패") : i18n.t("끝남");
+  const row = document.createElement("div");
+  row.className = "conv-agent" + (open ? " open" : "");
+  row.dataset.key = r.key;
+  row.innerHTML = `<div class="conv-agent-head" role="button" tabindex="0" data-act="agent" aria-expanded="${!!open}">`
+    + `<span class="conv-agent-ic">${icons.bot({ size: 14 })}</span><i class="conv-agent-dot ${state}"></i>`
+    + `<span class="conv-agent-name">${escapeHtml(label)}</span>`
+    + `<span class="conv-agent-st">${escapeHtml(word)}${tools ? " · " + escapeHtml(i18n.t("도구 {n}개", { n: tools })) : ""}</span><span class="conv-line-caret">›</span></div>`;
+  if (!open) return row;
+  const body = document.createElement("div");
+  body.className = "conv-agent-body";
+  for (const c of r.children) {
+    if (c.type === "tool") body.appendChild(buildActivityLine(c));
+    else if (c.type === "thinking") body.appendChild(buildThinkingRow(c.msg, c.dur));
+    else { const d = document.createElement("div"); d.className = "conv-blk"; d.innerHTML = renderMarkdown(String(c.msg.text || "")); body.appendChild(d); }
+  }
+  if (res) { const l = document.createElement("button"); l.type = "button"; l.className = "conv-link"; l.dataset.act = "tools"; l._tools = [r]; l.textContent = i18n.t("보고 보기"); body.appendChild(l); }
+  row.appendChild(body);
+  return row;
+}
+
+/** 턴이 바꾼 파일 — "파일 n개 변경 +a −d", 줄을 누르면 편집기로(Orca TurnDiffRollup). */
+export function buildTurnDiffRow(r) {
+  const d = r.diff;
+  const row = document.createElement("div");
+  row.className = "conv-tdiff";
+  row.dataset.key = r.key;
+  const cnt = (f) => `<span class="conv-tdiff-n">${f.add ? `<b class="a">+${f.add}</b>` : ""}${f.del ? `<b class="d">−${f.del}</b>` : ""}</span>`;
+  const line = (f, hide) => { const n = basename(f.path) || f.path; const dir = f.path.slice(0, Math.max(0, f.path.length - n.length)); return `<button type="button" class="conv-tdiff-row${hide ? " hidden" : ""}" data-act="tdfile" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.path)}"><span class="nm">${escapeHtml(n)}</span><span class="dir">${escapeHtml(dir)}</span>${cnt(f)}</button>`; };
+  row.innerHTML = `<div class="conv-tdiff-h"><span>${escapeHtml(i18n.t("파일 {n}개 변경", { n: d.files.length }))}</span>${cnt(d)}</div>`
+    + d.files.map((f, i) => line(f, i >= TURN_DIFF_LIMIT)).join("")
+    + (d.files.length > TURN_DIFF_LIMIT ? `<button type="button" class="conv-link" data-act="tdmore">${escapeHtml(i18n.t("{n}개 더 보기", { n: d.files.length - TURN_DIFF_LIMIT }))}</button>` : "");
+  return row;
+}
+
 /** 다른 세션(서브에이전트·동료 에이전트)의 보고 — 내 말풍선이 아니라 접힌 카드. 머리를 누르면 펼친다. */
 export function buildReportRow(m) {
   const meta = m.meta || {};
@@ -495,6 +547,7 @@ export function buildTurnRow(r) {
   row.innerHTML = (text
     ? `<button class="conv-act" type="button" data-act="copy" title="${i18n.t("복사")}">${icons.copy({ size: 14 })}</button>`
       + (ttsAvailable() ? `<button class="conv-act" type="button" data-act="speak" title="${i18n.t("읽어 주기")}">${icons.speaker({ size: 14 })}</button>` : "")
+    + (r.forkKey && r.canFork ? `<button class="conv-act" type="button" data-act="fork" data-fork="${escapeHtml(r.forkKey)}" title="${i18n.t("여기서 갈래 만들기 — 이 답변까지를 담은 새 대화")}">${icons.gitBranch({ size: 14 })}</button>` : "")
     : "") + (sum ? `<span class="conv-turn-sum">${escapeHtml(sum)}</span>` : "");
   row._copyText = text;
   return row;

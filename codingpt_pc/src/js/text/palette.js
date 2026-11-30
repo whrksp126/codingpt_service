@@ -75,6 +75,7 @@ export const PALETTE_TEXT = {
       "ws.ports": "열린 포트 보기",
       "git.changes": "Git 변경 보기",
       "git.checks": "PR·검사 보기",
+      "conv.vault": "세션 보관함",
       "tab.reopen": "닫은 탭 다시 열기",
       "pane.splitRight": "오른쪽으로 나누기",
       "pane.splitDown": "아래로 나누기",

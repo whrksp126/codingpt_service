@@ -1336,6 +1336,7 @@ const CONV_RPC_OK = new Map([
   ['conv.before', 15000], ['conv.send', 30000], ['conv.respond', 15000], ['conv.interrupt', 15000], ['conv.continue', 30000], ['conv.dismissCut', 15000], ['conv.queue', 30000], ['conv.usage', 15000], ['conv.set', 15000],
   ['conv.stop', 15000], ['conv.remove', 15000], ['conv.detail', 15000], ['conv.commands', 15000],
   ['conv.toTerminal', 30000], ['conv.adopt', 30000], ['conv.file', 30000],
+  ['conv.fork', 30000], ['conv.vault', 30000], ['conv.handoff', 30000],
 ]);
 function convEnabled() { return SERVER_CAPS.includes('conv.v1'); }
 async function convRpc(req, res) {

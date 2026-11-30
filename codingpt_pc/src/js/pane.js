@@ -1279,6 +1279,7 @@ export class PaneView {
       openTerminal: (o) => this.ctx.onOpenAgentTerminal?.(o),
       markRead: (threadId) => { import("./state.js").then((S) => S.readThread(threadId)).catch(() => {}); },
       focusThread: (id) => !!this.ctx.onFocusThread?.(id, holder),
+      openThreadTab: (id, title) => this.ctx.onOpenThread?.(id, title),
     };
   }
 

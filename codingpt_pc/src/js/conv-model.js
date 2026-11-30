@@ -1,3 +1,4 @@
+import { turnDiff } from './conv-extra.js';
 import * as i18n from './i18n/index.js';
 import { isVisible } from './chat-model.js';
 /** 끝난 도구가 몇 개 이어지면 한 줄로 접는가 — 앱 convModel.CONV_GROUP_MIN 과 같다(Claude 앱 문법: 2개부터). */
@@ -90,6 +91,7 @@ export function convErrorText(code) {
     case 'CONTROL_TIMEOUT': return i18n.t('에이전트가 응답하지 않아요. 잠시 후 다시 시도해 주세요.');
     case 'CONTROL_FAILED': return i18n.t('에이전트가 요청을 받아들이지 않았어요.');
     case 'TERMINAL_ONLY_COMMAND': return i18n.t('이 명령은 터미널에서만 쓸 수 있어요.');
+    case 'FORK_UNSUPPORTED': return i18n.t('이 지점에서는 갈래를 만들 수 없어요.');
     case 'BAD_REQUEST': return i18n.t('요청이 올바르지 않아요.');
     default: return i18n.t('요청을 처리하지 못했어요.');
   }
@@ -109,6 +111,8 @@ export function noticeText(code, text) {
     case 'AGENT_NOT_LOGGED_IN': return i18n.t('PC에서 에이전트에 먼저 로그인해 주세요.');
     case 'RATE_LIMITED': return i18n.t('사용 한도에 걸렸어요. 잠시 후 다시 시도해 주세요.');
     case 'IMPORT_TRUNCATED': return i18n.t('대화가 길어 최근 부분만 가져왔어요.');
+    case 'FORKED': return i18n.t('여기까지는 원래 대화에서 가져온 내용이에요.');
+    case 'CONTEXT_LOST': return i18n.t('이 에이전트는 지난 대화를 이어 열지 못해 새 세션으로 시작했어요.');
     case 'MODEL_NEXT_START': return i18n.t('모델 변경은 다음 시작부터 적용돼요.');
     default: return String(text || '');
   }
@@ -613,12 +617,17 @@ export function buildRows(st, opts) {
   const flat = [];
   // 턴의 에이전트 말 — 턴 끝 줄의 [복사]·[읽어 주기] 대상. 사람이 말하면 새로 센다(앱 buildItems 와 같은 규칙).
   let said = [];
+  let edits = [];   // 턴의 편집 — 턴 끝 줄의 '바뀐 파일' 묶음
+  let lastKey = '';
   for (const it of items) {
     if (it.turn) {
       const s = turnSummary(it.turn);
       const text = said.join('\n\n').trim();
       said = [];
-      if (s || text) flat.push({ type: 'turn', key: 't:' + it.turn.turn, sig: String(it.turn.endSeq), ...(s || {}), text });
+      const diff = turnDiff(edits);
+      edits = [];
+      if (diff) flat.push({ type: 'tdiff', key: 'd:' + it.turn.turn, sig: String(it.turn.endSeq), diff });
+      if (s || text) flat.push({ type: 'turn', key: 't:' + it.turn.turn, sig: String(it.turn.endSeq), ...(s || {}), text, forkKey: text ? lastKey : '' });
       continue;
     }
     if (it.notice) {
@@ -644,8 +653,9 @@ export function buildRows(st, opts) {
       // 아직 답하지 않은 질문은 도크의 카드가 그린다 — 내역에 또 그리면 같은 질문이 둘이 된다.
       if (m.kind === 'question' && id && pendingToolIds.has(id)) continue;
       const res = id ? results.get(id) || null : null;
+      if (res && res.result) edits.push({ msg: m, res: res.result });
       flat.push({
-        type: 'tool', key: m.key, sig: `${m.seq}|${res ? res.seq : ''}`, msg: m, result: res,
+        type: 'tool', key: m.key, sig: `${m.seq}|${res ? res.seq : ''}`, msg: m, result: res, parent: m.parent || null,
         question: m.kind === 'question', sub: !!m.parent,
       });
       continue;
@@ -654,11 +664,12 @@ export function buildRows(st, opts) {
       const status = m.status === 'failed' && blockedAt.has(m.seq) ? 'blocked' : (m.status || 'sent');
       flat.push({ type: 'user', key: m.key, sig: `${m.seq}|${status}`, msg: m, status });
       said = [];
+      lastKey = m.key;
       continue;
     }
     if (m.role === 'assistant' && m.kind === 'text') {
-      flat.push({ type: 'assistant', key: m.key, sig: String(m.seq), msg: m, sub: !!m.parent });
-      if (!m.parent && m.text) said.push(String(m.text));
+      flat.push({ type: 'assistant', key: m.key, sig: String(m.seq), msg: m, sub: !!m.parent, parent: m.parent || null });
+      if (!m.parent && m.text) { said.push(String(m.text)); lastKey = m.key; }
       continue;
     }
     if (m.kind === 'agent_report') {
@@ -666,10 +677,27 @@ export function buildRows(st, opts) {
       continue;
     }
     if (m.kind === 'thinking') {
-      flat.push({ type: 'thinking', key: m.key, sig: String(m.seq), msg: m, sub: !!m.parent });
+      flat.push({ type: 'thinking', key: m.key, sig: String(m.seq), msg: m, sub: !!m.parent, parent: m.parent || null });
       continue;
     }
     flat.push({ type: 'divider', key: m.key, sig: String(m.seq), msg: m });
+  }
+
+  // ②″ 서브에이전트의 일은 맡긴 줄 아래에 접어 둔다(Orca NativeChatSubagentRun) — 본문 흐름에는 한 줄만.
+  {
+    const heads = new Map(flat.filter((r) => r.type === 'tool' && r.msg.tool && r.msg.tool.id && !r.parent).map((r) => [String(r.msg.tool.id), r]));
+    for (let i = 0; i < flat.length; i++) {
+      const r = flat[i];
+      const h = r.parent ? heads.get(String(r.parent)) : null;
+      if (!h) continue;
+      (h.children || (h.children = [])).push(r);
+      flat.splice(i--, 1);
+    }
+    for (const h of heads.values()) {
+      if (!h.children) continue;
+      h.type = 'agent';
+      h.sig += `|${h.children.length}|${h.children[h.children.length - 1].sig}|${openTools.has(h.key) ? 1 : 0}`;
+    }
   }
 
   // ②' 생각한 시간 — 생각 줄 시각 → 바로 다음 줄 시각("N초 동안 생각함").

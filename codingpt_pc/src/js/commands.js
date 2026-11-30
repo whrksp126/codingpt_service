@@ -33,6 +33,8 @@ export const COMMANDS = [
   // Git 패널(변경·체크) — Orca 의 Source Control 과 같은 조합.
   { id: "git.changes", key: "Mod+Shift+G", scope: "workspace", group: "open", pc: true, app: true, palette: true },
   { id: "git.checks", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
+  // 세션 보관함 — 이 PC 의 모든 대화(여러 에이전트)를 찾는다.
+  { id: "conv.vault", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
 
   // ── 워크스페이스에 추가 ──
   { id: "ws.addTerminal", key: "Mod+T", scope: "workspace", group: "add", pc: true, app: true, palette: true },
