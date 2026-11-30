@@ -212,8 +212,8 @@ test('rpc-task.get.json — origin·followup 추가 전용 필드 샘플이 있�
   const t = read('rpc-task.get.json').result.task;
   assert.ok(t.origin && t.origin.kind === 'automation');
   assert.ok(t.runs.some((r) => r.followup && r.followup.ci.status === 'failing' && r.followup.reviews.pending.length));
-  assert.deepStrictEqual(sorted(tasks.OPTIONAL_TASK_FIELDS), ['origin']);
-  assert.deepStrictEqual(sorted(tasks.OPTIONAL_RUN_FIELDS), ['followup']);
+  assert.deepStrictEqual(sorted(tasks.OPTIONAL_TASK_FIELDS), ['origin', 'source']);
+  assert.deepStrictEqual(sorted(tasks.OPTIONAL_RUN_FIELDS), ['followup', 'setup', 'steps']);
 });
 
 test('rpc-task.run.fix.json — OpAccepted(op fix) · lastOp 결과 키 · 이후 run(followup 해제)', () => {

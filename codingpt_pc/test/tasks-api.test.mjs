@@ -160,6 +160,7 @@ for (const [err, want, retries, label] of [
   "git.repo.ignore": 20000, "git.repo.generate": 20000, "git.repo.pr": 35000, "git.repo.pr.check": 35000, "git.repo.pr.create": 20000,
   "git.repo.pr.action": 20000, "git.repo.pr.thread": 20000, "git.repo.agentText": 35000, "git.note.list": 15000, "git.note.save": 15000,
   "git.note.remove": 15000, "git.note.text": 15000,
+  "task.sources": 30000, "task.setup.get": 15000, "task.setup.save": 15000, "task.run.setup": 15000, "task.run.log": 15000, "task.quick.list": 15000, "task.quick.save": 15000, "task.quick.remove": 15000, "task.quick.run": 30000, "task.linear.status": 15000, "task.linear.detail": 20000, "task.linear.update": 20000, "task.linear.comment": 20000, "task.linear.scope": 15000,
   };
   ok(JSON.stringify(TASK_TIMEOUTS) === JSON.stringify(DOC), "PC 타임아웃 표 = 설계 §3.3 allow-list(18개) + 자동화 §7.1 2개");
   ok([...TASK_READS].every((m) => DOC[m] != null) && !TASK_READS.has("git.pr.merge") && !TASK_READS.has("task.create"),

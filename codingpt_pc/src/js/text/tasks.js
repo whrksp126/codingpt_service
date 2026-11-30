@@ -1,5 +1,6 @@
 import * as i18n from '../i18n/index.js';
 import { AUTO_TEXT } from './automations.js';
+import { START_ERR } from '../start-model.js';
 // Agent Tasks(작업 현황판·새 작업·작업 상세)의 화면 문구. text/index.js 의 규율을 따른다.
 //  ⚠ 원문 정본 = 설계 문서 §9(codingpt_daemon/docs/agent-tasks-design.md). 앱(codingpt_app/src/text/tasks.ts)에
 //   **같은 필드명·같은 원문**의 사전이 있다 — 번역은 i18n 카탈로그(master.json → emit) 한 벌이 갖는다.
@@ -279,5 +280,6 @@ export function tt(key, vars) {
 /** 에러 code → 문구. `errBaseMoved` 처럼 자리표시자가 있으면 vars 로 채운다. */
 export function errText(code, vars) {
   const c = String(code || "");
+  if (START_ERR[c]) return i18n.t(START_ERR[c]);
   return tt(ERROR_KEY[c] || AUTO_ERROR_KEY[c] || "errGeneric", vars);
 }

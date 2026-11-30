@@ -28,15 +28,13 @@
 
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
-| 7 | 워크스페이스 시작 | 새 작업 시트 → 이슈·PR·브랜치에서 시작, 셋업 스크립트, 진행 로그 | O:new-workspace, O:worktree-creation, M:workspace-hooks | P:new-task-sheet.js, D:tasks.js | M |
 | 8 | Automations(일반) | 봇 전용 → 저장소 단위 예약·실행 기록·템플릿. 봇 스케줄러 재사용, 11-09 에 뺀 이유(qa_round 메모리)를 먼저 읽을 것 | O:automations, M:automations | B:services/botService.js, P:automations-model.js | L |
 | 9 | Computer Use | 없음 → **이 Mac 을 직접** 조작(VM 없음). 접근성 트리·클릭·입력·화면, 권한 안내, 앱별 허용, 즉시 중지 | M:computer, native/computer-use-macos, skills/orca-computer-use | 신규 `cpt computer` | L |
 | 10 | 플러그인 | 없음 → Orca 플러그인 형식 호환(§5) | O:plugins, M:plugins, docs/reference/plugin-manifest.md | 신규 | L |
 | 11 | 에디터 | CodeMirror 5 → PC Monaco · 폰 CodeMirror 6(§6) | O:editor, O:right-sidebar/search | P:ide.js, A:workspace/IdeBody.tsx | L |
-| 12 | 이슈 연동 | 로컬+GitHub → Linear·GitLab·Jira | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
+| 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
 | 13 | 계정·통계 | 한도 막대 → 계정 전환, 일별 사용 통계 | O:provider-accounts, O:stats, M:claude-accounts, M:codex-accounts | D:conv.js, P:status-bar.js | L |
 | 14 | 지원 에이전트 | claude·codex·gemini·cursor → opencode·copilot·amp 등 | M:agent-launch 및 에이전트별 폴더 | D:agents.js | M |
-| 15 | Quick commands | 없음 → 폴더별 명령·프롬프트 버튼 | O:terminal-quick-commands | 신규 | S |
 | 16 | 플로팅 터미널 | 없음 | O:floating-terminal | P:pane.js 재사용 | M |
 | 17 | 정리·디스크 | 없음 → 안 쓰는 worktree·용량 | O:workspace-cleanup, O:workspace-space | D:tasks.js | M |
 | 18 | 메모 | 없음 → 작업공간 메모를 에이전트에게 | O:notes, O:right-sidebar/source-control/notes | 신규 | S |
@@ -52,13 +50,12 @@
 | 26 | 터미널 | 검색·링크·붙여넣기·복구 | O:terminal-pane, O:terminal | P:pane.js, terminal-stream-v3.js |
 | 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
 | 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
-| 30 | 작업 현황·오케스트레이션 | 보드·묶음·crew 띠·워커 멘션 | O:dashboard, O:activity, O:orchestration-crew | P:tasks-view.js, orch-view.js |
 | 31 | 봇 | 할 일·홈 채팅·Connectors·Files | O:bots | P:channels-view.js, A:workspace/channels |
 | 32 | 설정 | 검색·섹션 구조·호스트 범위 | O:settings | P:settings.js, A:components/SettingsModal.tsx |
 | 33 | 알림·온보딩·업데이트 | 문구·시점·되돌리기 | O:notifications, O:onboarding, O:setup-guide | P:notifications.js, agents-view.js |
 | 35 | 프리뷰 | 노트북·다이어그램·이미지·PDF | O:editor/{notebook,diagrams,csv,pdf} | P:preview-kind.js |
 | 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
-| 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C 에서 끝) 새 작업공간(D)·설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
+| 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C, 새 작업은 D 에서 끝) 설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
 
 ## 5. 플러그인 설계 방향
 Orca 공개 카탈로그(github `stablyai/orca-plugins`, `orca-plugin.json` 44개)를 그대로 설치하는 것이 목표.
@@ -84,7 +81,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **A 탐색·껍데기** 1, 23, 24, 34, 37(폰 홈·호스트 화면) — 2026-11-30 코드·자동 테스트·배포까지(화면 확인은 끝에 한꺼번에, §8)
 - [x] **B Git·리뷰** 2, 3, 4, 27 — 2026-11-30 코드·자동 테스트·배포까지(§8)
 - [x] **C 채팅** 25, 5, 6, 37(폰 세션) — 2026-12-01 코드·자동 테스트·배포까지(§8)
-- [ ] **D 일 시작** 7, 15, 30, 12(Linear 먼저)
+- [x] **D 일 시작** 7, 15, 30, 12(Linear), 37(폰 새 작업) — 2026-12-01 코드·자동 테스트·배포까지(§8). GitLab·Jira 는 표 12 에 남음
 - [ ] **E 자동화·Computer Use** 8, 9 — 보안 설계 먼저
 - [ ] **F 설정·계정·정리** 32, 33, 13, 17, 14
 - [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
@@ -122,4 +119,17 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - Orca 와 다르게 한 것: 되감기(rewind) 대신 "고쳐서 다시 보내기"(그 말 앞까지의 갈래 — 아무것도 지우지 않는다) · codex '매번 물어보기' 는 사용자의 codex 설정 그대로, '계획만' 은 읽기 전용 샌드박스 · codex 거부 사유는 이어지는 말로 전한다.
 - **확인하지 못한 것**: codex·ACP 실제 대화, 갈래의 실제 이어짐(CLI 실행 없이 스키마·도움말로만 맞춤). `--resume-session-at` 은 `claude --help` 에 안 보이는 옵션이다(Orca 는 이 이름을 쓴다). ACP CLI 는 이 PC 에 하나도 없다.
 - 안 한 것: 보관함에서 세션 파일 지우기 · 여러 PC 를 한꺼번에 찾기(고른 워크스페이스의 PC 만) · 답변 속 링크/PR 미리보기 카드 · 폰에서 글 일부만 골라 인용(말 하나 통째) · ACP 모드·추론 강도 · codex 목표(goal)·리뷰 모드 · 폰 새 메시지 선과 눈금.
+- 새 문구는 한국어만 있다.
+### D (2026-12-01)
+- 데몬: `D:start-work.js`(시작점·셋업·빠른 명령) · `D:linear.js` · `tasks.js` 의 `prepareSetup/step/rpcRunSetup/rpcRunLog`. 능력 `start.v1` — 없으면 화면이 입구를 감춘다(구 데몬은 BAD_PARAMS → "PC 앱 업데이트"). 새 RPC 14개는 네 곳(데몬·back `TASK_RPC_OK`+test·`P:tasks-api.js`+test·`A:taskService.ts`).
+- Linear(사용자 결정): 개인 API 키를 그 PC 에만(macOS 키체인 — `security -i` stdin, 그 밖은 0600 파일). `task.linear.connect/disconnect` 는 **로컬 소켓 전용**(`handleTaskRpc` 의 meta.local, back 표에도 없다). 시작할 때 상태 반영은 체크(기본 꺼짐). id 는 `lin:ENG#12`, `linId` 는 Linear UUID. 전역 제공자 표 = `issues.js GLOBAL_PROVIDERS`(GitLab·Jira 를 전역으로 붙일 때 여기).
+  목록의 진행 중/리뷰 중은 우리 겉상태(overlays)이고 Linear 에 쓰지 않는다 — 닫기·다시 열기와 상세의 상태·담당자·댓글만 쓴다.
+- 시작점: PR 은 `refs/codingpt/pr/N` 으로 가져온 머리에서 시작, base = 그 PR 브랜치(포크면 대상 브랜치). 이슈는 만든 작업에 이어진다(`issues.linkTask`). 지시 없이 시작 = `blank`.
+- 셋업: 내 스크립트(`~/.codingpt/repo-setup.json`) > 저장소의 `.codingpt/setup.sh`. 저장소 것은 내용 sha256 을 허락해야 돈다. 허락 전이면 사용자가 켠 작업은 멈추고 묻고(SETUP_BLOCKED), 오케스트레이션·이슈 시작처럼 묻지 못하는 것은 건너뛴다. 실패하면 실행이 failed(SETUP_FAILED) → 다시/건너뛰기(`task.run.setup`). 도중에 데몬이 죽으면 자동으로 다시 돌리지 않는다.
+- 빠른 명령: `~/.codingpt/quick-commands.json`(그 PC 의 것, 폰과 공유). 명령은 터미널이 셸일 때만 거기에, 아니면 새 터미널. 프롬프트는 `orch.launchPrompted`.
+- 화면 판정 한 벌 = `P:start-model.js`, 앱 `A:workspace/start/startModel.ts` 는 자동 복사본(`scripts/sync-git-model.mjs`).
+- 현황: PC 보드(네 칸, `tasks-view.js` board) · 코디네이터 터미널 위 워커 띠(`crew-strip.js`, 누르면 입력칸에 `@dispatchId (제목)`) · 폰은 한 줄 띠(`CrewStrip`) → 묶음 시트.
+- Orca 와 다르게 한 것: 셋업은 터미널이 아니라 데몬이 돌리고 로그를 작업 상세에 보인다(폰에서도 보이게) · `orca.yaml`/`conductor.json` 은 읽지 않는다 · 보드는 서랍이 아니라 진행 현황 안의 보기.
+- **확인하지 못한 것**: 화면·실기 전부, Linear 실제 연결(키가 없어 모의 응답으로만), PR 에서 시작의 실제 fetch, 빠른 명령의 실제 입력.
+- 안 한 것: 있는 브랜치를 그대로 체크아웃해 시작(정리할 때 사용자 브랜치를 지울 위험 — 설계 필요) · 에이전트 없는 빈 작업 폴더 · 부모 작업공간 · sparse checkout · 체크아웃 퍼센트 · 끝날 때 도는 archive 스크립트 · 새 작업에 파일 첨부 · 활동(activity) 화면 · 보드 카드에서 바로 답하기 · 채팅 코디네이터의 워커 띠 · 폰에서 워커를 가리켜 말하기 · 빠른 명령 단축키·검색 · Linear 여러 워크스페이스·새 이슈·프로젝트·커스텀 뷰 · GitHub 이슈 댓글.
 - 새 문구는 한국어만 있다.

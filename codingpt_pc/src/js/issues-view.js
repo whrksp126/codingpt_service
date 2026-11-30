@@ -2,6 +2,8 @@
 //  CodingPT 자체 이슈와 외부 서비스(GitHub) 이슈를 **한 목록**으로 보고, 출처·워크스페이스·검색으로 거른다.
 //  보기 = 목록(상태별 묶음) · 보드(칸반, 끌어서 상태 변경) · 표(열 정렬). 이슈에서 [시작] 을 누르면 에이전트가 그 이슈로 일한다.
 //  데이터는 고른 PC 의 데몬(orch.issue*)이 준다 — 받은 신호(orch.changed)와 60초 폴링으로 맞춘다(pull).
+import { START_ERR } from "./start-model.js";
+import { openLinearDialog, mountLinearFields } from "./linear-ui.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { api } from "./api.js";
@@ -23,7 +25,7 @@ const SRC_TEXT = { all: "전체", codingpt: "CodingPT", github: "GitHub", gitlab
 //  시작 방식 — "작업"은 Tasks 의 항목 이름이라(2026-10-23) 방식 이름은 "어디서·어떻게" 로 말한다. 고른 방식의 설명을 한 줄 붙인다.
 const MODE_TEXT = { task: "새 브랜치에서", terminal: "지금 폴더에서", orch: "여러 에이전트로 나눠서" };
 const ERR_TEXT = { GH_AUTH: "GitHub 로그인이 필요해요(gh auth login)", GH_MISSING: "gh 가 설치되어 있지 않아요", ISSUES_DISABLED: "이 저장소는 이슈를 쓰지 않아요",
-  NOT_GITHUB: "GitHub 저장소가 아니에요", DAEMON_OFFLINE: "PC 가 연결되어 있지 않아요", START_FAILED: "시작하지 못했어요" };
+  NOT_GITHUB: "GitHub 저장소가 아니에요", ...START_ERR, DAEMON_OFFLINE: "PC 가 연결되어 있지 않아요", START_FAILED: "시작하지 못했어요" };
 const errText = (code) => t(ERR_TEXT[String(code || "")] || "문제가 생겼어요. 다시 시도해 주세요");
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -247,7 +249,7 @@ export function updateIssuesView() {
 //   도구 줄  = [출처 세그][상태 세그] ………… [검색][워크스페이스][보기 세그]   ← 한 줄(좁으면 두 줄로 접힌다)
 //   본문     = 목록 · 보드 · 표(테두리 두른 카드로 감싸지 않는다 — 면은 장소 바탕 그대로)
 //  세그는 설정의 세그먼트(.scale-seg/.scale-opt)를 그대로 쓴다: 선택 = 한 칸 올라온 무채색 면.
-const SRC_ICON = { all: () => icons.layers({ size: 13 }), codingpt: () => icons.tasksList({ size: 13 }), github: () => icons.github({ size: 13 }) };
+const SRC_ICON = { all: () => icons.layers({ size: 13 }), codingpt: () => icons.tasksList({ size: 13 }), linear: () => icons.layers({ size: 13 }), github: () => icons.github({ size: 13 }) };
 const STATE_CHIPS = [["open", "열린 작업"], ["todo", "할 일"], ["in_progress", "진행 중"], ["in_review", "리뷰 중"], ["done", "완료"], ["all", "전체"]];
 const VIEW_ICON = { list: () => icons.viewList({ size: 13 }), board: () => icons.viewBoard({ size: 13 }), table: () => icons.viewTable({ size: 13 }) };
 const VIEW_TEXT = { list: "목록", board: "보드", table: "표" };
@@ -274,6 +276,7 @@ function draw() {
       sel("cwd", [["", t("전체 워크스페이스")], ...wss.map((w) => [w.cwd, w.label])], pref.cwd) +
       `<span class="is-count"></span><span class="is-grow"></span>` +
       `<span class="is-qwrap">${icons.search({ size: 13 })}<input class="tk-input is-q" placeholder="${esc(t("작업 검색"))}" value="${esc(query)}"></span>` +
+      `<button class="tv-btn ghost is-lin" data-act="linear">Linear</button>` +
       sel("view", VIEWS.map((v) => [v, t(VIEW_TEXT[v])]), pref.view) +
       `</div><div class="is-warn" hidden></div><div class="is-body"></div>`;
     if (state.sidebarCollapsed) {
@@ -346,7 +349,7 @@ function onClick(e) {
   const chip = e.target.closest?.("[data-state]");
   if (chip) { pref.state = chip.dataset.state; savePref(); draw(); return; }
   const a = e.target.closest?.("[data-act]");
-  if (a) { const k = a.dataset.act; if (k === "refresh") void refreshIssues({ fresh: true }); else openSheet(null); return; }
+  if (a) { const k = a.dataset.act; if (k === "refresh") void refreshIssues({ fresh: true }); else if (k === "linear") void openLinearDialog(curHost(), () => void refreshIssues({ fresh: true })); else openSheet(null); return; }
   const th = e.target.closest?.("th[data-sort]");
   if (th) { if (pref.sort === th.dataset.sort) pref.dir = -pref.dir; else { pref.sort = th.dataset.sort; pref.dir = 1; } savePref(); drawBody(); return; }
   const row = e.target.closest?.("[data-id]");
@@ -464,18 +467,21 @@ function openSheet(issue) {
     `<aside class="is-sh-side">` +
     field("상태", `<select class="tk-input is-f-status" data-f="status">${opt(STATUSES, init.status, (v) => t(ST_TEXT[v]))}</select>`) +
     field("우선순위", `<select class="tk-input is-f-pri" data-f="priority">${opt(["none", "low", "medium", "high", "urgent"], init.priority, (v) => t(PRI_TEXT[v]))}</select>`) +
-    field("워크스페이스", `<select class="tk-input is-f-cwd" data-f="cwd"${ext ? " disabled" : ""}></select>`) +
+    field("워크스페이스", `<select class="tk-input is-f-cwd" data-f="cwd"${ext && !cur.linId ? " disabled" : ""}></select>`) +
     (ext ? "" : field("라벨(쉼표로 구분)", `<input class="tk-input is-f-labels" value="${esc(init.labels)}">`)) +
+    (cur && cur.linId ? `<div class="is-lin-f"></div>` : "") +
     `<span class="is-grow"></span>` +
     `<div class="is-start"${cur ? "" : " hidden"}><span class="is-start-h">${esc(t("이 작업으로 시작"))}</span>` +
     `<select class="tk-input is-s-mode">${opt(["task", "terminal", "orch"], startMode, (v) => t(MODE_TEXT[v]))}</select>` +
     `<select class="tk-input is-s-agent">${opt(["claude", "codex", "gemini"], startAgent, (v) => agentName(v) || v)}</select>` +
+    (cur && cur.linId ? `<label class="tk-check"><input type="checkbox" class="is-s-mark"> ${esc(t("Linear 상태를 진행 중으로"))}</label>` : "") +
     `<button class="tv-btn is-go" data-s="start">${esc(t("시작"))}</button>` +
     (cur && cur.link ? `<button class="tv-btn ghost" data-s="goto">${esc(t("진행 중인 일 보기"))}</button>` : "") + `</div>` +
     (ext ? "" : `<div class="is-acts"${cur ? "" : " hidden"}><span class="is-grow"></span>` +
       `<button class="tv-btn ghost is-to-gh" data-s="togh" hidden>${esc(t("GitHub 이슈로 만들기"))}</button></div>`) +
     `</aside></div>`;
   overlay.appendChild(box);
+  if (cur && cur.linId) void mountLinearFields(box.querySelector(".is-lin-f"), h, cur.linId, () => void refreshIssues({ fresh: true }));
   document.body.appendChild(overlay);
   const q = (s) => box.querySelector(s);
   const cwdSel = q(".is-f-cwd");
@@ -722,7 +728,7 @@ function openSheet(issue) {
       endTitle(true); bodyChanged(false);
       busy = true; b.disabled = true;
       const s1 = await saver.flush();
-      const r = s1.ok && s1.id ? await act("orch.issueStart", { id: s1.id, mode, agent, cwd }, t("시작했어요")) : (toast(errText("")), null);
+      const r = s1.ok && s1.id ? await act("orch.issueStart", { id: s1.id, mode, agent, cwd, markStarted: !!q(".is-s-mark")?.checked }, t("시작했어요")) : (toast(errText("")), null);
       busy = false; b.disabled = false;
       if (r && r.started) { close(); goTo(h, { ...r.started, cwd }); }
     }

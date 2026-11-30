@@ -25,6 +25,7 @@ import { opensInBrowserPane, termPathCandidates } from "./conv-model.js";
 import { agentGlyphHtml } from "./agent-glyph.js";
 import { workerGlyph } from "./orch-model.js";
 import { ot } from "./text/orch.js";
+import { buildCrewStrip } from "./crew-strip.js";
 import { state as appState } from "./state.js";
 import { shellQuote } from "./path-utils.js";
 import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
@@ -948,10 +949,27 @@ export class PaneView {
     const ctrls = document.createElement("div");
     ctrls.className = "pane-ctrls";
     // 탐색기 토글은 IDE 파일 탭 바 맨 우측으로 이동(ide.js) — 혼합 탭으로 들어가도 보이게.
+    const actTab = this.node.kind === "terminal" ? (this.node.tabs || [])[this.node.active] : null;
+    if (isTermTab(actTab)) {
+      const win = typeof actTab.win === "number" ? actTab.win : null;
+      const qb = headBtn(icons.zap, i18n.t("빠른 명령"), () => import("./quick-commands.js").then((m) => m.openQuickMenu(qb, appState.workspaces.find((w) => w.id === appState.activeWsId), win)));
+      ctrls.append(qb);
+    }
     this.head.append(tabsEl, ctrls);
+    this._drawCrew(actTab);
     // 활성 탭이 스크롤 밖이면 보이게(탭 전환/추가 직후) — 레이아웃 확정 후 한 프레임 뒤.
     const act = tabsEl.querySelector(".ptab.active");
     if (act) requestAnimationFrame(() => { try { act.scrollIntoView({ inline: "nearest", block: "nearest" }); } catch (_) {} });
+  }
+
+  /** 코디네이터 터미널이면 탭바 아래에 워커 띠. 본문은 flex 로 줄고 ResizeObserver 가 다시 맞춘다. */
+  _drawCrew(tab) {
+    this._crewEl?.remove(); this._crewEl = null;
+    if (!tab || typeof tab.win !== "number" || !isTermTab(tab) || tab.mode === "chat") return;
+    const strip = buildCrewStrip({ host: this.ctx.hostDeviceId, cwd: this.ctx.localPath || "", win: tab.win, insert: (s) => { this.insertText(s); this.focus(); }, redraw: () => this._drawCrew(tab) });
+    if (!strip) return;
+    this._crewEl = strip;
+    this.head.after(strip);
   }
 
   // ── 터미널 본문 ──

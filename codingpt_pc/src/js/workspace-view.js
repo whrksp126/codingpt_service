@@ -922,6 +922,7 @@ function openAddMenu(anchor) {
   //  모르는 동안에는 그리지 않는다: 눌러도 안 되는 메뉴보다 없는 메뉴가 낫다. 조회가 끝나면 다음에 열 때 나타난다.
   if (convGate(activeWs()) === true) row(icons.chat, i18n.t('채팅'), { onClick: () => smartAdd("chat") });
   else if (convGate(activeWs()) == null) void refreshHostCaps();
+  row(icons.zap, i18n.t('빠른 명령'), { onClick: () => import("./quick-commands.js").then((m) => m.openQuickMenu(anchor, activeWs(), null)) });
   // 새 작업은 뺐다(2026-10-05 사용자 확정) — 이 메뉴는 "지금 화면에 표면을 더하는 곳"이고, 작업은
   //  진행 현황·자동화·사이드바 워크스페이스 `⋯` 메뉴에서 만든다.
 

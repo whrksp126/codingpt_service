@@ -82,21 +82,23 @@ const FAIL_TEXT = {
   LAUNCH_BUSY: '터미널에서 다른 명령이 실행 중이에요',
   BASE_NOT_FOUND: 'base 브랜치를 찾을 수 없어요',
   OP_INTERRUPTED: 'PC 가 재시작되어 작업이 중단됐어요',
+  SETUP_FAILED: '셋업 스크립트가 실패했어요',
+  SETUP_BLOCKED: '셋업 스크립트를 확인해 주세요',
   TIMEOUT: '응답이 늦어요',
 };
 
 // 와이어 화이트리스트(§2.2) — 이 목록 밖의 필드는 저장돼 있어도 절대 내보내지 않는다.
 const TASK_FIELDS = ['id', 'v', 'title', 'repo', 'base', 'workspaceId', 'state', 'winnerRunId', 'error',
-  'createdAt', 'updatedAt', 'closedAt', 'origin'];
+  'createdAt', 'updatedAt', 'closedAt', 'origin', 'source'];
 const REPO_FIELDS = ['path', 'subdir', 'common', 'name', 'remoteUrl', 'github'];
 const RUN_FIELDS = ['id', 'idx', 'agent', 'branch', 'dir', 'cwd', 'baseSha', 'workspaceId', 'tid', 'tsession',
   'terminalAlive', 'agentGone', 'trustPending', 'state', 'promptMode', 'promptDelivered', 'promptDeliveredAt',
   'launchedAt', 'copiedFiles', 'diff', 'commits', 'dirty', 'pushed', 'pr', 'op', 'lastOp',
   'lastTurnEndedAt', 'lastActivityAt', 'reviewNotifiedAt', 'lastTurnFailed', 'error', 'cleanup',
-  'createdAt', 'updatedAt', 'followup'];
+  'createdAt', 'updatedAt', 'followup', 'steps', 'setup'];
 // automation-design §4.2 — task.v1 **추가 전용** 필드(구 픽스처·구 클라엔 없다). 와이어에는 항상 싣는다(없으면 null).
-const OPTIONAL_TASK_FIELDS = ['origin'];
-const OPTIONAL_RUN_FIELDS = ['followup'];
+const OPTIONAL_TASK_FIELDS = ['origin', 'source'];
+const OPTIONAL_RUN_FIELDS = ['followup', 'steps', 'setup'];
 
 // ── 주입 ─────────────────────────────────────────────────────────────────────
 const noop = () => {};
@@ -556,9 +558,12 @@ async function createEntry(p, origin) {
 async function createSync(p, opId, origin = null) {
   // 1. 파라미터 검증
   const repoParam = reqString(p, 'repo');
-  const base = p.base;
-  if (!validBranchName(base)) throw codedError('BAD_PARAMS', 'base 브랜치 이름이 올바르지 않습니다');
-  if (typeof p.prompt !== 'string' || !p.prompt.trim()) throw codedError('BAD_PARAMS', '프롬프트가 필요합니다');
+  let base = p.base;
+  const source = normSource(p.source);
+  const blank = p.blank === true;   // 첫 지시 없이 시작(에이전트만 띄운다)
+  if (!(source && source.kind === 'pr') && !validBranchName(base)) throw codedError('BAD_PARAMS', 'base 브랜치 이름이 올바르지 않습니다');
+  if (blank) p = { ...p, prompt: '' };
+  else if (typeof p.prompt !== 'string' || !p.prompt.trim()) throw codedError('BAD_PARAMS', '프롬프트가 필요합니다');
   if (Buffer.byteLength(p.prompt, 'utf8') > PROMPT_MAX_BYTES) throw codedError('PROMPT_TOO_LARGE', '프롬프트가 너무 깁니다(30,000 바이트까지)');
   if (p.title != null && (typeof p.title !== 'string' || p.title.length > TITLE_MAX)) throw codedError('BAD_PARAMS', 'title 이 올바르지 않습니다');
   if (!Array.isArray(p.agents) || !p.agents.length) throw codedError('BAD_PARAMS', '에이전트를 1개 이상 선택하세요');
@@ -596,9 +601,22 @@ async function createSync(p, opId, origin = null) {
   if (under(realish(info.top), realish(worktreesDir()))) throw codedError('NOT_A_REPO', '작업 폴더는 저장소로 쓸 수 없습니다');
 
   // 2. base
+  //  PR 에서 시작 — base 는 그 PR 의 브랜치(포크면 PR 의 대상 브랜치), 시작점은 PR 의 머리. 실제 fetch 는 addWorktrees 가 한다.
+  if (source && source.kind === 'pr') {
+    const pr = await startWork().viewPr(info.top, source.number);
+    base = pr.cross ? pr.base : pr.head;
+    if (!validBranchName(base) || !validBranchName(pr.head)) throw codedError('BAD_PARAMS', 'PR 의 브랜치 이름이 올바르지 않습니다');
+    Object.assign(source, { title: pr.title.slice(0, 200), url: pr.url, head: pr.head, cross: pr.cross });
+  }
+  const branchName = p.branch == null || p.branch === '' ? null : p.branch;
+  if (branchName != null) {
+    if (agentList.length !== 1) throw codedError('BAD_PARAMS', '브랜치 이름은 실행이 하나일 때만 정할 수 있습니다');
+    if (!validBranchName(branchName)) throw codedError('BAD_PARAMS', '브랜치 이름이 올바르지 않습니다');
+    if (await taskGit.refExists(info.top, `refs/heads/${branchName}`)) throw codedError('BRANCH_EXISTS', '이미 있는 브랜치 이름입니다');
+  }
   const localSha = await taskGit.refExists(info.top, `refs/heads/${base}`);
   const remoteSha = localSha ? null : await taskGit.refExists(info.top, `refs/remotes/origin/${base}`);
-  if (!localSha && !remoteSha) throw codedError('BASE_NOT_FOUND', 'base 브랜치를 찾을 수 없습니다');
+  if (!localSha && !remoteSha && !(source && source.kind === 'pr')) throw codedError('BASE_NOT_FOUND', 'base 브랜치를 찾을 수 없습니다');
 
   // 3. 상한 + 에이전트 설치
   const s = load();
@@ -621,7 +639,7 @@ async function createSync(p, opId, origin = null) {
   const slug = repoSlug(name);
   const title = (typeof p.title === 'string' && p.title.trim())
     ? p.title.trim()
-    : p.prompt.trim().split('\n')[0].trim().slice(0, 60);
+    : (p.prompt.trim().split('\n')[0].trim().slice(0, 60) || (source && source.title) || branchName || base);
   const catalog = dep('agents').CATALOG || [];
   const task = {
     id, v: 1, title, prompt: p.prompt,
@@ -630,8 +648,8 @@ async function createSync(p, opId, origin = null) {
       remoteUrl: await taskGit.remoteUrl(info.top), github: null,
     },
     base, workspaceId: p.workspaceId || null, state: 'open', winnerRunId: null, error: null,
-    createdAt: now, updatedAt: now, closedAt: null, origin: origin || null,
-    opts: { copyEnv, fetch: doFetch },
+    createdAt: now, updatedAt: now, closedAt: null, origin: origin || null, source,
+    opts: { copyEnv, fetch: doFetch, setup: p.setup === 'run' || p.setup === 'skip' ? p.setup : 'auto', blank },
     runs: agentList.map(({ id: agent, model, effort }, i) => {
       const idx = i + 1;
       const dirAbs = path.join(worktreesDir(), `${slug}-${t6}-${idx}`);
@@ -639,10 +657,10 @@ async function createSync(p, opId, origin = null) {
       const spec = catalog.find((c) => c.id === agent);
       return {
         id: 'r_' + rand36(8), idx, agent, model, effort,
-        branch: `cpt/${t6}-${idx}`, dir, cwd: info.subdir ? `${dir}/${info.subdir}` : dir,
+        branch: branchName || `cpt/${t6}-${idx}`, dir, cwd: info.subdir ? `${dir}/${info.subdir}` : dir,
         baseSha: null, workspaceId: null, tid: null, tsession: null,
         trustPending: false, state: 'creating',
-        promptMode: spec && spec.promptArg ? 'arg' : 'paste',
+        promptMode: spec && spec.promptArg ? 'arg' : 'paste', steps: [], setup: null,
         promptDelivered: false, promptDeliveredAt: null, launchedAt: null, copiedFiles: [],
         diff: null, commits: null, dirty: false, pushed: false, pr: null, op: null, lastOp: null,
         lastTurnEndedAt: null, lastActivityAt: now, reviewNotifiedAt: null, lastTurnFailed: false,
@@ -670,7 +688,107 @@ async function createSync(p, opId, origin = null) {
   // 비동기 구간 — 회신을 붙잡지 않는다.
   track(runCreate(task).catch((e) => log(`[tasks] ${id} 생성 비동기 실패: ${e && e.message}`)));
   for (const r of task.runs) liveCache.set(r.id, { terminalAlive: false, agentGone: false });
+  if (source && source.kind === 'issue') {
+    track(issuesLib().linkTask(source.id, { taskId: id, cwd: info.subdir ? `${topRel}/${info.subdir}` : topRel, agent: agentList[0].id, markStarted: source.markStarted })
+      .catch((e) => log(`[tasks] ${id} 이슈 연결 실패: ${e && e.message}`)));
+  }
   return { task: pickTask(task) };
+}
+
+const startWork = () => require('./start-work');
+const issuesLib = () => require('./orch').issuesLib();
+/** 시작점 — {kind:'issue', id, key?, title?, url?, provider?, markStarted?} | {kind:'pr', number} | null. 나머지 모양은 거절. */
+function normSource(s) {
+  if (s == null) return null;
+  if (typeof s !== 'object' || Array.isArray(s)) throw codedError('BAD_PARAMS', 'source 가 올바르지 않습니다');
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : null);
+  if (s.kind === 'pr' && Number.isInteger(s.number) && s.number > 0) return { kind: 'pr', number: s.number };
+  if (s.kind === 'issue' && typeof s.id === 'string' && s.id) {
+    const url = str(s.url, 500);
+    return { kind: 'issue', id: s.id.slice(0, 200), key: str(s.key, 60), title: str(s.title, 200), url: url && /^https:\/\//.test(url) ? url : null, provider: str(s.provider, 20), markStarted: s.markStarted === true };
+  }
+  throw codedError('BAD_PARAMS', 'source 가 올바르지 않습니다');
+}
+/** 진행 단계(prepare 화면) — {id:'fetch'|'create'|'setup'|'agent', state:'running'|'done'|'failed'|'skipped', startedAt, endedAt}. */
+function step(t, r, id, state) {
+  if (!Array.isArray(r.steps)) r.steps = [];
+  let s = r.steps.find((x) => x.id === id);
+  if (!s) { s = { id, state, startedAt: nowFn(), endedAt: null }; r.steps.push(s); }
+  if (state === 'running') s.startedAt = nowFn();
+  s.state = state;
+  s.endedAt = state === 'running' ? null : nowFn();
+  touch(t, r); save(); emit([t.id], 'run');
+}
+const setupLog = (t, r) => path.join(promptsDir(), t.id, `${r.id}.setup.log`);
+const setupRuns = new Map();   // runId → { stop }
+
+/** 셋업 — true 면 에이전트를 띄워도 된다. 이미 끝난 것은 다시 돌리지 않는다(reconcile 재개). */
+async function prepareSetup(t, r) {
+  const mode = (t.opts && t.opts.setup) || 'auto';
+  if (r.setup && (r.setup.state === 'done' || r.setup.state === 'skipped')) return true;
+  let eff = null;
+  try { eff = startWork().effectiveSetup(absHome(t.repo.common), wtAbs(r)); } catch (_) { eff = null; }
+  if (!eff) return true;
+  const off = mode === 'skip' || (mode === 'auto' && (eff.policy === 'skip' || !eff.trusted));
+  if (off) { r.setup = { state: 'skipped', origin: eff.origin, code: null, hash: eff.hash }; touch(t, r); save(); return true; }
+  if (!eff.trusted) {
+    r.setup = { state: 'blocked', origin: eff.origin, code: null, hash: eff.hash };
+    step(t, r, 'setup', 'failed');
+    failRun(t, r, 'SETUP_BLOCKED', FAIL_TEXT.SETUP_BLOCKED);
+    return false;
+  }
+  if (r.setup && r.setup.state === 'running' && !setupRuns.has(r.id)) {   // 데몬이 도중에 죽었다 — 반쯤 돈 스크립트를 말없이 다시 돌리지 않는다
+    r.setup.state = 'failed'; step(t, r, 'setup', 'failed');
+    failRun(t, r, 'SETUP_FAILED', 'PC 가 재시작되어 셋업이 중단됐어요');
+    return false;
+  }
+  r.setup = { state: 'running', origin: eff.origin, code: null, hash: eff.hash };
+  step(t, r, 'setup', 'running');
+  const go = startWork().runScript({ script: eff.script, dir: absHome(r.cwd), rootAbs: repoTopAbs(t), name: path.basename(r.dir), branch: r.branch,
+    file: path.join(promptsDir(), t.id, `${r.id}.setup.sh`), logFile: setupLog(t, r), onHandle: (h) => setupRuns.set(r.id, h) })
+    .then((res) => {
+      setupRuns.delete(r.id);
+      r.setup = { ...r.setup, state: res.ok ? 'done' : 'failed', code: res.code == null ? null : res.code, timedOut: !!res.timedOut, stopped: !!res.stopped };
+      step(t, r, 'setup', res.ok ? 'done' : 'failed');
+      return res;
+    });
+  if (!eff.wait) { track(go); return true; }
+  const res = await go;
+  if (r.state !== 'creating') return false;   // 그 사이 폐기됐다
+  if (!res.ok) failRun(t, r, 'SETUP_FAILED', res.timedOut ? '셋업 스크립트가 너무 오래 걸려 멈췄어요' : res.stopped ? '셋업을 멈췄어요' : `셋업 스크립트가 실패했어요(${res.code})`, { notifyPush: !res.stopped });
+  return res.ok;
+}
+/** task.run.setup — retry(다시) · trust(내용 확인 → 허락하고 실행) · skip(건너뛰고 시작) · stop(멈추기). */
+async function rpcRunSetup(p) {
+  const { t, r } = mustRun(p);
+  const action = String(p.action || '');
+  if (action === 'stop') { const h = setupRuns.get(r.id); if (h) h.stop(); return { ok: true }; }
+  if (!['retry', 'trust', 'skip'].includes(action)) throw codedError('BAD_PARAMS', 'action 이 올바르지 않습니다');
+  if (r.state !== 'failed' || !r.error || !['SETUP_FAILED', 'SETUP_BLOCKED'].includes(r.error.code) || r.op) throw codedError('RUN_BUSY', '지금은 할 수 없습니다');
+  if (!fs.existsSync(wtAbs(r))) throw codedError('WORKTREE_MISSING', '작업 폴더가 사라졌습니다');
+  if (action === 'trust') {
+    //  화면이 보여 준 내용(hash)과 지금 파일이 같을 때만 — 보는 사이에 바뀐 스크립트를 허락하지 않는다.
+    const eff = startWork().effectiveSetup(absHome(t.repo.common), wtAbs(r));
+    if (!eff || eff.hash !== p.hash) throw codedError('SETUP_CHANGED', '스크립트가 바뀌었습니다. 다시 확인해 주세요');
+    startWork().trustSetup(absHome(t.repo.common), eff.hash);
+  }
+  t.opts = { ...(t.opts || {}), setup: action === 'skip' ? 'skip' : 'run' };
+  r.setup = action === 'skip' ? { state: 'skipped', origin: (r.setup && r.setup.origin) || null, code: null, hash: null } : null;
+  if (action === 'skip') step(t, r, 'setup', 'skipped');
+  r.state = 'creating'; r.error = null;
+  touch(t, r); save(); emit([t.id], 'run');
+  track(resumePrepared(t, [r]).catch((e) => log(`[tasks] ${t.id} 셋업 재개 실패: ${e && e.message}`)));
+  return { ok: true };
+}
+/** task.run.log — 셋업 로그 꼬리 + (확인이 필요하면) 스크립트 원문. */
+async function rpcRunLog(p) {
+  const { t, r } = mustRun(p);
+  let script = null;
+  if (r.setup && r.setup.state === 'blocked') {
+    const eff = startWork().effectiveSetup(absHome(t.repo.common), wtAbs(r));
+    if (eff) script = { text: eff.script, hash: eff.hash, origin: eff.origin };
+  }
+  return { ...startWork().tailFile(setupLog(t, r)), steps: r.steps || [], setup: r.setup || null, state: r.state, error: r.error || null, script };
 }
 
 /** 5~6 단계(저장소 락) — fetch + 시작점 결정 + worktree add. 실패한 run 은 failed. */
@@ -678,26 +796,38 @@ async function addWorktrees(t, runs) {
   const top = repoTopAbs(t);
   await withRepoLock(t.repo.common, async () => {
     let fetched = false;
-    if (t.opts && t.opts.fetch) {
+    let prSha = null;
+    const pr = t.source && t.source.kind === 'pr' ? t.source : null;
+    if (pr) {
+      for (const r of runs) step(t, r, 'fetch', 'running');
+      const ref = `refs/codingpt/pr/${pr.number}`;
+      const f = await taskGit.git(['fetch', 'origin', `+refs/pull/${pr.number}/head:${ref}`, ...(pr.cross ? [] : [`+refs/heads/${pr.head}:refs/remotes/origin/${pr.head}`])], { cwd: top, timeout: 120000 });
+      prSha = f.ok ? await taskGit.refExists(top, ref) : null;
+      for (const r of runs) step(t, r, 'fetch', prSha ? 'done' : 'failed');
+      if (!prSha) { for (const r of runs) failRun(t, r, 'BASE_NOT_FOUND', 'PR 의 커밋을 가져오지 못했습니다'); return; }
+    } else if (t.opts && t.opts.fetch) {
+      for (const r of runs) step(t, r, 'fetch', 'running');
       const f = await taskGit.git(['fetch', 'origin', t.base], { cwd: top, timeout: 60000 });
       fetched = f.ok;
+      for (const r of runs) step(t, r, 'fetch', f.ok ? 'done' : 'failed');
       if (!f.ok) log(`[tasks] ${t.id} fetch 실패(로컬 base 로 진행)`);
     }
     let startPoint = null;
     if (fetched && await taskGit.refExists(top, `refs/remotes/origin/${t.base}`)) startPoint = `refs/remotes/origin/${t.base}`;
     else if (await taskGit.refExists(top, `refs/heads/${t.base}`)) startPoint = `refs/heads/${t.base}`;
     else if (await taskGit.refExists(top, `refs/remotes/origin/${t.base}`)) startPoint = `refs/remotes/origin/${t.base}`;
-    const baseSha = startPoint ? await taskGit.refExists(top, startPoint) : null;
+    const baseSha = prSha || (startPoint ? await taskGit.refExists(top, startPoint) : null);
     for (const r of runs) {
       if (!baseSha) { failRun(t, r, 'BASE_NOT_FOUND', 'base 브랜치를 찾을 수 없습니다'); continue; }
       try {
+        step(t, r, 'create', 'running');
         fs.mkdirSync(worktreesDir(), { recursive: true });
         await taskGit.worktreeAdd(top, { branch: r.branch, absDir: wtAbs(r), startPoint: baseSha });
         r.baseSha = baseSha;
         r.error = null;
-        touch(t, r);
-        save();
+        step(t, r, 'create', 'done');
       } catch (e) {
+        step(t, r, 'create', 'failed');
         failRun(t, r, e.code === 'TIMEOUT' ? 'WORKTREE_ADD_FAILED' : (e.code || 'WORKTREE_ADD_FAILED'), e.message);
       }
     }
@@ -718,7 +848,7 @@ async function resumePrepared(t, runs) {
   await Promise.all(runs.map((r) => prepareRun(t, r).catch((e) => failRun(t, r, e.code || 'AGENT_LAUNCH_FAILED', e.message))));
   const withTerm = runs.filter((r) => r.state === 'creating' && r.tid != null);
   if (withTerm.length) poolChangedSoon();
-  await Promise.all(withTerm.map((r) => launchRun(t, r, { withPrompt: true }).catch((e) => failRun(t, r, 'AGENT_LAUNCH_FAILED', e.message))));
+  await Promise.all(withTerm.map((r) => prepareSetup(t, r).then((ok) => (ok ? launchRun(t, r, { withPrompt: true }) : null)).catch((e) => failRun(t, r, 'AGENT_LAUNCH_FAILED', e.message))));
 }
 
 async function prepareRun(t, r) {
@@ -800,9 +930,7 @@ async function launchRun(t, r, { withPrompt }) {
   r.state = 'launching';
   r.launchedAt = nowFn();
   r.error = null;
-  touch(t, r);
-  save();
-  emit([t.id], 'run');
+  step(t, r, 'agent', 'running');
   let args;
   let mode = 'resume';
   const modelArgs = dep('agentModels').launchArgs(r.agent, r);   // --model/--effort(없으면 CLI 기본값)
@@ -810,7 +938,9 @@ async function launchRun(t, r, { withPrompt }) {
   if (t.origin && t.origin.kind === 'orch') {
     try { modelArgs.unshift(...require('./orch').permissionArgs(r.agent)); } catch (_) { /* 구 번들 */ }
   }
-  if (withPrompt) {
+  if (withPrompt && t.opts && t.opts.blank) {
+    mode = 'arg';   // 첫 지시 없이 — 전달할 것이 없으니 바로 '전달됨' 이다
+  } else if (withPrompt) {
     args = r.promptMode === 'arg' ? await promptArgsFor(t, r) : null;
     if (r.promptMode === 'arg' && !args) r.promptMode = 'paste';
     mode = r.promptMode;
@@ -825,9 +955,11 @@ async function launchRun(t, r, { withPrompt }) {
     //  fresh — 첫 실행(withPrompt)은 방금 만든 터미널이다: rc 초기화 중 일시 명령을 busy 로 보지 않게(cpt-server).
     res = await inj.launch({ cwd: r.cwd, index: r.tid, id: r.agent, ...(args && args.length ? { args } : {}), ...(withPrompt ? { fresh: true } : {}), timeoutMs: timings.launchTimeoutMs });
   } catch (e) {
+    step(t, r, 'agent', 'failed');
     failRun(t, r, 'AGENT_LAUNCH_FAILED', e && e.message);
     return;
   }
+  step(t, r, 'agent', res && res.busy ? 'failed' : 'done');
   if (res && res.busy) { failRun(t, r, 'LAUNCH_BUSY', '터미널에서 다른 명령이 실행 중입니다'); return; }
   r.state = 'running';
   r.lastActivityAt = nowFn();
@@ -2199,6 +2331,7 @@ async function reopenBody(t, r) {
     if (r.state !== 'creating') throw codedError((r.error && r.error.code) || 'WORKTREE_ADD_FAILED', (r.error && r.error.message) || '작업 폴더를 만들지 못했습니다');
     await prepareRun(t, r);
     poolChangedSoon();
+    if (!(await prepareSetup(t, r))) throw codedError((r.error && r.error.code) || 'SETUP_FAILED', (r.error && r.error.message) || '셋업이 실패했습니다');
     await launchRun(t, r, { withPrompt: true });
     if (r.state === 'failed') throw codedError(r.error.code, r.error.message);
     return { tid: r.tid };
@@ -2337,6 +2470,8 @@ const HANDLERS = {
   'git.gh.status': rpcGhStatus,
   'task.run.fix': rpcRunFix,
   'task.run.followup.dismiss': rpcFollowupDismiss,
+  'task.run.setup': rpcRunSetup,
+  'task.run.log': rpcRunLog,
 };
 
 /** RPC 진입점(로컬 소켓·릴레이·봉인 경로 공통). jail 밖이면 전부 TASKS_DISABLED. */
@@ -2464,7 +2599,7 @@ async function reconcile() {
   save();
   for (const [taskId, runs] of resumes) {
     const t = findTask(taskId);
-    if (t) resumePrepared(t, runs).catch((e) => log(`[tasks] ${taskId} 재개 실패: ${e && e.message}`));
+    if (t) track(resumePrepared(t, runs).catch((e) => log(`[tasks] ${taskId} 재개 실패: ${e && e.message}`)));
   }
   await refreshLive(s.items).catch(() => {});
   retryWorkspaces(s.items);

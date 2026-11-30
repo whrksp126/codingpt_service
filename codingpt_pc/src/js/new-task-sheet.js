@@ -12,7 +12,10 @@ import { state } from "./state.js";
 import * as S from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";
 import { loadAgents } from "./agents-view.js";
-import { taskRpc, agentsRemote, hostHasTasks, serverHasTasks, newOpId, isLocalHostId } from "./tasks-api.js";
+import { taskRpc, agentsRemote, hostHasTasks, serverHasTasks, hostHasStart, newOpId, isLocalHostId } from "./tasks-api.js";
+import { SOURCE_KINDS, PROVIDER_NAME } from "./start-model.js";
+import { openSetupDialog } from "./setup-dialog.js";
+import * as i18n from "./i18n/index.js";
 import { tt, errText } from "./text/tasks.js";
 import { openTasksDashboard, agentName } from "./tasks-view.js";
 
@@ -79,6 +82,9 @@ export function openNewTaskSheet(prefill) {
     host: null, wsId: null, base: "", branches: null, branchErr: null,
     prompt: typeof pf.prompt === "string" ? pf.prompt : "", agents: {}, sels: {}, agentList: null, agentErr: null,
     copyEnv: true, fetch: false, busy: false, err: null,
+    // 시작점(묶음 D #7) — kind 별 검색 결과와 고른 것. autoPrompt = 우리가 채운 글(사용자가 고쳤으면 덮지 않는다).
+    kind: "none", srcQ: "", srcItems: null, srcErr: null, srcNote: "", src: null, autoPrompt: "",
+    setup: null, setupOn: true, mark: false, title: "", branch: "", more: false, made: 0, advOpen: false,
     // ★ 멱등 키(§2.12) — 결과가 불명한 실패(TIMEOUT·전송 실패)는 호스트가 이미 만들었을 수 있다. 다시 [시작] 해도
     //   같은 opId 를 보내야 데몬 createOps 재생이 중복 작업(worktree·에이전트 N개 더)을 막는다.
     //   호스트가 명확히 거절한 도메인 코드에서만 새로 만든다.
@@ -115,6 +121,7 @@ export function openNewTaskSheet(prefill) {
   async function loadBranches() {
     const my = ++branchSeq;
     st.branches = null; st.branchErr = null; st.base = "";
+    resetSource(); void loadSetup();
     draw();
     const ws = repos().find((w) => w.id === st.wsId);
     if (!ws) return;
@@ -129,6 +136,64 @@ export function openNewTaskSheet(prefill) {
       st.branchErr = (e && e.code) || "";
     }
     draw();
+  }
+  const startOk = () => hostHasStart(st.host) !== false;
+  let srcSeq = 0; let srcTimer = null; let setupSeq = 0;
+  function resetSource() { srcSeq++; clearTimeout(srcTimer); st.kind = "none"; st.src = null; st.srcItems = null; st.srcErr = null; st.srcQ = ""; if (st.prompt === st.autoPrompt) st.prompt = ""; st.autoPrompt = ""; }
+  function setKind(k) { if (k === st.kind) return; resetSource(); st.kind = k; draw(); if (k !== "none") void loadSources(); }
+  async function loadSources() {
+    const my = ++srcSeq;
+    const ws = repos().find((w) => w.id === st.wsId);
+    if (!ws || st.kind === "none") return;
+    st.srcErr = null; st.srcItems = null; drawSource();
+    try {
+      const r = await taskRpc("task.sources", { repo: ws.localPath, kind: st.kind, q: st.srcQ }, st.host);
+      if (my !== srcSeq) return;
+      st.srcItems = r.items || [];
+      st.srcNote = (r.sources || []).filter((s) => !s.ok).map((s) => `${PROVIDER_NAME[s.provider] || s.provider}: ${errText(s.error)}`).join(" · ");
+    } catch (e) { if (my !== srcSeq) return; st.srcItems = []; st.srcErr = (e && (e.code === "BAD_PARAMS" ? "START_UNSUPPORTED" : e.code)) || "x"; }
+    drawSource();
+  }
+  function fillPrompt(text) { if (!st.prompt.trim() || st.prompt === st.autoPrompt) { st.prompt = text; st.autoPrompt = text; } }
+  async function pickSource(x) {
+    const ws = repos().find((w) => w.id === st.wsId);
+    if (st.kind === "branch") { st.src = { kind: "branch", label: x.name }; st.base = x.name; draw(); return; }
+    if (st.kind === "pr") {
+      st.src = { kind: "pr", number: x.number, label: `#${x.number} ${x.title}`, url: x.url, head: x.head, cross: x.cross };
+      fillPrompt(`${i18n.t("이 PR 을 이어서 작업해 주세요")}: ${x.url}\n\n`);
+      draw(); return;
+    }
+    st.src = { kind: "issue", id: x.id, key: x.key, title: x.title, url: x.url, provider: x.provider, label: `${x.key} ${x.title}` };
+    draw();
+    const my = srcSeq;
+    try { const r = await taskRpc("task.sources", { repo: ws.localPath, kind: "issue", id: x.id }, st.host); if (my === srcSeq && st.src && st.src.id === x.id) { fillPrompt(r.item.prompt); draw(); } }
+    catch (_) { if (my === srcSeq) { fillPrompt(`${x.key} ${x.title}${x.url ? "\n" + x.url : ""}`); draw(); } }
+  }
+  /** 검색 결과만 다시 그린다 — 검색칸의 글자를 치는 손을 끊지 않는다. */
+  function drawSource() {
+    const list = box.querySelector(".ns-list");
+    if (!list) return;
+    list.innerHTML = "";
+    if (st.srcErr) { list.append(note(errText(st.srcErr), "err")); return; }
+    if (!st.srcItems) { list.append(note(tt("checking"))); return; }
+    if (st.srcNote) list.append(note(st.srcNote));
+    if (!st.srcItems.length) { list.append(note(i18n.t("찾은 것이 없어요"))); return; }
+    for (const x of st.srcItems) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ns-item";
+      const k = st.kind === "branch" ? "" : st.kind === "pr" ? `#${x.number}` : x.key;
+      const sub = st.kind === "branch" ? (x.remote ? "origin" : "") : st.kind === "pr" ? [x.author, x.head, x.draft ? tt("prDraft") : "", x.cross ? i18n.t("포크") : ""].filter(Boolean).join(" · ") : (PROVIDER_NAME[x.provider] || x.provider) + (x.linked ? " · " + i18n.t("시작한 일 있음") : "");
+      b.innerHTML = (k ? `<span class="ns-k">${esc(k)}</span>` : "") + `<span class="ns-t">${esc(st.kind === "branch" ? x.name : x.title)}</span><span class="ns-s">${esc(sub)}</span>`;
+      b.addEventListener("click", () => void pickSource(x));
+      list.append(b);
+    }
+  }
+  async function loadSetup() {
+    const my = ++setupSeq;
+    st.setup = null;
+    const ws = repos().find((w) => w.id === st.wsId);
+    if (!ws || !startOk()) return;
+    try { const r = await taskRpc("task.setup.get", { repo: ws.localPath }, st.host); if (my !== setupSeq) return; st.setup = r; st.setupOn = r.policy !== "skip"; draw(); } catch (_) { /* 구 데몬 — 셋업 줄이 없다 */ }
   }
   async function loadAgentChips() {
     const my = ++agentSeq;
@@ -211,6 +276,41 @@ export function openNewTaskSheet(prefill) {
     }
     bs.disabled = !names.length;
     bs.addEventListener("change", () => { st.base = bs.value; });
+    // 시작점 — 이슈·PR·브랜치에서(구 데몬이면 없다)
+    if (startOk()) {
+      const wrap = document.createElement("div");
+      wrap.className = "ns-src";
+      const seg = document.createElement("div");
+      seg.className = "tk-seg";
+      for (const [k, label] of SOURCE_KINDS) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = k === st.kind ? "on" : ""; b.textContent = i18n.t(label);
+        b.addEventListener("click", () => setKind(k));
+        seg.append(b);
+      }
+      wrap.append(seg);
+      if (st.kind !== "none" && st.src) {
+        const c = document.createElement("div");
+        c.className = "ns-picked";
+        c.innerHTML = `<span class="ns-t">${esc(st.src.label)}</span>`;
+        const x = document.createElement("button");
+        x.type = "button"; x.className = "ic-btn"; x.innerHTML = icons.x({ size: 12 }); x.title = i18n.t("다시 고르기");
+        x.addEventListener("click", () => { const k = st.kind; resetSource(); st.kind = k; draw(); void loadSources(); });
+        c.append(x); wrap.append(c);
+        if (st.src.kind === "pr") wrap.append(note(st.src.cross ? i18n.t("포크의 PR 이에요. 커밋은 가져오지만 그 PR 로 바로 푸시할 수는 없어요") : i18n.t("{b} 브랜치 위에서 이어 가요", { b: st.src.head })));
+        if (st.src.provider === "linear") wrap.append(checkbox(i18n.t("Linear 상태를 진행 중으로"), st.mark, (v) => { st.mark = v; }));
+      } else if (st.kind !== "none") {
+        const q = document.createElement("input");
+        q.className = "tk-input ns-q"; q.value = st.srcQ;
+        q.placeholder = st.kind === "pr" ? i18n.t("제목·번호·주소") : st.kind === "issue" ? i18n.t("제목·번호로 찾기") : i18n.t("브랜치 찾기");
+        q.addEventListener("input", () => { st.srcQ = q.value; clearTimeout(srcTimer); srcTimer = setTimeout(() => void loadSources(), 300); });
+        q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); box.querySelector(".ns-item")?.click(); } });
+        const list = document.createElement("div");
+        list.className = "ns-list";
+        wrap.append(q, list);
+      }
+      form.append(row(i18n.t("시작점"), wrap));
+    }
     const baseRow = row(tt("base"), bs);
     if (st.branchErr === "NOT_A_REPO") {
       // 비-git 폴더 — 이유만 알리고 아무것도 하지 않는다(2026-10-02 결정: 하위 repo 탐색·다중 repo 작업은 하지 않음).
@@ -220,7 +320,7 @@ export function openNewTaskSheet(prefill) {
     else if (st.branches && st.branches.dirtyCount > 0) {
       baseRow.append(note(tt("baseDirtyHint", { name: st.branches.current || st.base, n: st.branches.dirtyCount })));
     }
-    form.append(baseRow);
+    if (!(st.src && st.src.kind === "pr")) form.append(baseRow);
 
     // 프롬프트
     const ta = document.createElement("textarea");
@@ -300,11 +400,40 @@ export function openNewTaskSheet(prefill) {
     const ce = checkbox(tt("copyEnv"), st.copyEnv, (v) => { st.copyEnv = v; });
     const ff = checkbox(tt("fetchFirst"), st.fetch, (v) => { st.fetch = v; });
     adv.append(ce, ff);
+    adv.open = st.advOpen;
+    adv.addEventListener("toggle", () => { st.advOpen = adv.open; });
+    if (startOk()) {
+      const ti = document.createElement("input");
+      ti.className = "tk-input"; ti.value = st.title; ti.maxLength = 120; ti.placeholder = i18n.t("비우면 첫 지시에서 따 와요");
+      ti.addEventListener("input", () => { st.title = ti.value; });
+      const br = document.createElement("input");
+      br.className = "tk-input"; br.value = st.branch; br.spellcheck = false; br.placeholder = i18n.t("비우면 자동으로 정해요"); br.disabled = total() !== 1;
+      br.addEventListener("input", () => { st.branch = br.value.trim(); });
+      const f1 = row(i18n.t("작업 이름"), ti); const f2 = row(i18n.t("새 브랜치 이름"), br);
+      f1.style.marginTop = f2.style.marginTop = "10px";
+      adv.append(f1, f2);
+    }
+    if (st.setup) {
+      const s = st.setup;
+      const has = !!(s.script.trim() || s.shared);
+      const line = document.createElement("div");
+      line.className = "ns-setup";
+      if (has) line.append(checkbox(i18n.t("셋업 스크립트 먼저 실행"), st.setupOn, (v) => { st.setupOn = v; }));
+      else line.append(note(i18n.t("셋업 스크립트가 없어요")));
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tv-btn ghost"; b.textContent = has ? i18n.t("보기·고치기") : i18n.t("만들기");
+      b.addEventListener("click", () => { const ws = repos().find((w) => w.id === st.wsId); if (ws) openSetupDialog({ host: st.host, repo: ws.localPath, name: S.wsDisplayName(ws), onSaved: () => void loadSetup() }); });
+      line.append(b);
+      if (has && !s.script.trim() && s.shared && !s.shared.trusted) line.append(note(i18n.t("저장소에 든 스크립트예요. 내용을 확인하고 허락해야 실행돼요")));
+      form.append(row(i18n.t("셋업"), line));
+    }
     form.append(adv);
+    if (startOk()) form.append(checkbox(i18n.t("시작한 뒤 하나 더 만들기"), st.more, (v) => { st.more = v; }));
+    drawSource();
 
     const status = document.createElement("div");
     status.className = "tk-status" + (st.err ? " err" : "");
-    status.textContent = st.err ? errText(st.err) : st.busy ? tt("opInProgress") : "";
+    status.textContent = st.err ? errText(st.err) : st.busy ? tt("opInProgress") : st.made ? i18n.t("작업 {n}개를 시작했어요", { n: st.made }) : "";
     box.append(status);
 
     const foot = document.createElement("div");
@@ -320,7 +449,9 @@ export function openNewTaskSheet(prefill) {
     foot.append(cancel, startBtn);
     box.append(foot);
     const syncStart = () => {
-      startBtn.disabled = st.busy || !st.wsId || !st.base || !st.prompt.trim()
+      //  첫 지시 없이도 시작할 수 있다(에이전트만 띄운다) — 구 데몬은 지시가 있어야 한다.
+      startBtn.textContent = startOk() && !st.prompt.trim() ? i18n.t("지시 없이 시작") : tt("start");
+      startBtn.disabled = st.busy || !st.wsId || !(st.base || (st.src && st.src.kind === "pr")) || (!st.prompt.trim() && !startOk()) || (st.kind !== "none" && !st.src)
         || utf8Bytes(st.prompt) > PROMPT_MAX_BYTES || total() < 1 || total() > MAX_RUNS;
     };
     syncStart();
@@ -329,6 +460,18 @@ export function openNewTaskSheet(prefill) {
     return ta;
   }
 
+  function startExtra() {
+    if (!startOk()) return {};
+    const s = st.src;
+    return {
+      ...(s && s.kind === "pr" ? { source: { kind: "pr", number: s.number } } : {}),
+      ...(s && s.kind === "issue" ? { source: { kind: "issue", id: s.id, key: s.key, title: s.title, url: s.url, provider: s.provider, markStarted: s.provider === "linear" && st.mark } } : {}),
+      ...(st.prompt.trim() ? {} : { blank: true }),
+      ...(st.title.trim() ? { title: st.title.trim() } : s && s.kind === "issue" ? { title: s.label.slice(0, 120) } : s && s.kind === "pr" ? { title: s.label.slice(0, 120) } : {}),
+      ...(st.branch && total() === 1 ? { branch: st.branch } : {}),
+      ...(st.setup ? { setup: st.setupOn ? "run" : "skip" } : {}),
+    };
+  }
   async function start() {
     const ws = repos().find((w) => w.id === st.wsId);
     if (!ws || st.busy) return;
@@ -340,6 +483,7 @@ export function openNewTaskSheet(prefill) {
         repo: ws.localPath,
         base: st.base,
         prompt: st.prompt,
+        ...startExtra(),
         agents: Object.entries(st.agents).map(([id, count]) => {
           const m = st.sels[id] || {};
           return { id, count, ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}) };
@@ -348,6 +492,12 @@ export function openNewTaskSheet(prefill) {
         fetch: st.fetch,
         workspaceId: ws.id,
       }, st.host);
+      if (st.more) {
+        st.made += 1; st.busy = false; st.opId = newOpId(); st.prompt = ""; st.autoPrompt = ""; st.title = ""; st.branch = ""; st.src = null;
+        draw(); if (st.kind !== "none") void loadSources();
+        import("./tasks-view.js").then((m) => m.refreshHost(st.host));
+        return;
+      }
       close();
       openTasksDashboard({ taskId: r && r.task && r.task.id, host: st.host });
     } catch (e) {

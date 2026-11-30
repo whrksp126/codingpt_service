@@ -18,6 +18,7 @@ import { icons, agentMarkHtml, iconBtn } from "./icons.js";
 import { buildDashboard, GROUPS, isTaskWorkspace, scopeToHost, needsInputByHost } from "./tasks-model.js";
 import { taskRpc, refreshHostCaps, hostHasTasks, serverHasTasks, onCapsChanged, newOpId, isLocalHostId } from "./tasks-api.js";
 import { tt, errText } from "./text/tasks.js";
+import { BOARD_COLS } from "./start-model.js";
 import { at } from "./text/automations.js";
 import { hostHasDispatch, hostAwake } from "./automations-api.js";
 import { api } from "./api.js";
@@ -41,6 +42,8 @@ let el = null;
 let pollTimer = null;
 const changedTimers = new Map(); // host → 디바운스 타이머
 const inflight = new Map();      // host → Promise
+const BOARD_KEY = "codingpt.tasks.board.v1";
+let board = (() => { try { return localStorage.getItem(BOARD_KEY) === "1"; } catch (_) { return false; } })();
 let sel = null;                  // { host, taskId, runId?, k? } — 선택된 카드/상세
 let focusK = null;               // 키보드 커서(행 키)
 const collapsed = new Set(["idle", "done"]); // 기본 접힘(§6.1)
@@ -334,9 +337,9 @@ export function updateTasksView() {
   const actH = Number(S.activeDeviceId());
   if (sel && sel.host && actH > 0 && Number(sel.host) !== actH) sel = null;
   const dash = scopedDashboard();
-  const wide = el.clientWidth >= 1100;
+  const wide = el.clientWidth >= 1100 && !(board && !sel);   // 보드는 아무것도 고르지 않았을 때 폭을 다 쓴다
   const now = Date.now();
-  const frameSig = JSON.stringify([wide, !!sel, state.sidebarCollapsed, actH, activeDeviceName(), hostAwake(actH), canDispatch()]);
+  const frameSig = JSON.stringify([board, wide, !!sel, state.sidebarCollapsed, actH, activeDeviceName(), hostAwake(actH), canDispatch()]);
   const lSig = JSON.stringify([
     wide, sel, focusK, [...collapsed], serverHasTasks(), queryHosts(), [...fixing],
     queryHosts().map((h) => [h, hostHasDispatch(h)]),
@@ -396,6 +399,7 @@ function renderDetail(det) {
 function renderFrame(wide) {
   const listFirst = wide || !sel;
   el.classList.toggle("tv-wide", wide);
+  el.classList.toggle("tv-board", board && !sel);
   el.innerHTML = "";
 
   const top = document.createElement("div");
@@ -410,7 +414,7 @@ function renderFrame(wide) {
       top.prepend(ctl);
     }).catch(() => {});
   }
-  if (!wide && sel) {
+  if ((!wide || board) && sel) {
     const back = btn("tv-back", tt("overview"), () => { sel = null; updateTasksView(); });
     back.innerHTML = icons.chevronLeft({ size: 14 }) + `<span>${esc(tt("overview"))}</span>`;
     top.append(back);
@@ -429,11 +433,12 @@ function renderFrame(wide) {
   top.append(sp);
   //  상단 동작은 아이콘(툴팁·aria 는 원문) — 텍스트 버튼은 한눈에 안 읽힌다(사용자 지시 2026-09-29).
   //  [한 줄 지시](automation-design §3) — dispatch.v1 을 가진(모름 포함) 온라인 PC 가 있을 때만.
+  const boardB = iconBtn(board ? "list" : "layers", { cls: "tv-ic", size: 15, sw: 1.6, title: board ? i18n.t("목록으로 보기") : i18n.t("보드로 보기"), onClick: () => { board = !board; try { localStorage.setItem(BOARD_KEY, board ? "1" : "0"); } catch (_) { /* noop */ } updateTasksView(); } });
   const oneB = canDispatch() ? iconBtn("zap", { cls: "tv-ic", size: 15, sw: 1.6, title: tt("oneLine"), onClick: () => openDispatch() }) : null;
   const newB = iconBtn("plus", { cls: "tv-ic", size: 16, sw: 1.6, title: tt("newTask"), onClick: () => openNewTask() });
   const refB = iconBtn("refresh", { cls: "tv-ic", size: 16, sw: 1.6, title: tt("refresh"), onClick: () => { void refreshHostCaps(); void refreshAll(); } });
-  for (const b of [oneB, newB, refB].filter(Boolean)) b.setAttribute("aria-label", b.title);
-  top.append(...[oneB, newB, refB].filter(Boolean));
+  for (const b of [boardB, oneB, newB, refB].filter(Boolean)) b.setAttribute("aria-label", b.title);
+  top.append(...[boardB, oneB, newB, refB].filter(Boolean));
   el.append(top);
 
   const body = document.createElement("div");
@@ -487,6 +492,23 @@ function renderList(dash) {
     return list;
   }
 
+  if (board && !sel) {
+    const b = document.createElement("div");
+    b.className = "tvb";
+    for (const [, label, gs] of BOARD_COLS) {
+      const rows = gs.flatMap((g) => dash.groups[g]);
+      const col = document.createElement("div");
+      col.className = "tvb-col";
+      col.innerHTML = `<div class="tvb-h"><span>${esc(i18n.t(label))}</span><span class="tv-count">${rows.length}</span></div>`;
+      const body = document.createElement("div");
+      body.className = "tvb-body";
+      if (!rows.length) body.innerHTML = `<div class="tvb-empty">${esc(i18n.t("없음"))}</div>`;
+      for (const r of rows) body.append(card(r));
+      col.append(body); b.append(col);
+    }
+    list.append(b);
+    return list;
+  }
   for (const g of GROUPS) {
     const rows = dash.groups[g];
     if (!rows.length) continue;

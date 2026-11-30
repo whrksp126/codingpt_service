@@ -35,10 +35,12 @@ export const TASK_TIMEOUTS = Object.freeze({
   "git.repo.ignore": 20000, "git.repo.generate": 20000, "git.repo.pr": 35000, "git.repo.pr.check": 35000, "git.repo.pr.create": 20000,
   "git.repo.pr.action": 20000, "git.repo.pr.thread": 20000, "git.repo.agentText": 35000, "git.note.list": 15000, "git.note.save": 15000,
   "git.note.remove": 15000, "git.note.text": 15000,
+  // 일 시작(start-work.js·linear.js)
+  "task.sources": 30000, "task.setup.get": 15000, "task.setup.save": 15000, "task.run.setup": 15000, "task.run.log": 15000, "task.quick.list": 15000, "task.quick.save": 15000, "task.quick.remove": 15000, "task.quick.run": 30000, "task.linear.status": 15000, "task.linear.detail": 20000, "task.linear.update": 20000, "task.linear.comment": 20000, "task.linear.scope": 15000,
 });
 
 /** 읽기 — 실패 시 1회 재시도 가능(§3.2). 나머지는 전부 변이이며 재시도하지 않는다(opId 재전송은 호출부 몫). */
-export const TASK_READS = new Set(["task.list", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status",
+export const TASK_READS = new Set(["task.list", "task.sources", "task.setup.get", "task.run.log", "task.quick.list", "task.linear.status", "task.linear.detail", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status",
   "git.repo.state", "git.repo.diff", "git.repo.log", "git.repo.commit.show", "git.repo.branches", "git.repo.stashes", "git.repo.blob", "git.repo.op", "git.repo.pr", "git.repo.pr.check", "git.repo.agentText", "git.note.list", "git.note.text"]);
 
 /** 평문 폴백이 허용되는 봉인 실패 코드 = back SEALED_STRUCTURAL ∪ {E2EE_NO_ENVELOPE, E2EE_BAD_METHOD} ∪ 구 데몬 코드. */
@@ -223,6 +225,8 @@ export function hostHasTasks(host) {
   const c = hostCaps(host);
   return c == null ? null : c.includes("task.v1"); // null = 모름(아직 조회 전·오프라인)
 }
+/** 그 PC 가 일 시작(셋업·빠른 명령·Linear)을 아는가. null = 아직 모름. */
+export function hostHasStart(host) { const c = hostCaps(host); return c == null ? null : c.includes("start.v1"); }
 export function serverHasTasks() {
   return serverCaps == null ? null : serverCaps.includes("task.v1");
 }

@@ -6,6 +6,8 @@
 // 변이는 전부 비동기 op(§2.12): `{accepted, opId}` 즉시 회신 → `run.op`/`lastOp` 로 마감. 시트는 accepted 뒤
 //  "진행 중…" 을 그리고 waitOp 가 lastOp 를 가져오면 코드별 문구로 닫거나 남는다. RPC 자체가 실패하면
 //  "확인 중…" 을 그리고 task.get 1회로 실제 결과를 그린다(호스트가 이미 끝냈을 수 있다 — §3.2).
+import { renderSteps } from "./start-steps.js";
+import { setupStuck } from "./start-model.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { api } from "./api.js";
@@ -257,7 +259,7 @@ function runColumn(host, task, r, selected) {
       disabled: !r.workspaceId, title: r.workspaceId ? "" : tt("wsNotRegistered"),
     }));
   }
-  if (r.state === "failed") {
+  if (r.state === "failed" && !setupStuck(r)) {
     acts.append(button("tv-btn ghost", tt("reopen"), () => V.reopenRun(host, task.id, r.id)));
   }
   c.append(acts);
@@ -283,6 +285,8 @@ function renderSelectedRun(host, hostId, task, run) {
   const closed = run.state === "discarded" || run.state === "merged";
 
   // ── gh 안내 / PR 블록 ──
+  const stepBox = renderSteps(hostId, task, run);
+  if (stepBox) wrap.append(stepBox);
   const prBox = document.createElement("div");
   prBox.className = "td-pr";
   if (!ghKnown || closed) {

@@ -48,6 +48,8 @@ const OPTIONAL_CAPS = [
   ['conv.v1', './conv', 'handle'],
   // Git 패널(git.repo.*·git.note.*) — 구 데몬에는 없다(화면이 이 능력으로 "PC 앱 업데이트 필요" 를 가린다).
   ['git.v1', './git-repo', 'handle'],
+  // 일 시작(시작점·셋업·빠른 명령·Linear — start-work.js·linear.js). 구 데몬에는 없다.
+  ['start.v1', './start-work', 'handle'],
   // 오케스트레이션(docs/orchestration-design.md) — 킬스위치(CPT_ORCH=0)면 handle 이 undefined.
   ['orch.v1', './orch', 'handle'],
   // 이름으로 부르는 에이전트 — 다른 PC 의 에이전트가 이 PC 의 에이전트를 부린다(agent-control.js).

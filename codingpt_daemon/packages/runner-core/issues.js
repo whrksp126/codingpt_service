@@ -144,10 +144,19 @@ const PROVIDERS = {
     },
   },
 };
-const extId = (provider, repo, number) => `${provider === 'github' ? 'gh' : provider}:${repo}#${number}`;
+//  전역 제공자(폴더와 무관) — Linear 는 워크스페이스가 아니라 계정 하나에 붙는다(linear.js 가 키를 든다).
+const GLOBAL_PROVIDERS = {
+  linear: {
+    on: () => { try { return require('./linear').connected(); } catch (_) { return false; } },
+    list: () => require('./linear').list(),
+    update: (raw, patch) => require('./linear').update(raw.linId, patch),
+  },
+};
+const PREFIX = { github: 'gh', linear: 'lin' };
+const extId = (provider, repo, number) => `${PREFIX[provider] || provider}:${repo}#${number}`;
 function parseExtId(id) {
-  const m = /^(gh):(.+)#(\d+)$/.exec(String(id || ''));
-  return m ? { provider: 'github', repo: m[2], number: Number(m[3]) } : null;
+  const m = /^(gh|lin):(.+)#(\d+)$/.exec(String(id || ''));
+  return m ? { provider: m[1] === 'lin' ? 'linear' : 'github', repo: m[2], number: Number(m[3]) } : null;
 }
 async function extList(provider, cwd, { fresh = false } = {}) {
   const key = `${provider}\n${cwd}`;
@@ -155,7 +164,7 @@ async function extList(provider, cwd, { fresh = false } = {}) {
   if (!fresh && hit && inj.now() - hit.at < EXT_CACHE_MS) return hit;
   let rec;
   try {
-    const items = await PROVIDERS[provider].list(cwd);
+    const items = await (PROVIDERS[provider] || GLOBAL_PROVIDERS[provider]).list(cwd);
     for (const x of items) if (x.repo) repoCwd.set(`${provider}:${x.repo}`, cwd);
     rec = { at: inj.now(), items, error: null };
   } catch (e) {
@@ -254,9 +263,10 @@ function wireExt(provider, cwd, raw) {
   const id = extId(provider, raw.repo, raw.number);
   const ov = load().overlays[id] || {};
   //  그 서비스에서 닫혔으면 끝이다(우리 쪽 진행 표시보다 정본이 이긴다). 열려 있으면 우리가 얹은 작업 상태를 보인다.
-  const status = !raw.open ? 'done' : (ov.status === 'in_progress' || ov.status === 'in_review' ? ov.status : 'todo');
-  return { id, number: raw.number, key: `${raw.repo.split('/').pop()}#${raw.number}`, title: raw.title, body: raw.body, status,
-    priority: ov.priority || 'none', labels: raw.labels, cwd, source: { provider, url: raw.url, repo: raw.repo }, link: ov.link || null,
+  const status = !raw.open ? 'done' : (ov.status === 'in_progress' || ov.status === 'in_review' ? ov.status : (raw.status || 'todo'));
+  return { id, number: raw.number, key: provider === 'linear' ? `${raw.repo}-${raw.number}` : `${raw.repo.split('/').pop()}#${raw.number}`, title: raw.title, body: raw.body, status,
+    priority: ov.priority || raw.priority || 'none', labels: raw.labels, cwd, source: { provider, url: raw.url, repo: raw.repo }, link: ov.link || null,
+    ...(raw.linId ? { linId: raw.linId, stateName: raw.stateName || '', assignee: raw.assignee || null } : {}),
     attachments: wireAtts(id, ov.attachments),
     createdAt: raw.createdAt, updatedAt: Math.max(raw.updatedAt || 0, ov.updatedAt || 0) || null };
 }
@@ -307,7 +317,8 @@ async function list(p = {}) {
   const ext = await Promise.all(cwds.flatMap((cwd) => Object.keys(PROVIDERS).map(async (provider) => {
     const rec = await extList(provider, cwd, { fresh: !!p.fresh });
     return { provider, cwd, rec };
-  })));
+  })).concat(Object.keys(GLOBAL_PROVIDERS).filter((g) => GLOBAL_PROVIDERS[g].on()).map(async (provider) =>
+    ({ provider, cwd: '', rec: await extList(provider, '', { fresh: !!p.fresh }) }))));
   const seen = new Set();
   for (const { provider, cwd, rec } of ext) {
     //  GitHub 저장소가 아닌 폴더, gh 를 안 쓰는 PC 는 출처 목록에 올리지 않는다(오류가 아니라 "해당 없음" 이다 —
@@ -406,8 +417,11 @@ async function update(p = {}) {
   if (body != null && body !== raw.body) patch.body = body;
   if (status === 'done' && raw.open) patch.open = false;
   if (status && status !== 'done' && !raw.open) patch.open = true;
+  //  Linear 쪽에서 이미 진행 중인 것을 '할 일' 로 되돌리면 정본도 되돌린다(아니면 목록이 다음 읽기에 튕긴다).
+  if (status === 'todo' && raw.status && raw.status !== 'todo') patch.open = true;
   if (Object.keys(patch).length) {
-    await PROVIDERS[ext.provider].update(cwd, ext.number, patch);
+    if (GLOBAL_PROVIDERS[ext.provider]) await GLOBAL_PROVIDERS[ext.provider].update(raw, patch);
+    else await PROVIDERS[ext.provider].update(cwd, ext.number, patch);
     extCache.delete(`${ext.provider}\n${cwd}`);
   }
   const s = load();
@@ -475,6 +489,7 @@ async function start(p = {}) {
   if (r.local && !holder.cwd) holder.cwd = cwd;
   save();
   changed([w.id]);
+  if (p.markStarted === true && r.ext && r.ext.provider === 'linear') { await require('./linear').start(r.raw.linId).then(() => forgetExternal('linear')).catch(() => {}); }
   return { issue: r.local ? wireLocal(r.local) : wireExt(r.ext.provider, r.cwd, r.raw), started: { mode, taskId: link.taskId || null, tid: link.tid == null ? null : link.tid, cwd } };
 }
 
@@ -507,7 +522,37 @@ function linkedTo(cwd, tid) {
 /** 자체 이슈 번호 → 이슈(없으면 null) — 연결 정보 없이 적힌 옛 메모("이슈 #7 완료")의 근거 찾기. */
 function localByNumber(n) { return load().items.find((x) => x.number === Number(n)) || null; }
 
+// ── 일 시작(start-work·tasks)이 쓰는 창구 ───────────────────────────────────────
+/** 시작 화면에 채울 것 — 제목·프롬프트. */
+async function startInfo(id) {
+  const r = await resolve(id);
+  const w = r.local ? wireLocal(r.local) : wireExt(r.ext.provider, r.cwd, r.raw);
+  return { id: w.id, key: w.key, title: w.title, url: w.source.url || null, provider: w.source.provider, prompt: promptOf(w, 'task', 'claude') };
+}
+/** 새 작업 시트로 만든 작업을 그 이슈에 잇는다(issueStart 와 같은 기록). 없는 이슈면 조용히 넘어간다. */
+async function linkTask(id, { taskId, cwd, agent, markStarted }) {
+  const r = await resolve(id);
+  const s = load();
+  const holder = r.local ? r.local : (s.overlays[id] || (s.overlays[id] = {}));
+  holder.link = { mode: 'task', cwd, agent, startedAt: inj.now(), taskId };
+  holder.status = 'in_progress';
+  holder.updatedAt = inj.now();
+  save();
+  changed([id]);
+  if (markStarted && r.ext && r.ext.provider === 'linear') { await require('./linear').start(r.raw.linId); forgetExternal('linear'); }
+}
+/** Linear 전체 검색(목록 80개 밖의 이슈). 찾은 것은 캐시에 더해 resolve 가 알아본다. */
+async function searchLinear(q) {
+  if (!GLOBAL_PROVIDERS.linear.on() || !q) return [];
+  const found = await require('./linear').search(q);
+  const rec = await extList('linear', '');
+  const have = new Set(rec.items.map((x) => x.linId));
+  for (const x of found) { if (x.repo) repoCwd.set(`linear:${x.repo}`, ''); if (!have.has(x.linId)) rec.items.push(x); }
+  return found.map((x) => wireExt('linear', '', x));
+}
+function forgetExternal(provider) { for (const k of [...extCache.keys()]) if (k.startsWith(provider + '\n')) extCache.delete(k); changed([]); }
+
 const METHODS = { issueList: list, issueGet: get, issueCreate: create, issueUpdate: update, issueDelete: remove, issueStart: start, issueAttach: attach, issueDetach: detach };
 function _reset() { mem = null; extCache.clear(); repoCwd.clear(); }
 
-module.exports = { configure, METHODS, STATUSES, PRIORITIES, MODES, PROVIDERS, _internals: { load, _reset, extCache, repoCwd, promptOf, wireLocal, parseExtId, followLinks, file, withAttachments, filesRoot, statusOf, linkedTo, localByNumber } };
+module.exports = { configure, METHODS, startInfo, linkTask, searchLinear, forgetExternal, STATUSES, PRIORITIES, MODES, PROVIDERS, _internals: { load, _reset, extCache, repoCwd, promptOf, wireLocal, parseExtId, followLinks, file, withAttachments, filesRoot, statusOf, linkedTo, localByNumber } };

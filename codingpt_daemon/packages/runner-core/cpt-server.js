@@ -451,7 +451,55 @@ function wireTasks() {
 }
 
 // task.*/git.* 디스패치 — 로컬 소켓(PC 앱 task_local)·릴레이(control.dispatchRpc)·봉인 경로 공통.
-function handleTaskRpc(method, params) {
+let startWired = false;
+function wireStartWork() {
+  const lib = lazyMod('./start-work');
+  if (!lib || startWired) return lib;
+  startWired = true;
+  wireOrch();
+  //  빠른 명령 실행 — 명령은 고른 터미널이 놀고 있을 때만 거기에(에이전트가 쓰는 중이면 새 탭), 프롬프트는 새 탭의 에이전트에.
+  lib.configure({ quick: async ({ command: c, cwd, tid }) => {
+    if (c.action === 'agent-prompt') {
+      const r = await lazyMod('./orch').launchPrompted({ cwd, agent: c.agent, prompt: c.prompt, name: c.label });
+      return { tid: r.tid, created: true };
+    }
+    const { session, abs } = ptyLib.sessionForCwd(cwd);
+    const SH = /^-?(zsh|bash|sh|fish|login|tcsh|pwsh|powershell|cmd)(\.exe)?$/i;
+    let use = tid; let created = false;
+    if (use != null) {
+      let cmd = '';
+      try { cmd = String((await termBackend.info(ptyLib.termSession(session, use))).command || '').trim().split(/[\\/]/).pop(); } catch (_) { cmd = ''; }
+      if (!SH.test(cmd)) use = null;
+    }
+    if (use == null) {
+      await ptyLib.migrateLegacyPool(session, abs).catch(() => {});
+      const t = await ptyLib.createTerminal(session, abs);
+      use = t.index; created = true;
+      await termBackend.rename(t.session || ptyLib.termSession(session, use), c.label).catch(() => {});
+      notifyPoolChanged();
+    }
+    const target = ptyLib.termSession(session, use);
+    if (created) await settleShellPrompt(target);   // 새 셸이 rc 를 다 읽기 전의 키는 씹힌다
+    const text = c.command.replace(/\r\n/g, '\n').replace(/\n+$/, '');
+    //  여러 줄은 bracketed paste — 줄마다 실행되지 않고 한 덩어리로 들어간다.
+    await termBackend.sendKeys(target, { keys: [text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text], literal: true });
+    if (c.appendEnter) await termBackend.sendKeys(target, { keys: ['Enter'] });
+    return { tid: use, created };
+  } });
+  return lib;
+}
+function handleTaskRpc(method, params, meta) {
+  if (method.startsWith('task.linear.')) {
+    const lin = lazyMod('./linear');
+    if (!lin) return Promise.reject(Object.assign(new Error('이 데몬은 Linear 를 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    wireOrch();
+    return lin.handle(method, params || {}, meta);
+  }
+  if (method === 'task.sources' || method.startsWith('task.setup.') || method.startsWith('task.quick.')) {
+    const lib = wireStartWork();
+    if (!lib) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    return lib.handle(method, params || {});
+  }
   // Git 패널(일반 폴더 포함)은 작업 상태기계와 무관하다 — git-repo.js 가 전담한다.
   if (method.startsWith('git.repo.') || method.startsWith('git.note.')) {
     const repo = lazyMod('./git-repo');
@@ -1076,7 +1124,7 @@ async function dispatch(req, conn) {
   if (cmd.startsWith('agents.')) return handleAgentsRpc(cmd, req.args || {});
   // Agent Tasks(설계 §2.3) — PC 앱 `task_local` 이 여기로 온다. hasCptContext 게이트 **바깥**(인자가 자족적).
   //  cpt CLI 에 공개하는 것은 CAPABILITIES 의 task.list/task.get 뿐이다(쓰기는 사람 UI 만).
-  if (cmd.startsWith('task.') || cmd.startsWith('git.')) return handleTaskRpc(cmd, req.args || {});
+  if (cmd.startsWith('task.') || cmd.startsWith('git.')) return handleTaskRpc(cmd, req.args || {}, { local: true });
   // dispatch.*·power.* 는 PC 앱 로컬 커맨드 전용(게이트 밖, task.* 와 동일). 자동화(auto.*)는 2026-11 제거.
   if (/^(dispatch|power)\./.test(cmd)) return handleAutoSocket(cmd, req);
   // 오케스트레이션(docs/orchestration-design.md) — 에이전트(cpt CLI)는 터미널 좌표로, PC 앱은 사람 권한으로.

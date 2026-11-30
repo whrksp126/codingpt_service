@@ -1193,6 +1193,8 @@ const TASK_RPC_OK = new Map([
   ['git.repo.generate', 20000], ['git.repo.pr', 35000], ['git.repo.pr.check', 35000], ['git.repo.pr.create', 20000], ['git.repo.pr.action', 20000],
   ['git.repo.pr.thread', 20000], ['git.repo.agentText', 35000],
   ['git.note.list', 15000], ['git.note.save', 15000], ['git.note.remove', 15000], ['git.note.text', 15000],
+  // 일 시작(묶음 D — start-work.js·linear.js). Linear 연결·해제는 표에 없다(그 PC 의 로컬 소켓 전용).
+  ['task.sources', 30000], ['task.setup.get', 15000], ['task.setup.save', 15000], ['task.run.setup', 15000], ['task.run.log', 15000], ['task.quick.list', 15000], ['task.quick.save', 15000], ['task.quick.remove', 15000], ['task.quick.run', 30000], ['task.linear.status', 15000], ['task.linear.detail', 20000], ['task.linear.update', 20000], ['task.linear.comment', 20000], ['task.linear.scope', 15000],
 ]);
 //  daemonRelayService.callRpc 의 타임아웃 reject 문구(code 없음). 문구 비교는 이 한 곳뿐 — 릴레이는 무수정 원칙이라
 //  코드를 붙일 수 없어 여기서 TIMEOUT 으로 접는다. 문구가 바뀌면 task-route.test.js 가 깨진다(실제 릴레이로 검증).
