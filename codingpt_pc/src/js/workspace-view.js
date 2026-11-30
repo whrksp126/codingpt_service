@@ -20,6 +20,8 @@ import { confirmEmulatorClose } from "./emulator-close.js";
 import { noteClosed, takeClosed } from "./tab-extra.js";
 import { IdeView } from "./ide.js";
 import { makeRemoteFs } from "./remote-fs.js";
+import { mountGitPanel, syncGitPanel, toggleGitPanel, gitPanelOpen } from "./git-panel.js";
+import { mountDiffStage, diffStageOpen, closeDiffStage } from "./git-diff-view.js";
 
 // 간단 토스트(스냅샷 결과 등) — 화면 하단 중앙 2.8s. punch-through 로 프리뷰 위에 뜬다.
 export function wvToast(msg) {
@@ -182,6 +184,7 @@ function syncTreePanel(ws) {
 }
 /** 파일을 파일 pane 으로 — 이미 열려 있으면 그 pane(탭)으로 포커스, 없으면 새 pane. */
 export function openFileAsPane(path) {
+  if (diffStageOpen()) closeDiffStage();
   const rt = wsRuntime(state.activeWsId);
   if (!rt || !rt.layout || !path) return null;
   let hit = null;
@@ -255,7 +258,15 @@ export function mountWorkspaceView(container) {
   treePanelEl.appendChild(treeGrip);
   const bodyRow = document.createElement("div");
   bodyRow.className = "ws-body";
-  bodyRow.append(treePanelEl, gridEl);
+  // 가운데 = pane 그리드 + (열리면 그 위를 덮는) 합쳐 보기 · 오른쪽 = Git 패널(변경·체크).
+  const diffEl = document.createElement("div");
+  const gitEl = document.createElement("div");
+  gitEl.style.display = "none";
+  bodyRow.append(treePanelEl, gridEl, diffEl, gitEl);
+  mountDiffStage(diffEl);
+  // 사이드바에서 다른 곳(터미널·대화)을 고르면 합쳐 보기가 그 화면을 가리지 않게 닫는다.
+  document.getElementById("sidebar")?.addEventListener("click", () => { if (diffStageOpen()) closeDiffStage(); });
+  mountGitPanel(gitEl);
   hostEl.append(mainTop, bodyRow);
 }
 
@@ -784,7 +795,13 @@ function renderMainTop(ws) {
     addBtn.dataset.cmd = "ws.add";
     addBtn.innerHTML = icons.plus({ size: 16, sw: 1.9 });     // cmux 의 plus 는 medium weight — 이웃(1.6)보다 살짝 굵다
     addBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openAddMenu(addBtn); });
-    adds.append(addBtn);
+    const gitBtn = document.createElement("button");
+    gitBtn.className = "pane-ctrl mt-tree-btn" + (gitPanelOpen() ? " on" : "");
+    gitBtn.title = i18n.t('Git 패널');
+    gitBtn.dataset.cmd = "git.changes";
+    gitBtn.innerHTML = icons.gitBranch({ size: 15, sw: 1.7 });
+    gitBtn.addEventListener("click", (ev) => { ev.stopPropagation(); toggleGitPanel(); });
+    adds.append(addBtn, gitBtn);
     mtDyn.append(spacer, adds);
   }
 }
@@ -980,6 +997,7 @@ function mixedTabFor(kind, extra) {
 }
 
 export function smartAdd(kind, extra) {
+  if (diffStageOpen()) closeDiffStage(); // 새로 연 것이 합쳐 보기 뒤에 숨지 않게
   const rt = wsRuntime(state.activeWsId);
   if (!rt || !rt.layout) return null;
   const focusId = rt.focusId || T.firstLeafId(rt.layout);
@@ -1120,6 +1138,7 @@ function convTabCands() {
  *  ③ 그것도 없으면 새 탭. 다른 대화가 열린 탭은 갈아치우지 않는다(앱 실기 규칙과 같다 — conv-model.pickConvTab).
  */
 export function openConvTab(threadId, title) {
+  if (diffStageOpen()) closeDiffStage();
   if (!threadId) return null;
   const pick = pickConvTab(convTabCands(), threadId);
   if (pick.kind === "focus" && focusConvTab(threadId, null)) return wsRuntime(state.activeWsId)?.focusId || null;
@@ -1239,12 +1258,14 @@ export function updateWorkspaceView() {
   const rt = ws ? wsRuntime(ws.id) : null;
   if (!ws || !rt) {
     renderMainTop(null);
+    syncGitPanel(null);
     disposeAll(); // 워크스페이스가 정말 없다 — 캐시까지 전부 정리
     if (gridEl) gridEl.innerHTML = `<div class="ws-empty empty"><div class="empty-title">${i18n.t('워크스페이스를 선택하거나 추가하세요')}</div></div>`; // 빈 상태 단일 패턴(.empty)
     return;
   }
   renderMainTop(ws);
   syncTreePanel(ws);
+  syncGitPanel(ws);
   const ctx = paneCtx(ws);
 
   if (lastWsId !== ws.id) {

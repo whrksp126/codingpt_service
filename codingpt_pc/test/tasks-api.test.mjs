@@ -151,6 +151,15 @@ for (const [err, want, retries, label] of [
     "git.pr.create": 15000, "git.pr.status": 30000, "git.pr.merge": 15000, "git.merge.local": 15000, "git.gh.status": 15000,
     // automation-design §4.3·§7.1 — PR 후속 2줄(TASK_RPC_OK 추가 전용)
     "task.run.fix": 15000, "task.run.followup.dismiss": 15000,
+  "git.repo.state": 35000, "git.repo.diff": 35000, "git.repo.log": 25000, "git.repo.commit.show": 25000, "git.repo.branches": 20000,
+  "git.repo.stashes": 15000, "git.repo.blob": 20000, "git.repo.op": 20000, "git.repo.stage": 20000, "git.repo.unstage": 20000,
+  "git.repo.discard": 20000, "git.repo.discard.undo": 20000, "git.repo.commit": 20000, "git.repo.commit.undo": 20000,
+  "git.repo.commit.action": 20000, "git.repo.push": 20000, "git.repo.fetch": 20000, "git.repo.pull": 20000, "git.repo.sync": 20000,
+  "git.repo.checkout": 20000, "git.repo.branch.create": 20000, "git.repo.branch.rename": 20000, "git.repo.branch.delete": 20000,
+  "git.repo.merge": 20000, "git.repo.operation": 20000, "git.repo.resolve": 20000, "git.repo.stash": 20000, "git.repo.init": 20000,
+  "git.repo.ignore": 20000, "git.repo.generate": 20000, "git.repo.pr": 35000, "git.repo.pr.check": 35000, "git.repo.pr.create": 20000,
+  "git.repo.pr.action": 20000, "git.repo.pr.thread": 20000, "git.repo.agentText": 35000, "git.note.list": 15000, "git.note.save": 15000,
+  "git.note.remove": 15000, "git.note.text": 15000,
   };
   ok(JSON.stringify(TASK_TIMEOUTS) === JSON.stringify(DOC), "PC 타임아웃 표 = 설계 §3.3 allow-list(18개) + 자동화 §7.1 2개");
   ok([...TASK_READS].every((m) => DOC[m] != null) && !TASK_READS.has("git.pr.merge") && !TASK_READS.has("task.create"),

@@ -44,7 +44,7 @@ function agentsLib() { return require('./agents'); }
  * 자식 실행 — {ok, code, out, err, timedOut}. 데드라인에 SIGTERM → 2s 뒤 SIGKILL, 그리고 **종료를
  *  기다린 뒤** 회신한다(호출측 락이 자식보다 먼저 풀리지 않게). input 이 있으면 stdin 으로 흘린다.
  */
-function exec(bin, args, { cwd, timeout = 15000, input, env } = {}) {
+function exec(bin, args, { cwd, timeout = 15000, input, env, signal } = {}) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -64,6 +64,14 @@ function exec(bin, args, { cwd, timeout = 15000, input, env } = {}) {
       try { child.kill('SIGTERM'); } catch (_) { /* noop */ }
       killTimer = setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) { /* noop */ } }, KILL_GRACE_MS);
     }, Math.max(1, timeout));
+    // 사용자가 멈춘 경우(AI 초안 등) — 데드라인과 같은 순서로 끝낸다.
+    const onAbort = () => {
+      try { child.kill('SIGTERM'); } catch (_) { /* noop */ }
+      // 손자 프로세스가 파이프를 물고 있으면 close 가 안 온다 — 출력은 더 필요 없으니 놓는다.
+      try { child.stdout.destroy(); child.stderr.destroy(); } catch (_) { /* noop */ }
+      if (!killTimer) killTimer = setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) { /* noop */ } }, KILL_GRACE_MS);
+    };
+    if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
     let spawnErr = null;
     child.on('error', (e) => { spawnErr = e; });
     child.on('close', (code) => {
@@ -592,7 +600,13 @@ async function commit(dir, { message, noVerify = false, exclude = [], deadline }
   }
   const staged = await git(['diff', '--cached', '--quiet'], { cwd: dir });
   if (staged.ok) throw codedError('NOTHING_TO_COMMIT', '커밋할 변경이 없습니다');
+  return runCommit(dir, { message, noVerify, left });
+}
+
+/** 스테이지된 것을 커밋한다(add 는 호출측 몫) — 실패 분류 한 벌. Git 패널(git-repo.js)도 이것을 쓴다. */
+async function runCommit(dir, { message, noVerify = false, amend = false, left = () => 5 * 60 * 1000 } = {}) {
   const args = ['commit', `--message=${message}`];
+  if (amend) args.push('--amend');
   if (noVerify) args.push('--no-verify');
   const r = await withLockRetry(() => git(args, { cwd: dir, timeout: left() }));
   if (!r.ok) {
@@ -602,6 +616,7 @@ async function commit(dir, { message, noVerify = false, exclude = [], deadline }
     if (SIGN_RE.test(all)) throw codedError('GIT_SIGN_FAILED', '커밋 서명에 실패했습니다');
     if (/nothing to commit/i.test(all)) throw codedError('NOTHING_TO_COMMIT', '커밋할 변경이 없습니다');
     if (/Please tell me who you are|empty ident|user\.email/i.test(all)) throw codedError('GIT_IDENTITY_MISSING', 'git 사용자 정보가 없습니다');
+    if (/unmerged files|unresolved conflict/i.test(all)) throw codedError('UNRESOLVED_CONFLICTS', '아직 해결하지 않은 충돌이 있습니다');
     // 훅 실패: 문구에 훅 이름이 있거나, --no-verify 없이 실패했는데 위 어느 것도 아닌 경우(훅 스크립트 실패).
     if (!noVerify || HOOK_RE.test(all)) {
       const e = codedError('COMMIT_HOOK_FAILED', '커밋 훅이 실패했습니다');
@@ -832,11 +847,13 @@ function tailBytes(s, max) {
   return { text: b.subarray(start).toString('utf8'), cut: true };
 }
 
-/** 실패한 Actions 로그 꼬리 — ANSI 제거 → 마지막 200줄·12KB. {text, truncated} */
-async function runLogFailed(dir, github, runId) {
+/** 실패한 Actions 로그 꼬리 — ANSI 제거 → 마지막 200줄·12KB. {text, truncated}. job 을 주면 그 작업만, all 이면 실패 단계가 아니어도. */
+async function runLogFailed(dir, github, runId, { job = null, all = false } = {}) {
   const slug = repoSlugOf(github);
   if (!/^\d{1,20}$/.test(String(runId || ''))) throw codedError('BAD_PARAMS', 'runId 가 올바르지 않습니다');
-  const r = await gh(['run', 'view', String(runId), '--repo', slug, '--log-failed'], { cwd: dir, timeout: 60000 });
+  if (job != null && !/^\d{1,20}$/.test(String(job))) throw codedError('BAD_PARAMS', 'job 이 올바르지 않습니다');
+  const sel = job != null ? ['--job', String(job)] : [String(runId)];
+  const r = await gh(['run', 'view', ...sel, '--repo', slug, all ? '--log' : '--log-failed'], { cwd: dir, timeout: 60000 });
   if (!r.ok) {
     if (r.timedOut) throw codedError('TIMEOUT', 'gh run view 시간 초과');
     throw codedError('GH_ERROR', `gh run view 실패: ${String(r.err).trim().slice(0, 200)}`);
@@ -947,7 +964,7 @@ module.exports = {
   repoInfo, refExists, remoteUrl, worktreeList, statusItems, branches, fileStatuses, statusLetter,
   worktreeAdd, worktreeRevert, copyEnvFiles,
   mergeBaseOf, changedFiles, runStat, fileDiffText, untrackedStat,
-  commit, push, githubRepo, prView, prCreate, prMerge, foldChecks, toPrInfo,
+  commit, runCommit, withLockRetry, LOCK_RE, push, githubRepo, repoSlugOf, ghApiLines, tailBytes, checkItemStatus, PR_FIELDS, prView, prCreate, prMerge, foldChecks, toPrInfo,
   mergeIn, conflictFiles,
   prComments, prReviews, issueComments, actionsRunIdOf, runLogFailed, issuesList, commitsSince,
   codedError,

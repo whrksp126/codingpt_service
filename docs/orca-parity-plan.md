@@ -18,19 +18,16 @@
    - **Sonnet 서브에이전트**: Orca 폴더 정독 요약(Explore), 지시서가 완성된 화면 구현, PC→폰 이식, 설정 폼, i18n, 테스트 작성.
    - 서브에이전트는 시작 비용이 있다. **대략 150줄 이하 수정이나 이미 메인이 읽은 파일은 메인이 직접** 한다. 병렬은 서로 다른 파일을 만질 때만 최대 2개. 보고는 200단어 이내.
    - Sonnet 결과가 한 번 틀리면 다시 시키지 말고 메인이 고친다(왕복이 더 비싸다).
-4. 검증: 묶음 끝에 한 번 — PC `test/parse-esm.mjs`·`contract.mjs`, 앱 `tsc`·`jest`, 바뀐 데몬/백 테스트. 화면·실기 테스트는 사용자가 한다. 최종 보고에 "무엇을 누르면 무엇이 보여야 하는지" 순서를 적는다.
+4. 검증: 묶음 끝에 한 번 — PC `test/parse-esm.mjs`·`contract.mjs`, 앱 `tsc`·`jest`, 바뀐 데몬/백 테스트. 화면·실기 테스트는 **모든 묶음이 끝난 뒤 사용자가 한꺼번에** 한다(2026-11-30 결정). 묶음마다 `docs/orca-parity-tests.md` 에 "무엇을 누르면 무엇이 보여야 하는지" 를 순서대로 더한다.
 5. 안정성 규칙: 상태 정본은 데몬. 새 RPC 는 구 데몬·구 앱이 모를 때의 동작을 정한다. 사용자 파일·git 을 지우는 동작은 확인을 거친다. PC·폰을 같은 묶음에서 끝낸다.
 6. 데몬을 따로 하나 더 띄우지 않는다: 같은 자리(소켓·기기 등록)를 두고 PC 앱의 데몬과 서로 종료시켜, 돌고 있는 모든 터미널·에이전트 연결이 끊긴다. 데몬 검증은 `node --test` 로 한다.
-7. 배포·PC 릴리스·스토어 제출은 사용자가 요청할 때. 서버가 먼저, PC·앱이 다음.
+7. **묶음이 끝나면 바로 배포한다**(2026-11-30 사용자 결정 — 이 작업에 한해 매번 다시 묻지 않는다): 커밋·푸시 → `./deploy.sh prod` + `verify-deploy.sh` → PC 릴리스 발행(설치는 사용자가 업데이트 버튼) → 앱 버전을 올린 릴리스 APK 를 유선 연결된 폰에 설치. 사용자에게 `npm run dev` 같은 실행을 시키지 않는다. **스토어 제출은 요청할 때만.**
 
 ## 3. 없는 것 · 크게 부족한 것
 크기: S 반나절 · M 하루 · L 여러 날
 
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
-| 2 | Git 패널 | worktree 병합·PR 만 → 변경 목록·스테이지·커밋·브랜치·동기화·충돌(일반 폴더 포함) | O:right-sidebar/source-control, O:editor/git-graph | D:task-git.js | L |
-| 3 | AI 커밋·PR 초안 | 없음 → diff 로 초안 | O:right-sidebar/source-control/ai, M:text-generation | #2 위 | S |
-| 4 | 체크·리뷰 댓글 → 에이전트 | 상태 표시 → 로그·스레드·한 번에 맡기기 | O:right-sidebar/checks-panel, O:pull-request-page | D:tasks.js, P:task-detail.js | M |
 | 5 | 구조화 채팅 여러 에이전트 | claude 만 → codex, 이후 ACP 계열 | M:native-chat, M:codex, M:acp | D:conv.js | L |
 | 6 | 세션 보관함 | 폴더별 목록 → 전체 횡단·본문 검색·다른 에이전트로 이어가기 | O:right-sidebar/ai-vault, M:ai-vault-search, O:agent-session-continuation | D:conv-store.js | M |
 | 7 | 워크스페이스 시작 | 새 작업 시트 → 이슈·PR·브랜치에서 시작, 셋업 스크립트, 진행 로그 | O:new-workspace, O:worktree-creation, M:workspace-hooks | P:new-task-sheet.js, D:tasks.js | M |
@@ -56,7 +53,6 @@
 |---|---|---|---|---|
 | 25 | 채팅 화면 | 포크·인용·`@`멘션·초안·도구 묶음·서브에이전트·생각 표시 | O:native-chat | P:conv-*.js, A:workspace/conv |
 | 26 | 터미널 | 검색·링크·붙여넣기·복구 | O:terminal-pane, O:terminal | P:pane.js, terminal-stream-v3.js |
-| 27 | diff·리뷰 | 합쳐 보기, 줄 메모, 범위 선택, 보내기 | O:diff-comments, O:editor/{diff,combined-diff} | P:review-view.js |
 | 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
 | 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
 | 30 | 작업 현황·오케스트레이션 | 보드·묶음·crew 띠·워커 멘션 | O:dashboard, O:activity, O:orchestration-crew | P:tasks-view.js, orch-view.js |
@@ -88,8 +84,8 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 6. 폰은 CodeMirror 5 → 6 으로 올린다(번들은 앱에 포함). PC 와 테마 토큰·단축 동작을 맞춘다.
 
 ## 7. 묶음과 순서
-- [x] **A 탐색·껍데기** 1, 23, 24, 34, 37(폰 홈·호스트 화면) — 2026-11-30 코드·자동 테스트까지. **사용자 화면 확인 전**(§8)
-- [ ] **B Git·리뷰** 2, 3, 4, 27 — 가장 큰 기능 공백
+- [x] **A 탐색·껍데기** 1, 23, 24, 34, 37(폰 홈·호스트 화면) — 2026-11-30 코드·자동 테스트·배포까지(화면 확인은 끝에 한꺼번에, §8)
+- [x] **B Git·리뷰** 2, 3, 4, 27 — 2026-11-30 코드·자동 테스트·배포까지(§8)
 - [ ] **C 채팅** 25, 5, 6, 37(폰 세션) — 안정성 체감
 - [ ] **D 일 시작** 7, 15, 30, 12(Linear 먼저)
 - [ ] **E 자동화·Computer Use** 8, 9 — 보안 설계 먼저
@@ -109,3 +105,13 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - 다른 묶음으로 넘긴 것: 메모리·세션 자원(17) · SSH 칸(20) · 계정 전환(13) · 상태별 묶기/보드(30) · 작업공간 재우기·여러 개 선택·부모자식(7·17) · 폰 탭 메뉴/빈 칸(37 세션, C) · Finder 열기(open_path 가 파일만 허용).
 - 새 문구는 한국어만 있다(다른 6개 언어는 한국어로 보인다) — 번역은 릴리스 전에 한 번에.
 - 이 묶음과 무관하게 예전부터 실패하는 PC 테스트: `emulator-crossimpl`(23)·`surface-sync`(1) — 에이전트 PC(VM) 제거 뒤 남은 검사. `npm test` 가 여기서 멈추므로 파일별로 돌려야 나머지가 보인다.
+### B (2026-11-30)
+- 데몬: `D:git-repo.js`(git.repo.* 저장소 동작) · `D:git-review.js`(git.note.* 메모, 초안, PR·체크·댓글, 에이전트에게 줄 글). 능력 `git.v1`. 디스패치는 `cpt-server.handleTaskRpc` 가 `git.repo.`/`git.note.` 을 git-repo 로 보낸다(git.commit 등 옛 `git.*` 는 작업용 그대로).
+- 새 메서드는 **네 곳**: 데몬 HANDLERS · back `TASK_RPC_OK`(+ test 표) · `P:tasks-api.js` · `A:services/taskService.ts`. `test/git-model.mjs` 가 앞의 셋을 대조한다. 구 데몬은 git.repo.state 를 BAD_PARAMS 로 거절 → 화면이 "PC 앱 업데이트" 로 바꿔 보인다.
+- 변이는 op: 8초 안에 끝나면 결과, 아니면 running → `git.repo.op {opId, waitMs}`. 같은 opId 는 다시 실행하지 않는다. 되돌리기 어려운 것은 `confirm:true` 없으면 데몬이 CONFIRM_REQUIRED.
+- 폐기·내 것/상대 것·하드 리셋은 사본을 `~/.codingpt/git-discarded/<id>` 에 7일 두고 `git.repo.discard.undo`(그 사이 바뀐 파일은 덮지 않는다).
+- 판정은 `P:git-model.js` 한 벌. 앱 `A:workspace/git/gitModel.ts` 는 **자동 복사본** — 고친 뒤 `node codingpt_pc/scripts/sync-git-model.mjs`.
+- 화면: PC `P:git-panel.js`(오른쪽 패널)·`git-diff-view.js`(가운데 합쳐 보기)·`git-checks.js`·`git-dialogs.js`(확인·에이전트에게 보내기 — 다른 묶음도 `sendToAgent` 를 쓸 수 있다). 앱 `A:workspace/git/*`(여는 곳 `gitUi.openGit`).
+- Orca 와 다르게 한 것: 폐기를 되돌릴 수 있음 · 브랜치 전환 때 변경이 겹치면 막는 대신 임시 보관을 묻는다 · stash 목록 · "봤음" 은 직접 켠다 · 초안은 도구 없이 빈 폴더에서(Orca 는 읽기 도구 허용).
+- 안 한 것: 덩어리(hunk) 단위 스테이지(Orca 에도 없음) · GitLab 등 다른 호스트(12) · PR 스택·반응(reaction)·댓글 편집/삭제 · 큰 커밋 그래프 화면의 열 조절 · 구문 강조(11 에디터 뒤) · 포크 PR 푸시 안내.
+- 리뷰 화면(`cpt review`)은 바뀐 글자 강조만 더했다. 승인/거절 구조는 그대로.

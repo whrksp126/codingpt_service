@@ -1183,6 +1183,16 @@ const TASK_RPC_OK = new Map([
   ['git.pr.create', 15000], ['git.pr.status', 30000], ['git.pr.merge', 15000], ['git.merge.local', 15000], ['git.gh.status', 15000],
   // F2 PR 후속(automation-design.md §4.3·§7.1) — task. 접두라 task.v1 게이트를 탄다(클라는 hostCaps 의 auto.v1 로 버튼 게이팅).
   ['task.run.fix', 15000], ['task.run.followup.dismiss', 15000],
+  // Git 패널(docs/orca-parity-plan.md §3 #2~4, 데몬 git-repo.js·git-review.js). 변이는 8초 안에 끝나거나 running 을 회신한다(op 폴링).
+  ['git.repo.state', 35000], ['git.repo.diff', 35000], ['git.repo.log', 25000], ['git.repo.commit.show', 25000], ['git.repo.branches', 20000],
+  ['git.repo.stashes', 15000], ['git.repo.blob', 20000], ['git.repo.op', 20000], ['git.repo.stage', 20000], ['git.repo.unstage', 20000],
+  ['git.repo.discard', 20000], ['git.repo.discard.undo', 20000], ['git.repo.commit', 20000], ['git.repo.commit.undo', 20000], ['git.repo.commit.action', 20000],
+  ['git.repo.push', 20000], ['git.repo.fetch', 20000], ['git.repo.pull', 20000], ['git.repo.sync', 20000], ['git.repo.checkout', 20000],
+  ['git.repo.branch.create', 20000], ['git.repo.branch.rename', 20000], ['git.repo.branch.delete', 20000], ['git.repo.merge', 20000],
+  ['git.repo.operation', 20000], ['git.repo.resolve', 20000], ['git.repo.stash', 20000], ['git.repo.init', 20000], ['git.repo.ignore', 20000],
+  ['git.repo.generate', 20000], ['git.repo.pr', 35000], ['git.repo.pr.check', 35000], ['git.repo.pr.create', 20000], ['git.repo.pr.action', 20000],
+  ['git.repo.pr.thread', 20000], ['git.repo.agentText', 35000],
+  ['git.note.list', 15000], ['git.note.save', 15000], ['git.note.remove', 15000], ['git.note.text', 15000],
 ]);
 //  daemonRelayService.callRpc 의 타임아웃 reject 문구(code 없음). 문구 비교는 이 한 곳뿐 — 릴레이는 무수정 원칙이라
 //  코드를 붙일 수 없어 여기서 TIMEOUT 으로 접는다. 문구가 바뀌면 task-route.test.js 가 깨진다(실제 릴레이로 검증).

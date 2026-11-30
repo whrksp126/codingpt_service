@@ -17,6 +17,7 @@ import { serializeReviewComments } from "./diff-parse.js";
 import * as D from "./diff-parse.js";
 import { createReview, renderReviewFile, renderReviewBar } from "./review-view.js";
 import * as V from "./tasks-view.js";
+import { addTaskButtons } from "./git-panel.js";
 import * as i18n from "./i18n/index.js";
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
@@ -357,6 +358,8 @@ function renderSelectedRun(host, hostId, task, run) {
       n.textContent = tt("prClosed");
       bar.append(n);
     }
+    // 그 작업 폴더의 Git 패널 — 스테이지·커밋·합쳐 보기·검사 로그·리뷰 스레드를 거기서 다룬다.
+    addTaskButtons(bar, run, (wsId) => V.openRunTerminal(wsId, null, { task: true }));
     bar.append(button("tv-btn ghost", tt("checkChanges"), () => loadDiff(hostId, task, run, { force: true })));
     if (want.has("discard")) bar.append(button("tv-btn ghost danger", tt("discard"), () => V.discardFlow(hostId, task, run), { disabled: locked, title: busyTitle }));
     wrap.append(bar);

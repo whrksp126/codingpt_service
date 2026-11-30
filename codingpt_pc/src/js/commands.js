@@ -30,6 +30,9 @@ export const COMMANDS = [
   //  ★ 2026-08-05: 옛 `실행` 묶음의 마지막 한 줄이었다(저장한 명령이 사라지면서 혼자 남음).
   //   한 줄짜리 묶음은 분류가 아니라 장식이라 `열기` 로 옮겼다 — 하는 일도 "열린 포트를 본다" 다.
   { id: "ws.ports", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
+  // Git 패널(변경·체크) — Orca 의 Source Control 과 같은 조합.
+  { id: "git.changes", key: "Mod+Shift+G", scope: "workspace", group: "open", pc: true, app: true, palette: true },
+  { id: "git.checks", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
 
   // ── 워크스페이스에 추가 ──
   { id: "ws.addTerminal", key: "Mod+T", scope: "workspace", group: "add", pc: true, app: true, palette: true },

@@ -236,6 +236,8 @@ registerCommands({
   "ws.addChat": () => addChatGated(),
   // 이것은 고르는 것이 목적이라 메뉴를 연다(헤더 [+] 와 같은 자리·같은 함수).
   "ws.ports": () => openWebviewMenu(),
+  "git.changes": () => import("./git-panel.js").then((m) => m.toggleGitPanel("changes")),
+  "git.checks": () => import("./git-panel.js").then((m) => m.toggleGitPanel("checks")),
 
   "tab.reopen": () => reopenClosedTab(),
   "pane.splitRight": () => S.splitFocused("h", "terminal"),

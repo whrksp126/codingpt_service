@@ -73,6 +73,8 @@ export const PALETTE_TEXT = {
       "ws.addEmulator": "모바일 화면 추가",
       "ws.addChat": "채팅 추가",
       "ws.ports": "열린 포트 보기",
+      "git.changes": "Git 변경 보기",
+      "git.checks": "PR·검사 보기",
       "tab.reopen": "닫은 탭 다시 열기",
       "pane.splitRight": "오른쪽으로 나누기",
       "pane.splitDown": "아래로 나누기",

@@ -25,10 +25,21 @@ export const TASK_TIMEOUTS = Object.freeze({
   "git.pr.create": 15000, "git.pr.status": 30000, "git.pr.merge": 15000, "git.merge.local": 15000, "git.gh.status": 15000,
   // PR 후속(automation-design §4.3·§7.1) — back TASK_RPC_OK 추가 2줄과 같다.
   "task.run.fix": 15000, "task.run.followup.dismiss": 15000,
+  // Git 패널(데몬 git-repo.js·git-review.js) — back TASK_RPC_OK 와 같은 값.
+  "git.repo.state": 35000, "git.repo.diff": 35000, "git.repo.log": 25000, "git.repo.commit.show": 25000, "git.repo.branches": 20000,
+  "git.repo.stashes": 15000, "git.repo.blob": 20000, "git.repo.op": 20000, "git.repo.stage": 20000, "git.repo.unstage": 20000,
+  "git.repo.discard": 20000, "git.repo.discard.undo": 20000, "git.repo.commit": 20000, "git.repo.commit.undo": 20000,
+  "git.repo.commit.action": 20000, "git.repo.push": 20000, "git.repo.fetch": 20000, "git.repo.pull": 20000, "git.repo.sync": 20000,
+  "git.repo.checkout": 20000, "git.repo.branch.create": 20000, "git.repo.branch.rename": 20000, "git.repo.branch.delete": 20000,
+  "git.repo.merge": 20000, "git.repo.operation": 20000, "git.repo.resolve": 20000, "git.repo.stash": 20000, "git.repo.init": 20000,
+  "git.repo.ignore": 20000, "git.repo.generate": 20000, "git.repo.pr": 35000, "git.repo.pr.check": 35000, "git.repo.pr.create": 20000,
+  "git.repo.pr.action": 20000, "git.repo.pr.thread": 20000, "git.repo.agentText": 35000, "git.note.list": 15000, "git.note.save": 15000,
+  "git.note.remove": 15000, "git.note.text": 15000,
 });
 
 /** 읽기 — 실패 시 1회 재시도 가능(§3.2). 나머지는 전부 변이이며 재시도하지 않는다(opId 재전송은 호출부 몫). */
-export const TASK_READS = new Set(["task.list", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status"]);
+export const TASK_READS = new Set(["task.list", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status",
+  "git.repo.state", "git.repo.diff", "git.repo.log", "git.repo.commit.show", "git.repo.branches", "git.repo.stashes", "git.repo.blob", "git.repo.op", "git.repo.pr", "git.repo.pr.check", "git.repo.agentText", "git.note.list", "git.note.text"]);
 
 /** 평문 폴백이 허용되는 봉인 실패 코드 = back SEALED_STRUCTURAL ∪ {E2EE_NO_ENVELOPE, E2EE_BAD_METHOD} ∪ 구 데몬 코드. */
 export const SEALED_FALLBACK_CODES = new Set([

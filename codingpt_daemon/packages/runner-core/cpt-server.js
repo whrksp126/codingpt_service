@@ -452,6 +452,12 @@ function wireTasks() {
 
 // task.*/git.* 디스패치 — 로컬 소켓(PC 앱 task_local)·릴레이(control.dispatchRpc)·봉인 경로 공통.
 function handleTaskRpc(method, params) {
+  // Git 패널(일반 폴더 포함)은 작업 상태기계와 무관하다 — git-repo.js 가 전담한다.
+  if (method.startsWith('git.repo.') || method.startsWith('git.note.')) {
+    const repo = lazyMod('./git-repo');
+    if (!repo) return Promise.reject(Object.assign(new Error('이 데몬은 Git 패널을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'GIT_UNSUPPORTED' }));
+    return repo.handle(method, params || {});
+  }
   const lib = lazyMod('./tasks');
   if (!lib || typeof lib.rpc !== 'function') {
     return Promise.reject(Object.assign(new Error('이 데몬은 작업 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'TASKS_DISABLED' }));

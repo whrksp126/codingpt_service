@@ -1,0 +1,7 @@
+// git-model.js → 앱 gitModel.ts (첫 구분선 아래를 글자 그대로). 앱 쪽은 타입 검사를 끄고 쓴다(gitTypes.ts 가 타입을 준다).
+import fs from "node:fs";
+const src = new URL("../src/js/git-model.js", import.meta.url);
+const dst = new URL("../../../codingpt_app/src/workspace/git/gitModel.ts", import.meta.url);
+const s = fs.readFileSync(src, "utf8");
+const body = s.slice(s.indexOf("// ── 공용"));
+fs.writeFileSync(dst, `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/git-model.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${body}`);

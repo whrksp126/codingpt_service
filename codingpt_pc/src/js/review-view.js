@@ -16,6 +16,7 @@ import { basename } from "./path-utils.js";
 import { tx } from "./text/index.js";
 import { REVIEW_TEXT } from "./text/review.js";
 import * as D from "./diff-parse.js";
+import { pairLines, changedRange } from "./git-model.js";
 import * as i18n from './i18n/index.js';
 import { tt } from "./text/tasks.js";
 
@@ -133,6 +134,9 @@ export function renderReviewFile(host, state, onChange) {
 
     const body = document.createElement("div");
     body.className = "rv-lines";
+    // 짝지은 지운 줄·더한 줄에서 달라진 조각만 더 진하게(합쳐 보기와 같은 규칙).
+    const mate = new Map();
+    for (const p of pairLines(h.lines)) if (p.left && p.right && p.left !== p.right) { mate.set(p.left, p.right); mate.set(p.right, p.left); }
     h.lines.forEach((ln, li) => {
       const row = document.createElement("div");
       row.className = "rv-line rv-" + ln.type;
@@ -140,7 +144,7 @@ export function renderReviewFile(host, state, onChange) {
       row.innerHTML =
         `<span class="rv-no">${no == null ? "" : no}</span>`
         + `<span class="rv-sign">${ln.type === "add" ? "+" : ln.type === "del" ? "−" : " "}</span>`
-        + `<span class="rv-text">${esc(ln.text) || "&nbsp;"}</span>`;
+        + `<span class="rv-text">${lineHtml(ln, mate.get(ln))}</span>`;
       if (D.isCommentable(ln)) {
         const add = document.createElement("button");
         add.className = "rv-line-comment";
@@ -169,6 +173,13 @@ export function renderReviewFile(host, state, onChange) {
     t.textContent = T.truncated;
     host.appendChild(t);
   }
+}
+
+function lineHtml(ln, mate) {
+  const r = !mate ? null : ln.type === "del" ? changedRange(ln.text, mate.text) : changedRange(mate.text, ln.text);
+  if (!r) return esc(ln.text) || "&nbsp;";
+  const [a, z] = ln.type === "del" ? r[0] : r[1];
+  return esc(ln.text.slice(0, a)) + (z > a ? `<b>${esc(ln.text.slice(a, z))}</b>` : "") + esc(ln.text.slice(z));
 }
 
 function commentRow(c, state, host, onChange) {
