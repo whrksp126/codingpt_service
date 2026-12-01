@@ -1652,7 +1652,13 @@ function roleOfSession(tsession) {
   return { worker: d ? { dispatchId: d.id, runId: d.runId, taskId: d.taskId } : null, coordinatorOf: runs.map((r) => r.id) };
 }
 
-module.exports = { issuesLib, launchPrompted,
+/** 워커 터미널 → 그 일을 시킨 코디네이터의 터미널(없으면 null). */
+function coordinatorOf(tsession) {
+  const d = workerDispatchOf(tsession);
+  const run = d && load().runs.find((r) => r.id === d.runId);
+  return run && run.coordinator ? run.coordinator.tsession || null : null;
+}
+module.exports = { issuesLib, launchPrompted, coordinatorOf,
   configure, start, rpc, roleOfSession, quietSession, buildPreamble, permissionArgs,
   deps: () => inj, waitAgentLive,   // agent-control.js 가 같은 실행·입력·관찰 경로를 쓴다
   ERROR_CODES, MESSAGE_TYPES, WS_STATUSES, DEFAULT_LIMITS, USER_METHODS, METHODS: Object.keys(METHODS),

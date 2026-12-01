@@ -14,8 +14,9 @@ import { createTaskApi, parseCodedError, TaskError, hostCaps, isLocalHostId } fr
 
 /** back AUTO_RPC_OK 의 타임아웃(§7.1) — 클라 HTTP 타임아웃은 여기에 +5s. */
 export const AUTO_TIMEOUTS = Object.freeze({
-  "auto.list": 15000, "auto.get": 15000, "auto.validate": 15000, "auto.create": 15000, "auto.update": 15000, "auto.remove": 15000,
-  "auto.pause": 15000, "auto.resume": 15000, "auto.pauseAll": 15000, "auto.runNow": 15000, "auto.log": 15000,
+  "auto.list": 15000, "auto.get": 15000, "auto.validate": 15000, "auto.create": 20000, "auto.update": 20000, "auto.remove": 15000,
+  "auto.pause": 15000, "auto.resume": 15000, "auto.pauseAll": 15000, "auto.runNow": 20000, "auto.runs": 15000, "auto.run": 15000, "auto.stop": 20000,
+  "computer.status": 20000, "computer.set": 15000, "computer.stop": 15000, "computer.resume": 15000, "computer.permission": 15000, "computer.apps": 30000,
   "dispatch.catalog": 30000, "dispatch.plan": 15000, "dispatch.get": 15000,
   "power.status": 15000, "power.set": 15000, "power.setup": 15000,
 });
@@ -89,6 +90,8 @@ export async function powerEvent(kind) {
 //  null = 모름(아직 조회 전·오프라인). 모르면 시도한다(구 데몬이면 BAD_PARAMS/UNKNOWN 으로 실패가 드러난다).
 const capOf = (host, cap) => { const c = hostCaps(host); return c == null ? null : c.includes(cap); };
 export function hostHasDispatch(host) { return capOf(host, "dispatch.v1"); }
+export function hostHasAuto(host) { return capOf(host, "auto.v1"); }
+export function hostHasComputer(host) { return capOf(host, "computer.v1"); }
 export function hostHasPower(host) { return capOf(host, "power.v1"); }
 
 // ── 깨어 있음(runner_status.awake, §6.6) — back 이 hello/runner_busy 로 받은 불리언을 팬아웃·리플레이한다 ─────

@@ -351,7 +351,7 @@ pub async fn orch_local(cmd: String, args: serde_json::Value) -> Result<serde_js
 //  울타리 = method 접두 3종. `power.event` 는 여기서 받지 않는다 — 잠자기/깨어남 통지는 이 PC 의 앱만 보낼 수
 //  있는 로컬 전용 명령이라(§6.4) 봉인·릴레이 경로에 실리면 안 되고, 전용 커맨드 power_local 로만 간다.
 fn auto_family(m: &str) -> bool {
-    (m.starts_with("auto.") || m.starts_with("dispatch.") || m.starts_with("power.")) && m != "power.event"
+    (m.starts_with("auto.") || m.starts_with("computer.") || m.starts_with("dispatch.") || m.starts_with("power.")) && m != "power.event"
 }
 
 #[tauri::command]

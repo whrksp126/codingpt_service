@@ -20,6 +20,9 @@ const { SERVER_CAPS, computeServerCaps } = require('../config/caps');
 
 // 설계 §7.1 표 그대로(복사본 — 서버 표가 바뀌면 여기서 깨져야 한다. 바꾸려면 설계 문서 먼저, §13).
 const DESIGN_TABLE = [
+  ['auto.list', 15000], ['auto.get', 15000], ['auto.validate', 15000], ['auto.create', 20000], ['auto.update', 20000], ['auto.remove', 15000],
+  ['auto.pause', 15000], ['auto.resume', 15000], ['auto.pauseAll', 15000], ['auto.runNow', 20000], ['auto.runs', 15000], ['auto.run', 15000], ['auto.stop', 20000],
+  ['computer.status', 20000], ['computer.set', 15000], ['computer.stop', 15000], ['computer.resume', 15000], ['computer.permission', 15000], ['computer.apps', 30000],
   ['dispatch.catalog', 30000], ['dispatch.plan', 15000], ['dispatch.get', 15000],
   ['power.status', 15000], ['power.set', 15000], ['power.setup', 15000],
 ];
@@ -65,7 +68,7 @@ test('허용 메서드는 표의 타임아웃으로 그 PC 까지 가고 params 
 });
 
 test('미허용 메서드 → 400, 데몬에 가지 않는다(power.event 는 로컬 전용)', async () => {
-  for (const method of ['', 'power.event', 'auto', 'auto.unknown', 'task.list', 'fs.read', 'dispatch.run', 'AUTO.LIST', 'auto.list ', undefined]) {
+  for (const method of ['', 'power.event', 'computer.act', 'computer.info', 'auto', 'auto.unknown', 'task.list', 'fs.read', 'dispatch.run', 'AUTO.LIST', 'auto.list ', undefined]) {
     const { res, calls } = await callAuto({ method, params: {} });
     assert.strictEqual(res.statusCode, 400, String(method));
     assert.strictEqual(res.body.message, '허용되지 않은 명령입니다.');

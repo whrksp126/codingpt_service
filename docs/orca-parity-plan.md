@@ -28,8 +28,6 @@
 
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
-| 8 | Automations(일반) | 봇 전용 → 저장소 단위 예약·실행 기록·템플릿. 봇 스케줄러 재사용, 11-09 에 뺀 이유(qa_round 메모리)를 먼저 읽을 것 | O:automations, M:automations | B:services/botService.js, P:automations-model.js | L |
-| 9 | Computer Use | 없음 → **이 Mac 을 직접** 조작(VM 없음). 접근성 트리·클릭·입력·화면, 권한 안내, 앱별 허용, 즉시 중지 | M:computer, native/computer-use-macos, skills/orca-computer-use | 신규 `cpt computer` | L |
 | 10 | 플러그인 | 없음 → Orca 플러그인 형식 호환(§5) | O:plugins, M:plugins, docs/reference/plugin-manifest.md | 신규 | L |
 | 11 | 에디터 | CodeMirror 5 → PC Monaco · 폰 CodeMirror 6(§6) | O:editor, O:right-sidebar/search | P:ide.js, A:workspace/IdeBody.tsx | L |
 | 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
@@ -82,7 +80,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **B Git·리뷰** 2, 3, 4, 27 — 2026-11-30 코드·자동 테스트·배포까지(§8)
 - [x] **C 채팅** 25, 5, 6, 37(폰 세션) — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [x] **D 일 시작** 7, 15, 30, 12(Linear), 37(폰 새 작업) — 2026-12-01 코드·자동 테스트·배포까지(§8). GitLab·Jira 는 표 12 에 남음
-- [ ] **E 자동화·Computer Use** 8, 9 — 보안 설계 먼저
+- [x] **E 자동화·Computer Use** 8, 9 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/automation-computer-design.md`
 - [ ] **F 설정·계정·정리** 32, 33, 13, 17, 14
 - [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
 - [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
@@ -133,3 +131,15 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - **확인하지 못한 것**: 화면·실기 전부, Linear 실제 연결(키가 없어 모의 응답으로만), PR 에서 시작의 실제 fetch, 빠른 명령의 실제 입력.
 - 안 한 것: 있는 브랜치를 그대로 체크아웃해 시작(정리할 때 사용자 브랜치를 지울 위험 — 설계 필요) · 에이전트 없는 빈 작업 폴더 · 부모 작업공간 · sparse checkout · 체크아웃 퍼센트 · 끝날 때 도는 archive 스크립트 · 새 작업에 파일 첨부 · 활동(activity) 화면 · 보드 카드에서 바로 답하기 · 채팅 코디네이터의 워커 띠 · 폰에서 워커를 가리켜 말하기 · 빠른 명령 단축키·검색 · Linear 여러 워크스페이스·새 이슈·프로젝트·커스텀 뷰 · GitHub 이슈 댓글.
 - 새 문구는 한국어만 있다.
+### E (2026-12-01)
+- 정본 설계(보안 포함) = `codingpt_daemon/docs/automation-computer-design.md`. 옛 `automation-design.md` 의 auto.* 절(트리거 6종·템플릿 문법)은 쓰지 않는다 — 새로 썼다. 사용자 결정 4가지는 그 문서 머리.
+- 데몬: `D:automations.js`(+되살린 `cron.js`) · `D:computer.js`·`computer-tree.js`. 능력 `auto.v1`·`computer.v1`. **네 곳 규칙(task.*)이 아니라 자동화 번들 배선**: back `AUTO_RPC_OK`(+`test/auto-route.test.js` 표) · `P:automations-api.js` 타임아웃 · 앱 `automationService.ts`(+`__tests__/automationService.test.ts`) · Rust `cptsock.rs auto_family`. 킬스위치 서버 `AUTOMATIONS_ENABLED=0`/`COMPUTER_ENABLED=0`, 데몬 `CPT_AUTOMATIONS=0`/`CPT_COMPUTER=0`.
+- 자동화: `automations.json`(v2)·`automation-runs.json`(자동화당 50). 새 작업 폴더는 `tasks.internalCreate(origin automation)`, 이 폴더는 `orch.launchPrompted`. 끝남 판정은 15초 폴링(작업 상태 / 터미널 probe). 끝날 때 터미널 화면 8KB 를 출력으로 남긴다.
+- 루프·예약 실행 판정 = `cpt-server automationRunOf(tsession)`: 실행 터미널 → 작업 origin → 에이전트가 연 터미널(inherit) → 오케스트레이션 코디네이터를 거슬러 본다. 좌표 없는 호출(채팅)은 도는 실행 중 가장 조인 것.
+- Computer Use: 헬퍼 = `codingpt_pc/src-tauri/native/computer-use`(Orca Swift 코드, MIT `LICENSE.orca`). `bundle-sidecar.sh` 4f 가 `swift build` 로 만들고 서명해 `resources/daemon/CodingPT Computer Use.app` 에 넣는다(번들 id `com.ghmate.codingpt.computer-use` — **바꾸면 사용자가 준 권한이 사라진다**). `open -n -g` 로 띄워 권한 주체가 헬퍼 자신이 되게 했다(Orca 는 직접 spawn). 상대 확인은 감사 토큰 + 팀 서명.
+- 차단 앱 목록은 두 곳(`computer.js BLOCKED`, `BlockedApps.swift`)을 같이 고친다.
+- 화면 판정 한 벌 = `P:auto-model.js`, 앱 `A:workspace/auto/autoModel.ts` 는 자동 복사본(`scripts/sync-git-model.mjs`). PC `automations-view.js`(사이드바 행·장소)·`computer-settings.js`(설정 > Computer Use, 상태바 조각). 앱 `auto/{AutoHost,ComputerCard,autoApi}`.
+- Orca 와 다르게 한 것: 일정은 rrule 대신 cron(프리셋은 같다) · Computer Use 에 켜기/멈춤/⌃⌥⌘Esc/기록/예약 실행 앱 목록을 더함 · 차단 목록을 넓힘(Orca 는 암호 앱만) · 자동화 실행을 화면에서 멈출 수 있음.
+- **확인하지 못한 것**: 화면·실기 전부. 헬퍼의 실제 권한 허용·앱 조작·⌃⌥⌘Esc·서명된 빌드에서의 상대 확인(Swift 빌드와 순수 판정 테스트만 했다). 자동화의 실제 예약 실행(모의 시계로만).
+- 안 한 것: 자동화의 채팅(surface=chat) 실행 · 토큰/비용 집계(13) · 추가 에이전트 인자 · 외부 예약 관리자(cron/launchd) 목록 · 여러 PC 를 한 표에(고른 PC 만) · 실행 기록 필터·페이지 · 이벤트 트리거(커밋·이슈·PR — 옛 자동화에 있었음) · Computer Use 의 Windows/Linux · 폰 사이드바·태블릿의 자동화 행(태블릿은 팔레트로 연다) · 남은 화면 띠를 워크스페이스 안에도(폰은 홈 피드와 PC 설정).
+- 새 문구는 한국어만 있다. 작업 화면의 새 문구가 다른 언어 카탈로그에 없어 PC `i18n-crossimpl` 1건이 실패한다(D 때부터).

@@ -1111,7 +1111,8 @@ const handlers = {
 
   // 자동화 번들 변경 통지(automation-design §2.3) — 데몬 broadcast. 전부 반드시 ok 로 회신(executor 무응답 = UI_TIMEOUT).
   //  automations.changed {host, ids, reason} → 그 host 의 auto.list(300ms 디바운스, 상세가 보는 항목이면 auto.get 도).
-  "automations.changed": async () => ({ ok: true }), // 자동화 제거(2026-11) — 구 데몬의 통지에 응답만
+  "automations.changed": async (p) => { (await import("./automations-view.js")).onAutomationsChanged(p || {}); return { ok: true }; },
+  "computer.changed": async (p) => { (await import("./computer-settings.js")).onComputerChanged(p || {}); return { ok: true }; },
   //  dispatch.changed {host, planId} → 열린 한 줄 지시 시트가 그 계획을 즉시 다시 받는다(2초 폴링을 기다리지 않는다).
   "dispatch.changed": async (p) => {
     const m = await import("./dispatch-sheet.js");

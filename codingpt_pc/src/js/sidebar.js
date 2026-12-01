@@ -11,12 +11,13 @@ import lan from "./lan.js";
 import { tasksIcon, dashboard, dashboardRows, scopedDashboard, needsInputPerHost, agentName, openTasksDashboard, openRunTerminal, findTask, prLine } from "./tasks-view.js";
 import { buildSidebarTasks } from "./sidebar-tasks.js";
 import { isLocalHostId, hostHasTasks, serverHasTasks } from "./tasks-api.js";
-import { taskNotifTarget, pcNotifTarget } from "./notifications.js";
-import { hostAwake } from "./automations-api.js";
+import { taskNotifTarget, pcNotifTarget, autoNotifTarget } from "./notifications.js";
+import { hostAwake, hostHasAuto } from "./automations-api.js";
 import { at } from "./text/automations.js";
 import { tt } from "./text/tasks.js";
 import { runsForCwd, noteFor, visibleWorkers, attentionCount, sessionTree, shortAgo, inWorktree, worktreeGroups } from "./orch-model.js";
 import { agentGlyphHtml } from "./agent-glyph.js";
+import { openAutomations, automationsCount } from "./automations-view.js";
 import { openIssues, issuesOpenCount, issuesProviders } from "./issues-view.js";
 import { openChannels, botsForSidebar, openNewBot } from "./channels-view.js";
 import { orchSnapshot, openOrchSheet, openWorkerTerminal } from "./orch-view.js";
@@ -118,6 +119,8 @@ export function jumpToNotification(n) {
     closeNotif();
     return;
   }
+  const atgt = autoNotifTarget(n);
+  if (atgt) { openAutomations(atgt); closeNotif(); return; }
   // PC 잠자기·끊김(pc_sleeping·pc_disconnected) → 그 PC 의 진행 현황(§6.5 deeplink codingpt://tasks?host=).
   const ptgt = pcNotifTarget(n);
   if (ptgt) {
@@ -322,7 +325,7 @@ export function updateSidebar() {
   const devices = S.pcDevices();
   const activeDev = S.activeDeviceId();
   list.appendChild(navRow(icons.lcSearch({ size: 15 }), i18n.t('검색'), bindings()["palette.open"] ? formatCombo(bindings()["palette.open"], IS_APPLE) : "", () => import("./palette.js").then((m) => m.openPalette()).catch(() => {})));
-  if (devices.length) list.appendChild(issuesRow());
+  if (devices.length) { list.appendChild(issuesRow()); if (hostHasAuto(S.activeDeviceId()) !== false) list.appendChild(automationsRow()); }
 
   // ── 봇 ──
   const bots = botsForSidebar();
@@ -553,6 +556,15 @@ function issuesRow() {
   row.innerHTML = `<span class="pc-ic">${icons.tasksList({ size: 15 })}</span><span class="pc-nm">Tasks</span>` +
     provs.map((p) => (icons[p] ? `<span class="is-prov" title="${escapeHtml(p)}">${icons[p]({ size: 13 })}</span>` : "")).join("") + (n ? `<span class="wsr-badge">${n}</span>` : "");
   row.addEventListener("click", () => { if (state.view !== "issues") openIssues(); });
+  return row;
+}
+/** 사이드바 `자동화 [n]` 행 — 배지 = 지금 도는(또는 답을 기다리는) 실행 수. */
+function automationsRow() {
+  const n = automationsCount(S.activeDeviceId());
+  const row = document.createElement("button");
+  row.className = "pc-row" + (state.view === "automations" ? " active" : "");
+  row.innerHTML = `<span class="pc-ic">${icons.calendarClock({ size: 15 })}</span><span class="pc-nm">${escapeHtml(i18n.t("자동화"))}</span>` + (n ? `<span class="wsr-badge">${n}</span>` : "");
+  row.addEventListener("click", () => { if (state.view !== "automations") openAutomations(); });
   return row;
 }
 function openPcSettings(hid) {

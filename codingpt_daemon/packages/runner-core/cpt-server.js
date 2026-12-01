@@ -535,6 +535,20 @@ function wireAutomationBundle() {
       // fs.readHead(rel, max) — S2 가 fs.js 에 추가 전용으로 넣는다(없으면 README 없이 카탈로그).
       fsRead: (...a) => { if (typeof fsLib.readHead !== 'function') throw new Error('readHead 없음'); return fsLib.readHead(...a); },
     })],
+    ['./automations', () => {
+      wireOrch();
+      const target = (cwd, tid) => ptyLib.termSession(ptyLib.sessionForCwd(typeof cwd === 'string' ? cwd : '').session, tid);
+      return {
+        ...common, notify: notifyAutomationsChanged, tasks: tasksLib, probe: orchProbe, chatInput: (a) => chatInput(a),
+        serverCaps: () => (control && typeof control.serverCaps === 'function' ? control.serverCaps() : []),
+        keys: async ({ cwd, tid, keys }) => termBackend.sendKeys(target(cwd, tid), { keys }),
+        read: async ({ cwd, tid, lines }) => String(await termBackend.capture(target(cwd, tid), { lines, join: true })),
+      };
+    }],
+    ['./computer', () => ({
+      log, notify: notifyComputerChanged, automationOf: automationRunOf,
+      serverCaps: () => (control && typeof control.serverCaps === 'function' ? control.serverCaps() : []),
+    })],
     ['./power', () => ({
       ...common, notify: notifyPowerChanged, tasks: tasksLib,
       sendControl: (frame) => (control && typeof control.send === 'function' ? control.send(frame) : false),
@@ -554,7 +568,7 @@ function wireAutomationBundle() {
 
 // auto.*/dispatch.*/power.* 디스패치 — 로컬 소켓(PC 앱 auto_local/power_local·cpt CLI)·릴레이(control.dispatchRpc)·
 //  봉인 경로 공통. meta.via = 'relay'|'local'|'cli', meta.createdBy = 소켓 에이전트 게이트가 채운 생성자(auto.create).
-const AUTO_FAMILY = { dispatch: './dispatch', power: './power' };
+const AUTO_FAMILY = { auto: './automations', computer: './computer', dispatch: './dispatch', power: './power' };
 function handleAutoRpc(method, params, meta) {
   const fam = String(method || '').split('.')[0];
   const mod = AUTO_FAMILY[fam];
@@ -696,8 +710,40 @@ function taskRunByTsession(tsession) {
 
 // 소켓 경로. PC 앱(auto_local/power_local)은 ctx 없이 보낸다 — 사람 UI 라 task.* 처럼 게이트 밖.
 //  cpt CLI 는 항상 ctx 를 싣는다 → auto.* 는 컨텍스트 게이트(assertCptContext) + 에이전트 게이트를 먼저 통과한다.
+// 이 터미널이 (직접, 또는 오케스트레이션 워커로) 도는 자동화 실행의 것인가. 터미널 좌표가 없는 호출(채팅)은 도는 실행이 있으면
+//  그중 가장 조인 것으로 본다 — 좌표를 지워 "예약 실행" 판정을 벗어나지 못하게.
+function automationRunOf(ts) {
+  const lib = lazyMod('./automations');
+  if (!lib || typeof lib.runOfTsession !== 'function') return null;
+  if (!ts) return lib.strictestLive();
+  const orchLib = lazyMod('./orch');
+  let cur = ts;
+  for (let i = 0; i < 6 && cur; i++) {
+    const r = lib.runOfTsession(cur);
+    if (r) return r;
+    cur = orchLib && typeof orchLib.coordinatorOf === 'function' ? orchLib.coordinatorOf(cur) : null;
+  }
+  return null;
+}
+const AUTO_GROW = new Set(['auto.create', 'auto.update', 'auto.resume', 'auto.runNow']);
+const AUTO_CLI = new Set([...AUTO_GROW, 'auto.list', 'auto.get', 'auto.validate', 'auto.pause', 'auto.runs', 'auto.run', 'auto.stop', 'auto.remove']);
 async function handleAutoSocket(cmd, req) {
   const args = req.args || {};
+  if (req.ctx && /^(auto|computer)\./.test(cmd)) {
+    const resolved = await resolveCtx(req.ctx);
+    await assertCptContext(cmd, req.ctx, resolved);
+    const ts = req.ctx.tmux && typeof req.ctx.tmux.session === 'string' ? req.ctx.tmux.session : '';
+    if (cmd.startsWith('computer.')) return handleAutoRpc(cmd, args, { via: 'cli', tsession: ts });
+    if (!AUTO_CLI.has(cmd)) throw Object.assign(new Error('이 동작은 앱·PC 화면에서만 할 수 있습니다'), { code: 'FORBIDDEN' });
+    const meta = { via: 'cli' };
+    if (AUTO_GROW.has(cmd)) {
+      if (automationRunOf(ts)) throw Object.assign(new Error('자동화가 시작한 에이전트는 자동화를 만들거나 고칠 수 없습니다'), { code: 'AUTO_LOOP' });
+      let agent = null;
+      try { agent = require('./agent-state').attachmentOf(ts).agent || null; } catch (_) { agent = null; }
+      meta.createdBy = { kind: 'agent', agent };
+    }
+    return handleAutoRpc(cmd, args, meta);
+  }
   //  via 는 ctx 유무로만 정한다 — cpt CLI(ctx 있음)가 power.event 같은 앱 전용 명령을 흉내 내지 못하게.
   return handleAutoRpc(cmd, args, { via: req.ctx ? 'cli' : 'local' });
 }
@@ -731,6 +777,8 @@ try { require('./emulator').setOnBooted(followBootedEmulator); } catch (_) { /* 
 // dispatch.changed {host, planId} — dispatch.js 는 notify({ids:[planId], reason}) 로 부른다(겹치면 마지막 planId + ids 합집합).
 const notifyDispatchChanged = coalescedNotifier('dispatch.changed',
   (host, cur) => ({ host, planId: cur.extra.planId != null ? cur.extra.planId : ([...cur.ids].pop() || null), ids: [...cur.ids], reason: cur.reason }));
+const notifyAutomationsChanged = coalescedNotifier('automations.changed', (host, cur) => ({ host, ids: [...cur.ids], reason: cur.reason }));
+const notifyComputerChanged = coalescedNotifier('computer.changed', (host, cur) => ({ host, reason: cur.reason }));
 const notifyPowerChanged = coalescedNotifier('power.changed', (host, cur) => ({ host, reason: cur.reason }));
 
 // tasks.changed 브로드캐스트(§2.8) — 300ms 코얼레싱. host 를 싣는 이유: back 은 발신 데몬 id 를 붙이지 않는다.
@@ -1126,7 +1174,7 @@ async function dispatch(req, conn) {
   //  cpt CLI 에 공개하는 것은 CAPABILITIES 의 task.list/task.get 뿐이다(쓰기는 사람 UI 만).
   if (cmd.startsWith('task.') || cmd.startsWith('git.')) return handleTaskRpc(cmd, req.args || {}, { local: true });
   // dispatch.*·power.* 는 PC 앱 로컬 커맨드 전용(게이트 밖, task.* 와 동일). 자동화(auto.*)는 2026-11 제거.
-  if (/^(dispatch|power)\./.test(cmd)) return handleAutoSocket(cmd, req);
+  if (/^(auto|computer|dispatch|power)\./.test(cmd)) return handleAutoSocket(cmd, req);
   // 오케스트레이션(docs/orchestration-design.md) — 에이전트(cpt CLI)는 터미널 좌표로, PC 앱은 사람 권한으로.
   if (cmd.startsWith('orch.')) return handleOrchSocket(cmd, req, conn);
   // 열린 포트 목록(2026-08-04) — PC 앱이 back 을 왕복하지 않고 바로 묻는 길.
@@ -1238,6 +1286,8 @@ async function dispatch(req, conn) {
         await termBackend.rename(termName(r.index), String(args.name)).catch(() => {});
         r.name = String(args.name);
       }
+      // 자동화가 시작한 에이전트가 연 터미널도 그 실행의 것으로 본다(Computer Use·AUTO_LOOP 판정).
+      try { require('./automations').inherit(termName(r.index), req.ctx && req.ctx.tmux && req.ctx.tmux.session); } catch (_) { /* 꺼짐 */ }
       notifyPoolChanged();
       return r;
     }
@@ -2359,6 +2409,9 @@ const CAPABILITIES = [
   //  탭까지 해 보는 것이 이 기능의 값이다(승인·자기주입 같은 "사람만 해야 하는 일"이 아니다).
   //  `emulator.ax` = 화면을 글자로 읽기. 스크린샷을 눈으로 보고 좌표를 찍는 것보다 정확하고,
   //   무엇보다 **틀렸을 때 틀렸다고 말할 수 있다**(못 찾은 라벨은 오류다 — 조용한 실패가 아니다).
+  // 자동화·Computer Use — 켜기/전체 멈춤 해제는 비공개(에이전트가 스스로 풀지 못하게). 설계 docs/automation-computer-design.md.
+  'auto.list', 'auto.get', 'auto.create', 'auto.update', 'auto.remove', 'auto.pause', 'auto.resume', 'auto.runNow', 'auto.runs', 'auto.run', 'auto.stop', 'auto.validate',
+  'computer.info', 'computer.act',
   'emulator.list', 'emulator.boot', 'emulator.shutdown', 'emulator.frame', 'emulator.input', 'emulator.openUrl', 'emulator.ax',
   //  화면에 띄우기 — 프리뷰/IDE 와 같은 급으로 연다(사용자가 보고 있는 기기 1곳).
   'ui.emulatorOpen', 'ui.emulatorClose',

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>ko</string>
+  <key>CFBundleExecutable</key><string>cpt-computer-use</string>
+  <key>CFBundleIdentifier</key><string>com.ghmate.codingpt.computer-use</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleName</key><string>CodingPT Computer Use</string>
+  <key>CFBundleDisplayName</key><string>CodingPT Computer Use</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSAccessibilityUsageDescription</key><string>부탁할 때 에이전트가 이 Mac 의 앱을 읽고 조작하려면 손쉬운 사용 권한이 필요합니다.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>부탁할 때 에이전트가 앱 창의 모습을 보려면 화면 기록 권한이 필요합니다.</string>
+</dict>
+</plist>

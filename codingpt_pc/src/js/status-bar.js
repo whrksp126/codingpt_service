@@ -10,6 +10,7 @@ import { escapeHtml } from "./chat-md.js";
 import { dashboard, scopedDashboard, needsInputPerHost, openTasksDashboard, agentName } from "./tasks-view.js";
 import { showPopupMenu, refreshWsMeta } from "./sidebar.js";
 import { collapseChips, usageTone as tone } from "./status-density.js";
+import { computerChip, stopComputer, onComputerStatus } from "./computer-settings.js";
 import * as i18n from "./i18n/index.js";
 
 const POLL_MS = 60000;
@@ -31,11 +32,15 @@ export function mountStatusBar(root) {
     const b = e.target.closest("button[data-a]");
     if (!b) return;
     const a = b.dataset.a;
+    if (a === "computer-stop") return void stopComputer(host());
+    if (a === "computer") return void import("./settings.js").then((m) => m.openSettingsSection("computer"));
     if (a === "refresh") void load(true);
     else if (a === "tasks") openTasksDashboard();
     else { e.stopPropagation(); togglePop(b, a); }
   });
   el.addEventListener("contextmenu", (e) => { e.preventDefault(); closePop(); visibilityMenu(e.clientX, e.clientY); });
+  onComputerStatus(() => draw());
+  setInterval(() => { if (el && el.querySelector("[data-a=computer-stop]")) draw(); }, 15000);   // 조작이 멎으면 표시를 내린다
   document.addEventListener("pointerdown", (e) => { if (pop && !pop.el.contains(e.target) && !e.target.closest(".stb-btn[data-a]")) closePop(); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pop) { e.stopPropagation(); closePop(); } }, true);
   subscribe(() => updateStatusBar());
@@ -92,7 +97,7 @@ function draw(force) {
   const on = devs.filter((d) => d.online !== false).length;
   const nPorts = portGroups().reduce((n, g) => n + g.ports.length, 0);
   const agents = usageAgents();
-  const next = JSON.stringify([h, agents, v && v.err, busy, counts.needs_input, counts.working, dev && dev.name, devs.map((d) => [d.id, d.name, d.online]), nPorts, [...hidden], i18n.getLang?.()]);
+  const next = JSON.stringify([computerChip(h), h, agents, v && v.err, busy, counts.needs_input, counts.working, dev && dev.name, devs.map((d) => [d.id, d.name, d.online]), nPorts, [...hidden], i18n.getLang?.()]);
   if (!force && next === sig) return;
   sig = next;
   const chips = agents.map((a) => {
@@ -108,6 +113,7 @@ function draw(force) {
       ${chips ? `<button type="button" class="stb-btn stb-ref${busy ? " spin" : ""}" data-a="refresh" title="${escapeHtml(t('사용량 새로고침'))}">${icons.refresh({ size: 11 })}</button>` : ""}
     </div>
     <div class="stb-right">
+      ${computerChip(h)}
       ${counts.needs_input ? `<button type="button" class="stb-btn" data-a="tasks" title="${escapeHtml(t('입력 대기 {n}', { n: counts.needs_input }))}"><span class="stb-dot"></span><span class="stb-tx">${escapeHtml(t('입력 대기'))}</span><b>${counts.needs_input}</b></button>` : ""}
       ${counts.working ? `<button type="button" class="stb-btn" data-a="tasks" title="${escapeHtml(t('작업 중 {n}', { n: counts.working }))}">${icons.terminal({ size: 12 })}<span class="stb-tx">${escapeHtml(t('작업 중'))}</span><b>${counts.working}</b></button>` : ""}
       ${show("ports") ? `<button type="button" class="stb-btn" data-a="ports" title="${escapeHtml(t('열린 포트 {n}개', { n: nPorts }))}">${icons.globe({ size: 12 })}<span class="stb-tx">${escapeHtml(t('포트'))}</span>${nPorts ? `<b>${nPorts}</b>` : ""}</button>` : ""}

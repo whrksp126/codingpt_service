@@ -238,7 +238,7 @@ ok(paletteRows.length >= 12, `팔레트에 실제로 보이는 명령이 ${palet
 {
   const pcRow = (id) => pcCmd.all.find((r) => r[0] === id);
   const d = pcText.PALETTE_TEXT.ko.cmd;
-  ok(!pcRow('automations.open'), 'automations.open 제거(2026-11 자동화 기능 삭제)');
+  ok(JSON.stringify(pcRow('automations.open')) === JSON.stringify(['automations.open', null, 'global', 'view', true, true, true]), 'PC 표 automations.open');
   ok(JSON.stringify(pcRow('dispatch.open')) === JSON.stringify(['dispatch.open', 'Mod+Alt+I', 'global', 'add', true, true, true]),
     'PC 표 dispatch.open(⌘⌥I, 전역, 양 플랫폼)', JSON.stringify(pcRow('dispatch.open')));
   ok(d['dispatch.open'] === '한 줄 지시', '팔레트 라벨 = 한 줄 지시');

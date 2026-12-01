@@ -9,6 +9,7 @@ description: >-
   `cpt ide`, `cpt review`
   ("diff 보여줘", "리뷰해줘"); mobile apps → `cpt emulator` ("앱에서 확인해줘"); splitting work across agents → `cpt orch`
   ("병렬로", "나눠서 시켜", `/orch`); issues → `cpt issue`;
+  recurring/scheduled agent runs → `cpt auto` ("매일", "매주", "예약"); driving a Mac app window → `cpt computer`;
   progress and notifications → `cpt notify`, `cpt ws set`. Run `cpt skills get index`
   first, then `cpt skills get <topic>` for the feature you need.
 ---

@@ -440,7 +440,7 @@ const HELP = `cpt - CodingPT 를 유닉스 소켓으로 조작 (터미널 안의
 
   # 스킬 가이드 (AI 용 전체 사용법 — 이 CLI 로 무엇을 할 수 있는지)
   skills get index                      무엇을 할 수 있는가 — 할 일 → 주제 표(먼저 읽는다)
-  skills list                           주제 목록(preview·browser·ide·emulator·agent·external·orch·tasks·issue·workspace·terminal·layout·basics)
+  skills list                           주제 목록(preview·browser·ide·emulator·agent·external·orch·tasks·issue·auto·computer·workspace·terminal·layout·basics)
   skills get <주제>                      그 기능의 안내서(버전 일치) · skills get all = 전부
 
 옵션: --json (원본 JSON 출력), --on <기기> (화면 조작/브라우저를 특정 기기로 — 이름 부분일치·#id·pc/mobile),
@@ -625,6 +625,8 @@ async function main() {
         return out(r, flags, arr.map((m) => `${m.online ? '●' : '○'} ${m.name}${m.current ? ' (이 PC)' : ''}  #${m.id}`).join('\n') || '(PC 없음)');
       }
       case 'issue': return issueCommand(c2, rest, flags);
+      case 'auto': return autoCommand(c2, rest, flags);
+      case 'computer': return computerCommand(c2, rest, flags);
       case 'devices': {
         // 접속 중인 화면(기기) 목록 — --on <기기> 타겟 지정 재료. ● = 지금 활성(executor).
         const r = await request('ui.devices', {});
@@ -1437,6 +1439,65 @@ async function issueCommand(sub, rest, flags) {
   }
 }
 
+// ── 자동화 · Computer Use ───────────────────────────────────────────────────────
+async function autoCommand(c2, rest, flags) {
+  const f = (k) => (typeof flags[k] === 'string' ? flags[k] : undefined);
+  const id = rest[0] || f('id');
+  const draft = () => {
+    const d = {};
+    for (const k of ['name', 'prompt', 'agent', 'model', 'base']) if (f(k) !== undefined) d[k] = f(k);
+    if (f('prompt-file')) d.prompt = fs.readFileSync(f('prompt-file'), 'utf8');
+    if (f('repo')) d.repo = path.relative(os.homedir(), path.resolve(f('repo')));
+    if (f('cron') || f('tz')) d.schedule = { ...(f('cron') ? { cron: f('cron') } : {}), ...(f('tz') ? { tz: f('tz') } : {}) };
+    if (f('mode')) d.mode = f('mode');
+    if (f('grace')) d.graceMin = Number(f('grace'));
+    if (f('precheck') !== undefined) d.precheck = { command: f('precheck'), timeoutSec: Number(f('precheck-timeout')) || 60 };
+    if (flags.reuse === true) d.reuse = true;
+    if (f('setup')) d.setup = f('setup');
+    return d;
+  };
+  switch (c2) {
+    case 'list': case undefined: return printJson(await request('auto.list', {}));
+    case 'show': return printJson(await request('auto.get', { id }));
+    case 'create': {
+      const d = draft();
+      if (!d.repo) d.repo = path.relative(os.homedir(), process.cwd());
+      if (!d.agent) d.agent = 'claude';
+      return printJson(await request('auto.create', { draft: d }));
+    }
+    case 'edit': return printJson(await request('auto.update', { id, patch: draft() }));
+    case 'pause': case 'resume': return printJson(await request('auto.' + c2, { id }));
+    case 'run': return printJson(await request('auto.runNow', { id }));
+    case 'runs': return printJson(await request('auto.runs', { id, limit: f('limit') }));
+    case 'log': return printJson(await request('auto.run', { runId: id }));
+    case 'stop': return printJson(await request('auto.stop', { runId: id }));
+    case 'remove': return printJson(await request('auto.remove', { id, confirm: flags.yes === true }));
+    default:
+      process.stderr.write('사용법: cpt auto <list|show|create|edit|pause|resume|run|runs|log|stop|remove>\n전체 가이드: cpt skills get auto\n');
+      process.exitCode = 2; return undefined;
+  }
+}
+const COMPUTER_METHODS = { 'list-apps': 'listApps', 'list-windows': 'listWindows', 'get-app-state': 'getAppState', capabilities: 'handshake', click: 'click', 'perform-secondary-action': 'performSecondaryAction', 'set-value': 'setValue', 'type-text': 'typeText', 'press-key': 'pressKey', hotkey: 'hotkey', 'paste-text': 'pasteText', scroll: 'scroll', drag: 'drag' };
+async function computerCommand(c2, rest, flags) {
+  if (c2 === 'permissions' || c2 === 'status' || c2 == null) return printJson(await request('computer.info', {}, { timeoutMs: 20000 }));
+  const method = COMPUTER_METHODS[c2];
+  if (!method) {
+    process.stderr.write('사용법: cpt computer <status|list-apps|list-windows|get-app-state|click|set-value|type-text|press-key|hotkey|paste-text|scroll|drag|perform-secondary-action>\n전체 가이드: cpt skills get computer\n');
+    process.exitCode = 2; return undefined;
+  }
+  const params = {};
+  const num = { 'window-id': 'windowId', 'window-index': 'windowIndex', 'element-index': 'elementIndex', 'from-element-index': 'fromElementIndex', 'to-element-index': 'toElementIndex', x: 'x', y: 'y', 'from-x': 'fromX', 'from-y': 'fromY', 'to-x': 'toX', 'to-y': 'toY', 'click-count': 'clickCount', pages: 'pages' };
+  for (const [k, v] of Object.entries(num)) if (flags[k] != null) params[v] = Number(flags[k]);
+  const s = { app: 'app', text: 'text', value: 'value', key: 'key', modifiers: 'modifiers', 'mouse-button': 'mouseButton', direction: 'direction', action: 'action' };
+  for (const [k, v] of Object.entries(s)) if (typeof flags[k] === 'string') params[v] = flags[k];
+  if (flags['text-stdin']) params.text = fs.readFileSync(0, 'utf8');
+  if (flags['value-stdin']) params.value = fs.readFileSync(0, 'utf8');
+  if (flags['no-screenshot']) params.noScreenshot = true;
+  if (flags['restore-window']) params.restoreWindow = true;
+  const opts = { fullTree: !!flags['full-tree'], query: typeof flags.query === 'string' ? flags.query : undefined, maxElements: flags['max-elements'] ? Number(flags['max-elements']) : undefined };
+  return printJson(await request('computer.act', { method, params, opts }, { timeoutMs: 90000 }));
+}
+
 // ── 안내서(기능별 파일) ─────────────────────────────────────────────────────────
 //  한 파일에 다 넣지 않는다(2026-10-07): 인덱스(`index` — 할 일 → 주제 표)만 늘 보이게 하고, 에이전트는 쓸 기능의
 //  안내서만 골라 읽는다. 파일 = `cpt-cli/guides/<주제>.md`. 인덱스는 CodingPT 터미널의 세션 시작 때 자동으로도 들어간다(session-context).
@@ -1452,6 +1513,8 @@ const GUIDE_TOPICS = [
   ['orch', '여러 에이전트에게 나눠 맡기고 결과 받기(오케스트레이션)'],
   ['tasks', '일 하나를 다른 에이전트에게 전용 브랜치로 넘기기'],
   ['issue', '할 일 적어 두기 · 이슈로 시작하기'],
+  ['auto', '정해진 때에 에이전트를 시작하는 자동화 만들기·고치기'],
+  ['computer', '이 Mac 의 앱 창을 읽고 조작하기(Computer Use)'],
   ['workspace', '워크스페이스 관리 · 진행 상황 한 줄 · 알림'],
   ['terminal', '다른 터미널 실행·읽기'],
   ['layout', '화면 배치(pane 나누기·옮기기)'],

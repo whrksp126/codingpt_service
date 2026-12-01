@@ -236,6 +236,33 @@ if [[ "$TARGET" == darwin-* ]]; then
   fi
 fi
 
+if [[ "$TARGET" == darwin-* ]]; then
+  # 4f. CodingPT Computer Use.app — 에이전트가 이 Mac 의 앱을 쓰는 헬퍼(손쉬운 사용·화면 기록 권한을 이 앱만 받는다).
+  #  Orca(MIT)의 네이티브 헬퍼를 가져온 것 — native/computer-use/LICENSE.orca 를 함께 넣는다. 없으면 기능만 꺼진다.
+  CU_SRC="$PC_DIR/src-tauri/native/computer-use"
+  CU_APP="$OUT/CodingPT Computer Use.app"
+  rm -rf "$CU_APP"
+  if [ -d "$CU_SRC" ] && command -v swift >/dev/null 2>&1; then
+    swift build -c release --build-system native --package-path "$CU_SRC"
+    mkdir -p "$CU_APP/Contents/MacOS" "$CU_APP/Contents/Resources"
+    cp "$(swift build -c release --build-system native --package-path "$CU_SRC" --show-bin-path)/CptComputerUse" "$CU_APP/Contents/MacOS/cpt-computer-use"
+    cp "$CU_SRC/Info.plist" "$CU_APP/Contents/Info.plist"
+    cp "$PC_DIR/src-tauri/icons/icon.icns" "$CU_APP/Contents/Resources/AppIcon.icns"
+    cp "$CU_SRC/LICENSE.orca" "$CU_APP/Contents/Resources/LICENSE.orca"
+    chmod 755 "$CU_APP/Contents/MacOS/cpt-computer-use"
+    if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+      codesign --force --timestamp --options runtime --sign "$CODESIGN_IDENTITY" "$CU_APP"
+      codesign --verify --strict "$CU_APP"
+    else
+      codesign -f -s - "$CU_APP" >/dev/null 2>&1 || true
+    fi
+    echo "▸ Computer Use 헬퍼 번들 완료 → $CU_APP"
+  else
+    [ "${CPT_RELEASE:-}" = "1" ] && { echo "✗ swift 없음 — Computer Use 헬퍼를 만들 수 없다" >&2; exit 1; }
+    echo "⚠ swift 없음 — Computer Use 는 꺼진다" >&2
+  fi
+fi
+
 # ── 5) 사이드카 코드 서명(mac, CODESIGN_IDENTITY 설정 시) ───────────
 # 공증 통과를 위해 중첩된 실행/네이티브 코드(node 바이너리 + *.node)를 모두 하드닝 런타임으로 서명.
 #  Tauri 는 바깥 .app 만 서명하므로 Resources 안의 node/.node 는 여기서 미리 서명한다(복사돼도 서명 유지).

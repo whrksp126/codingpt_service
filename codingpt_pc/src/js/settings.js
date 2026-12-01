@@ -28,6 +28,7 @@ import {
 } from "./theme.js";
 import { IS_WINDOWS } from "./shortcuts.js";
 import * as i18n from './i18n/index.js';
+import { renderComputerSettings } from "./computer-settings.js";
 import { renderPowerCard } from "./power-settings.js";
 import { renderExternalKeys } from "./external-keys.js";
 import { at } from "./text/automations.js";
@@ -66,6 +67,7 @@ const NAV = [
   //   한자리에 모은다. 처음엔 채팅 모드를 `에이전트` 화면에 얹었는데, 베타가 늘면 각 화면에 흩어져
   //   "이건 정식인가 실험인가"를 화면마다 다시 판단해야 한다. 1항목짜리 **그룹**을 만들지 말라는
   //   기존 규율은 지킨다 — 새 그룹이 아니라 `앱` 그룹의 항목이다.
+  { key: "computer", label: "Computer Use", group: "앱", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
   { key: "lab", label: "실험실", group: "앱", icon: "flask", keywords: "베타 beta 실험 experimental 미리보기 신기능" },
   { key: "about", label: "앱 정보", group: "앱", icon: "info", keywords: "버전 업데이트" },
 ];
@@ -168,7 +170,7 @@ function renderSection(force) {
   //  예전엔 설정이 열려 있는 동안 모든 emit(에이전트 상태 push·리컨실러 등)이 섹션 innerHTML 을
   //  통째로 재생성했다 — 열어 둔 드롭다운이 닫히고, 입력 중이던 코드가 지워지고, document 클릭
   //  리스너가 누적됐다. 라이브 값이 필요한 섹션(connection/mobile/기본)은 각자 가드가 있다.
-  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter"];
+  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer"];
   if (!force && BUILD_ONCE.includes(section) && contentEl.dataset.sec === section) return;
   contentEl.dataset.sec = section;
   if (section === "connection") {
@@ -209,6 +211,9 @@ function renderSection(force) {
   } else if (section === "external") {
     contentEl.innerHTML = "";
     renderExternalKeys(contentEl);
+  } else if (section === "computer") {
+    contentEl.innerHTML = "<div></div>";
+    renderComputerSettings(contentEl.firstChild);
   } else if (section === "lab") {
     contentEl.innerHTML = LAB_FEATURES.length ? `
       <div class="sm-card2">

@@ -1230,11 +1230,14 @@ async function taskRpc(req, res) {
 //  · power.event 는 표에 **없다**(로컬 소켓 전용 — 원격 기기가 PC 의 잠자기를 주장할 이유 없음, 부록 Z-13).
 //  · 킬스위치는 method 접두별 cap: auto→auto.v1, dispatch→dispatch.v1, power→power.v1 — 없으면 403 {code:'<FAM>_DISABLED'}.
 const AUTO_RPC_OK = new Map([
-  // auto.* 는 자동화 기능 제거(2026-11)로 뺐다.
+  ['auto.list', 15000], ['auto.get', 15000], ['auto.validate', 15000], ['auto.create', 20000], ['auto.update', 20000], ['auto.remove', 15000],
+  ['auto.pause', 15000], ['auto.resume', 15000], ['auto.pauseAll', 15000], ['auto.runNow', 20000], ['auto.runs', 15000], ['auto.run', 15000], ['auto.stop', 20000],
+  // computer.* 는 사람의 켜기·끄기·멈춤만 — 조작(computer.act)은 그 PC 의 터미널에서만이라 표에 없다(automation-computer-design.md).
+  ['computer.status', 20000], ['computer.set', 15000], ['computer.stop', 15000], ['computer.resume', 15000], ['computer.permission', 15000], ['computer.apps', 30000],
   ['dispatch.catalog', 30000], ['dispatch.plan', 15000], ['dispatch.get', 15000],
   ['power.status', 15000], ['power.set', 15000], ['power.setup', 15000],
 ]);
-const AUTO_FAMILY_CAP = { dispatch: 'dispatch.v1', power: 'power.v1' };
+const AUTO_FAMILY_CAP = { auto: 'auto.v1', computer: 'computer.v1', dispatch: 'dispatch.v1', power: 'power.v1' };
 async function autoRpc(req, res) {
   try {
     const b = req.body || {};
