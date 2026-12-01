@@ -173,3 +173,8 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - **확인하지 못한 것**: 화면·실기 전부. 특히 Slack 앱 만들기·설치·받기·답장의 실제 왕복(가짜 응답으로만), GitHub·Linear 의 실제 부르기와 답장, 서버 ext.* 로 별도 대화를 열고 끝을 읽는 흐름, ssh 호스트 키 받기(특히 ProxyJump), 리눅스 설치 전체(npm 컴파일·연결·서비스), 헤드리스 서버가 기기로 보이는 모양, 공유 HTML 이 실제 브라우저에서 격리되는 것(헤더만 확인).
 - 안 한 것: 공유 여러 개 골라 거두기·팀 공유·비밀번호 · 이미지·PDF 공유 · Slack 사람 찾기 목록(ID 입력 또는 부른 뒤 허락) · 스레드에서 멘션 없이 이어 말하기 · 부른 글의 첨부 · GitLab/Discord · SSH 포트 포워딩 화면·파일 전송·설정 편집 · 헤드리스 자동 업데이트(설정에서 직접) · Windows 의 known_hosts 확인.
 - 새 문구는 한국어만 있다.
+### 실기 수정 1 (2026-12-02, PC 0.1.441 · 앱 0.4.51)
+- 파일 표면(surface kind=ide)의 `openPath` 는 **홈 기준이 정본**. 폰 레이아웃은 작업 폴더 기준이라 `ideRelIn`/`ideHomePath`(WorkspaceShellContext)로 오갈 때 바꾼다. PC 는 `idePathIn`(surface-sync)으로 구 앱의 작업 폴더 기준도 받는다.
+- 데몬 `fs.watch` 는 루트마다 하나(최대 4, 3분 동안 다시 등록 없으면 닫음). 폰은 보는 파일을 4초마다 견준다(감시 실패 대비). 동시 편집 합치기는 없다(마지막 저장).
+- 스크롤바는 `scrollbars.js` 가 겹쳐 그린다 — 네이티브 막대는 숨김(CodeMirror 5 제외). 새 화면에서 막대 자리를 따로 빼지 않는다.
+- 실행 취소: 글상자는 `attachEditableUndo`, 보통 입력칸은 `main.js` 가 문서 전체에 건다. 제 기록을 쓰는 칸은 `data-own-undo`. 캐럿을 코드로 옮기면 `revealCaret`.
