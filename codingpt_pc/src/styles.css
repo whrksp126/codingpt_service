@@ -4670,3 +4670,42 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .dict-ic { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: var(--text3); }
 .dict-pill.ready .dict-ic { color: var(--error); box-shadow: 0 0 0 calc(var(--lv, 0) * 6px) color-mix(in srgb, var(--error) 25%, transparent); }
 .dict-t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+
+/* ── 공유·바깥에서 부르기·SSH(묶음 I) ── */
+.ide-share { right: 44px; }
+.ide-share.alone { right: 12px; }
+.sh-facts { display: grid; gap: 6px; margin: 10px 0; font-size: 12px; }
+.sh-facts > div { display: flex; gap: 12px; }
+.sh-facts span { flex: 0 0 96px; color: var(--text3); }
+.sh-facts b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.sh-warn { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border-ctrl); border-radius: var(--r-sm); font-size: 12px; color: var(--warn); }
+.sh-link { display: flex; align-items: center; gap: 2px; margin-top: 10px; }
+.sh-link code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text2); user-select: text; }
+.sh-row { display: flex; align-items: center; gap: 12px; min-height: 53px; border-bottom: 1px solid var(--border); }
+.sh-row.off { opacity: .55; }
+.sh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sh-main b { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-main span, .sh-row em { font-size: 11px; color: var(--text3); font-style: normal; }
+.sh-acts { display: flex; }
+.ou-h { margin: 14px 0 6px; font-size: 11px; color: var(--text3); }
+.ou-row { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 12px; }
+.ou-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ou-row em, .ou-title em { font-style: normal; color: var(--text3); font-size: 11px; }
+.ou-card { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 8px); }
+.ou-title { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+.ou-list { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px; }
+.ou-list .tk-label { flex: 0 0 100%; }
+.ou-chip { height: 22px; padding: 0 8px; border: 1px solid var(--border-ctrl); border-radius: 11px; background: transparent; color: var(--text2); font-size: 11px; }
+.ou-chip:hover { background: var(--hover); }
+.ou-steps { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.7; }
+.ss-bar { display: flex; gap: 8px; margin-bottom: 8px; }
+.ss-bar .tk-input { flex: 1; }
+.ss-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ss-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ss-main b { font-size: 13px; font-weight: 500; }
+.ss-main em { font-size: 11px; color: var(--text3); font-style: normal; }
+.ss-st { font-size: 12px; color: var(--text2); }
+.ss-st.changed, .ss-st.revoked { color: var(--error); }
+.ss-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.ss-detail, .ss-log { margin: 4px 0; padding: 8px; border-radius: var(--r-sm); background: var(--elevated2); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ss-log { max-height: 320px; overflow: auto; }

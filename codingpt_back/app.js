@@ -182,6 +182,7 @@ const startServer = async () => {
       .then((n) => { if (n) console.log(`[channel] AI 진행 ${n}개 다시 따라감`); })
       .catch((e) => console.warn('[channel] resume 실패:', e.message));
     // 봇 스케줄(요일+시각 자동화) — setInterval 30초
+    try { require('./services/shareService').start(); } catch (e) { console.warn('[share] 시작 실패:', e.message); }
     try { require('./services/botService').start(); } catch (e) { console.warn('[bot] 스케줄러 시작 실패:', e.message); }
 
     // 구독 갱신 / 크레딧 만료 스위퍼 (cron 없이 setInterval)

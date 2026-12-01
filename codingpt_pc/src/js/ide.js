@@ -10,6 +10,8 @@ import { termTargetAt, shq, insertIntoTerminal } from "./os-drop.js";
 import { basename, dirname, joinPath, splitSegs } from "./path-utils.js";
 import * as PV from "./preview-kind.js";
 import * as PVV from "./preview-views.js";
+import { openShare, shareable } from "./share-ui.js";
+import { state as appState } from "./state.js";
 import { editorFor } from "./plugins/plugin-runtime.js";
 import { PluginFrame } from "./plugins/plugin-frame.js";
 import * as RV from "./review-view.js";
@@ -47,6 +49,7 @@ function syncGlobalDirty() {
   api.setIdeDirty(flag).catch(() => { /* 구 버전 브리지 등 — 가드 없이 기존 동작 */ });
 }
 
+const shareHost = () => (appState.daemon && appState.daemon.deviceId != null ? Number(appState.daemon.deviceId) : null);
 export class IdeView {
   constructor(localPath, body, opts = {}) {
     this.root = (localPath || "").replace(/\/+$/, "");
@@ -172,11 +175,15 @@ export class IdeView {
     g.modeBtn.type = "button";
     g._modeGlyph = "";
     g.modeBtn.addEventListener("click", (e) => { e.stopPropagation(); this._togglePreviewMode(g); });
+    g.shareBtn = document.createElement("button");
+    g.shareBtn.className = "ide-mode-toggle ide-share hidden"; g.shareBtn.type = "button";
+    g.shareBtn.title = i18n.t("링크로 공유"); g.shareBtn.innerHTML = icons.link({ size: 15 });
+    g.shareBtn.addEventListener("click", (e) => { e.stopPropagation(); const f = g.open[g.active]; if (f) this._share(f.path, f.dirty); });
     // 플러그인 편집기 자리 — 틀(iframe)은 다시 붙이면 새로 읽히므로 미리보기처럼 지웠다 그리지 않는다.
     g.pluginHost = document.createElement("div");
     g.pluginHost.className = "ide-plugin";
     g.pluginHost.style.display = "none";
-    g.wrap.append(g.tabsBar, g.editorHost, g.previewHost, g.pluginHost, g.empty, g.modeBtn);
+    g.wrap.append(g.tabsBar, g.editorHost, g.previewHost, g.pluginHost, g.empty, g.modeBtn, g.shareBtn);
     g.ed = new Editor(g.editorHost, {
       save: () => this.save(),
       focus: () => this._setActiveGroup(g.id),
@@ -1087,11 +1094,18 @@ export class IdeView {
    *  · 상태를 색으로 칠하지 않는다(accent = 상태 신호 전용) — 글리프 교체로만 표현한다.
    *  · 글리프는 **실제로 바뀔 때만** 다시 쓴다(매번 쓰면 클릭이 죽는다).
    */
+  /** 링크로 공유 — 디스크에 저장된 내용의 사본(확인 창을 거친다). */
+  _share(path, dirty) {
+    if (dirty) { import("./git-dialogs.js").then((m) => m.toast(i18n.t("저장하지 않은 변경이 있어요. 저장한 뒤 공유해 주세요"))); return; }
+    void openShare({ path, host: this.fs.remote ? this.fs.hostDeviceId : (shareHost() || 0), label: path.startsWith(this.root + "/") ? `${baseName(this.root)} · ${path.slice(this.root.length + 1)}` : path, read: () => this.fs.fsRead(path) });
+  }
   _syncPreviewToggle(group) {
     const b = group.modeBtn;
     if (!b) return;
     const f = group.open[group.active];
     const on = this._canToggle(f);
+    group.shareBtn.classList.toggle("hidden", !(f && !f.review && shareable(f.path)));
+    group.shareBtn.classList.toggle("alone", !on);
     b.classList.toggle("hidden", !on);
     if (!on) return;
     const raw = f.plug ? f.plug.off : f.asText;
@@ -1455,6 +1469,7 @@ export class IdeView {
     }
     items.push([i18n.t('새 파일'), () => this._startCreate(dirTarget, false)]);
     items.push([i18n.t('새 폴더'), () => this._startCreate(dirTarget, true)]);
+    if (!n.dir && many < 2 && shareable(n.path)) items.push([i18n.t('링크로 공유'), () => this._share ? this._share(n.path) : void openShare({ path: n.path, host: this.fs.remote ? this.fs.hostDeviceId : (shareHost() || 0), label: n.path, read: () => this.fs.fsRead(n.path) })]);
     if (!this.fs.remote) items.push([i18n.t('Finder에서 보기'), () => this._reveal(n)]);
     if (n.dir && many < 2) {
       items.push([i18n.t('폴더에서 찾기'), () => this._findIn(n.path)]);

@@ -162,6 +162,7 @@ for (const [err, want, retries, label] of [
   "git.note.remove": 15000, "git.note.text": 15000,
   "task.sources": 30000, "task.setup.get": 15000, "task.setup.save": 15000, "task.run.setup": 15000, "task.run.log": 15000, "task.quick.list": 15000, "task.quick.save": 15000, "task.quick.remove": 15000, "task.quick.run": 30000, "task.linear.status": 15000, "task.linear.detail": 20000, "task.linear.update": 20000, "task.linear.comment": 20000, "task.linear.scope": 15000,
   // 플러그인(plugins.js)
+  "task.outside.status": 20000, "task.outside.slack.forget": 20000, "task.ssh.list": 15000, "task.ssh.add": 15000, "task.ssh.remove": 15000, "task.ssh.restore": 15000, "task.ssh.check": 60000, "task.ssh.trust": 90000, "task.ssh.open": 30000, "task.ssh.plan": 40000, "task.ssh.install": 45000, "task.ssh.op": 15000, "task.ssh.service": 60000, "task.ssh.uninstall": 45000,
   "task.notes.list": 15000, "task.notes.save": 15000, "task.notes.remove": 15000, "task.skill.list": 20000, "task.skill.get": 15000, "task.skill.remove": 20000,
   "task.plugin.catalog": 35000, "task.plugin.inspect": 30000, "task.plugin.install": 30000, "task.plugin.set": 20000, "task.plugin.remove": 20000, "task.plugin.list": 20000, "task.plugin.data": 20000, "task.plugin.file": 20000, "task.plugin.storage": 15000,
   // 계정·사용 통계·정리(manage.js)

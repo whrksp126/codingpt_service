@@ -133,6 +133,25 @@ async function cmdPairClaim() {
   process.stdout.write(JSON.stringify({ paired: true, deviceId }));
 }
 
+// 헤드리스 서버 설치(ssh-hosts.js) — 세션을 열어 code 만 알려 주고(비밀값은 이 프로세스 안에만) 승인될 때까지 기다린다.
+async function cmdPairWait() {
+  const serverUrl = (argValue('--server') || DEFAULT_SERVER).replace(/\/+$/, '');
+  const post = async (p, body) => { const r = await fetch(`${serverUrl}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || String(r.status)); return j; };
+  const line = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+  const s = await post('/api/daemon/pair/session', { deviceName: os.hostname().replace(/\.local$/, ''), platform: process.platform, daemonVersion: VERSION, machineId: configLib.machineId() });
+  line({ code: s.code, deepLink: s.deepLink, expiresAt: s.expiresAt });
+  const until = s.expiresAt ? Date.parse(s.expiresAt) : Date.now() + 600000;
+  while (Date.now() < until) {
+    await new Promise((ok) => setTimeout(ok, 2500));
+    let b; try { b = await post('/api/daemon/pair/claim', { code: s.code, sessionSecret: s.sessionSecret }); } catch (e) { if (/fetch failed|ECONN|ETIMEDOUT/.test(String(e))) continue; throw e; }
+    if (b.pending) continue;
+    configLib.save({ serverUrl, deviceId: b.deviceId, deviceToken: b.deviceToken, deviceName: os.hostname().replace(/\.local$/, '') });
+    line({ paired: true, deviceId: b.deviceId });
+    return;
+  }
+  line({ error: '승인 시간이 지났습니다' }); process.exit(1);
+}
+
 function cmdRun() {
   const config = configLib.load();
   if (!config || !config.deviceToken) {
@@ -191,6 +210,7 @@ const cmd = process.argv[2];
     case 'pair': await cmdPair(); break;
     case 'pair-session': await cmdPairSession(); break;
     case 'pair-claim': await cmdPairClaim(); break;
+    case 'pair-wait': await cmdPairWait(); break;
     case 'run': cmdRun(); break;
     case 'status': cmdStatus(); break;
     case 'setup': cmdSetup(); break;

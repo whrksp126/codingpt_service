@@ -35,6 +35,8 @@ import { at } from "./text/automations.js";
 import { searchSettings, GUIDE_STEPS } from "./manage-model.js";
 import { renderDictation } from "./dictation.js";
 import { renderSkills } from "./skills-view.js";
+import { renderShares } from "./share-ui.js";
+import { renderSsh } from "./ssh-view.js";
 import { renderPlugins } from "./plugins/plugins-view.js";
 import { renderAccounts, renderUsage, renderCleanup, renderResources, renderGuide, renderRepo, hostBar, scopeHost, guideFacts, guideLast } from "./manage-view.js";
 import { agentsRemote, isLocalHostId } from "./tasks-api.js";
@@ -76,6 +78,8 @@ const NAV = [
   { key: "connection", label: "계정", group: "계정 및 기기", icon: "verified", keywords: "프로필 닉네임 로그인 암호화 PC 기기 로그아웃 탈퇴" },
   { key: "mobile", label: "연결", group: "계정 및 기기", icon: "smartphone", keywords: "휴대폰 태블릿 모바일 Android iOS QR 인증 코드" },
   { key: "supporter", label: "Supporter", group: "계정 및 기기", icon: "sun", keywords: "후원 구독 결제 플랜 관리 4900" },
+  { key: "shares", label: "공유한 파일", group: "계정 및 기기", icon: "link", keywords: "링크 공유 아티팩트 artifact share HTML Markdown 거두기" },
+  { key: "ssh", label: "SSH 호스트", group: "PC", icon: "globe", keywords: "ssh 원격 서버 remote headless 헤드리스 리눅스 linux" },
   { key: "cleanup", label: "정리·디스크", group: "PC", icon: "trash", keywords: "용량 worktree 작업 폴더 지우기 디스크 disk cleanup space" },
   { key: "resources", label: "터미널 자원", group: "PC", icon: "list", keywords: "메모리 memory CPU 프로세스 세션" },
   { key: "system", label: "시스템", group: "PC", icon: "monitor", keywords: "자동 실행 시작 로그인 권한 다운로드 데스크탑 문서 폴더 접근 깨어 있기" },
@@ -90,6 +94,8 @@ const ENTRIES = {
   usage: [["하루 사용량", "날마다 쓴 토큰"], ["모델", "모델별 토큰"], ["토큰 구성", "입력·출력·캐시"]],
   appearance: [["언어", "앱에 표시되는 언어예요."], ["테마", "시스템 설정을 따르거나 라이트·다크"], ["인터페이스 글꼴", ""], ["코드·터미널 글꼴", ""], ["터미널 스타일", ""], ["새 편집기", "Monaco 이전 편집기 CodeMirror"], ["긴 줄 바꿈", "word wrap"], ["미니맵", "minimap"]],
   dictation: [["받아쓰기", "말한 글을 초점이 있는 곳에"]],
+  shares: [["공유한 파일", "링크로 공유한 HTML·Markdown"]],
+  ssh: [["호스트 더하기", "사용자@주소"]],
   skills: [["스킬", "에이전트가 읽는 SKILL.md"]],
   plugins: [["색과 아이콘", "설치한 테마 고르기"], ["플러그인 찾기", "목록에서 설치"]],
   notifications: [["알림 권한", ""], ["알림음", ""], ["일이 끝났을 때", ""], ["답이나 승인이 필요할 때", ""], ["터미널 알림", "벨 · 프로그램이 보낸 알림"], ["보고 있을 때는 알리지 않기", ""]],
@@ -163,7 +169,7 @@ export function updateSettings() {
   root.classList.toggle("hidden", !show);
   if (!show) {
     opened = false;
-    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "dictation"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
+    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
     stopWebLogin();
     closeAgentPanels();   // 설치 패널의 xterm/PTY 스트림 정리(닫힌 화면이 스트림을 붙들지 않게)
     // 단축키 화면이 keydown 을 물고 있으면 설정을 닫아도 앱이 먹통이다.
@@ -290,12 +296,14 @@ function renderSection(force) {
       ensureAccountCard(); // 프로필 지연 로드 반영(닉네임 재바인딩 포함)
       renderE2ee();        // 기기 목록 + 암호화 상태(한 섹션 — 2026-07-27 통합)
     }
-  } else if (["dictation", "skills", "plugins", "accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
+  } else if (["dictation", "skills", "shares", "ssh", "plugins", "accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
     contentEl.innerHTML = "<div></div>";
     const box = contentEl.firstChild;
     const ws = repoOf(section);
     if (section === "dictation") renderDictation(box);
     else if (section === "skills") renderSkills(box);
+    else if (section === "shares") renderShares(box);
+    else if (section === "ssh") renderSsh(box);
     else if (section === "plugins") renderPlugins(box);
     else if (section === "accounts") renderAccounts(box);
     else if (section === "usage") renderUsage(box);

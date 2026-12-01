@@ -65,6 +65,7 @@ function channelView(ch) {
     soul: c.soul || null, memory: c.memory || null, template: c.template || null, avatar: c.avatar || defaultAvatar(c.id, c.name),
     webhookSecret: c.webhook_secret || null, firstRun: !!c.first_run,
     createdAt: c.created_at,
+    outside: require('./outsideService').view(c),
   };
 }
 /** API 키로 보는 채널 — AI 설정은 빼고 보낼 때 필요한 것만. */
@@ -537,10 +538,13 @@ async function newConversation(userId, id) {
 
 async function respond(userId, id, requestId, input) {
   const ch = await get(userId, id);
-  if (!ch.thread_id) throw coded('REQ_NOT_PENDING', '열린 요청이 없습니다', 409);
   const b = input || {};
+  //  바깥에서 부른 대화의 승인은 그 대화로 보낸다(승인은 앱에서 주인만).
+  const card = await AlertChannelMessage.findOne({ where: { channel_id: ch.id, role: 'system', meta: { requestId: String(requestId) } }, order: [['id', 'DESC']] });
+  const threadId = (card && await require('./outsideService').threadOfRequest(ch.id, card.thread_id)) || ch.thread_id;
+  if (!threadId) throw coded('REQ_NOT_PENDING', '열린 요청이 없습니다', 409);
   const r = await callPc(ch, 'ext.respond', {
-    id: ch.thread_id, requestId: String(requestId),
+    id: threadId, requestId: String(requestId),
     decision: b.decision, always: !!b.always, message: b.message, answers: b.answers,
   }, 15000);
   watch(ch.id);
@@ -581,10 +585,10 @@ function requestView(req) {
   };
 }
 
-async function onRequest(ch, req) {
+async function onRequest(ch, req, threadId = ch.thread_id) {
   const view = requestView(req);
   const prior = await AlertChannelMessage.findOne({
-    where: { channel_id: ch.id, role: 'system', thread_id: ch.thread_id, meta: { requestId: view.id } },
+    where: { channel_id: ch.id, role: 'system', thread_id: threadId, meta: { requestId: view.id } },
   });
   if (prior) {
     if ((prior.meta && prior.meta.request && prior.meta.request.status) === view.status) return;
@@ -594,7 +598,7 @@ async function onRequest(ch, req) {
   }
   const label = view.kind === 'question' ? 'AI 가 묻고 있어요' : (view.kind === 'plan' ? 'AI 가 계획 승인을 기다려요' : 'AI 가 승인을 기다려요');
   const m = await addMessage(ch, {
-    role: 'system', level: 'warning', title: label, body: view.summary || view.tool || null, thread_id: ch.thread_id,
+    role: 'system', level: 'warning', title: label, body: view.summary || view.tool || null, thread_id: threadId,
     meta: { event: 'request', requestId: view.id, request: view },
   });
   if (view.status === 'pending') await pushAlert(ch, m, 'channel_request');
@@ -695,6 +699,7 @@ function watch(channelId) {
 async function resumeAll() {
   const rows = await AlertChannel.findAll({ where: { archived_at: null, thread_id: { [Op.ne]: null }, agent_state: { [Op.in]: ['working', 'waiting'] } }, attributes: ['id'] });
   for (const r of rows) watch(r.id);
+  require('./outsideService').resumeAll().catch((e) => console.warn('[outside] 이어 하기 실패:', e && e.message));
   return rows.length;
 }
 
@@ -702,7 +707,7 @@ async function resumeAll() {
 async function ownsThread(threadId) {
   if (!threadId) return false;
   const n = await AlertChannel.count({ where: { thread_id: String(threadId), archived_at: null } });
-  return n > 0;
+  return n > 0 || require('./outsideService').ownsThread(threadId);
 }
 
 module.exports = {
@@ -710,6 +715,7 @@ module.exports = {
   listMessages, ingest, sendToAgent, newConversation, respond, interrupt,
   watch, resumeAll, ownsThread,
   channelView, publicChannelView, messageView,
-  _bot: { addMessage, addSystem, pushAlert, fanout },
+  _bot: { addMessage, addSystem, pushAlert, fanout, callPc, rpcCode, onRequest, BYPASS_MODES,
+    relayCall: (ch, method, params, ms) => relay().callRpc(ch.user_id, method, params, ms, { runnerId: ch.device_id }) },
   _internals: { cleanCwd, sameCwd, normalizeInbound, normLevel, normFields, buildPrompt, authOf, watchers, TOKEN_PREFIX },
 };

@@ -7,6 +7,7 @@
 //   · 새 봇 = 대화상자(사진 버튼+제목형 이름, 목적, 실행 위치 드롭다운 3개, 푸터 [템플릿][만들기]). 템플릿은 따로 갤러리.
 //  정본 데이터 = back /api/daemon/channels(PC back_api 는 /api/daemon 아래만 연다). 실시간 = channel_event(ui-channel.js).
 //  색 규율: 상태 신호(결정 필요=주황 점, 오류=빨강, 해결=초록)만 색. 나머지는 무채색 명암.
+import { renderOutside } from "./outside-ui.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { api } from "./api.js";
@@ -303,7 +304,7 @@ function draw(scrollEnd) {
   el.querySelectorAll(".bp-reply-input").forEach((x) => { x.value = st.itemDrafts.get(x.dataset.n) || ""; if (focusedItem === x.dataset.n) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } });
   const nb = el.querySelector(".bc-msgs");
   if (nb && (atBottom || scrollEnd)) nb.scrollTop = nb.scrollHeight;
-  if (st.panel === "connect") void paintMcp(false);
+  if (st.panel === "connect") { void paintMcp(false); const oh = el.querySelector("[data-outside]"); if (oh) renderOutside(oh, ch, (c) => { upsert(c); draw(); }); }
   if (st.panel === "files") paintFiles();
 }
 
@@ -487,6 +488,7 @@ function connectHtml(ch) {
     `<label class="bp-check"><input type="checkbox" data-act="secret"${ch.webhookSecret ? " checked" : ""}><span>${esc(t("서명 검증"))}<em>${esc(t("켜면 서명이 맞는 요청만 받아요"))}</em></span></label>` +
     (ch.webhookSecret ? copyRow(t("서명 비밀값(서비스의 Secret 칸에)"), ch.webhookSecret, "secret") + `<div class="bp-btns"><input class="tk-input" data-own style="flex:1" placeholder="${esc(t("서비스가 정한 비밀값 넣기(Linear·Sentry·Vercel)"))}"><button class="btn small" data-act="own">${esc(t("바꾸기"))}</button></div>` : "") +
     `<button class="btn ghost small" data-act="rotate">${esc(t("URL 새로 만들기"))}</button>` +
+    `<div class="bp-sec-h">${icons.reply({ size: 12 })}${esc(t("바깥에서 부르기"))}</div><div data-outside></div>` +
     (ch.deviceId ? `<div class="bp-sec-h">${icons.plug({ size: 12 })}${esc(t("행동 — 공식 MCP"))}<span class="is-grow"></span><button class="btn ghost small" data-act="mcp-refresh">${esc(t("다시 확인"))}</button></div>` +
       `<p class="bp-p">${esc(t("각 서비스가 운영하는 MCP 서버를 봇의 PC 에 있는 claude 에 붙여요. 로그인 정보는 그 PC 에만 남아요."))}</p><div class="bp-mcp" data-mcp></div>` : "");
 }

@@ -29,9 +29,6 @@
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
 | 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
-| 20 | 원격 | PC 앱 설치 기기만 → SSH 호스트·헤드리스 서버 | M:ssh, M:server | 데몬 단독 실행 | L |
-| 21 | 봇 양방향 | 웹훅 수신 → Slack·GitHub·Linear 에서 부르고 답장. Orca 커넥터는 비공개 서버라 우리 방식으로 | O:bots, M:bots, M:webhooks | B:services/bot*.js | L |
-| 22 | 아티팩트 공유 | 없음 → 결과물 링크 | O:artifacts | objectstore | M |
 
 ## 4. 이미 있지만 Orca 기준으로 다듬을 것
 
@@ -68,7 +65,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **F 설정·계정·정리** 32, 33, 13, 17, 14 — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [x] **G 에디터·플러그인** 11, 35, 10 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/plugin-design.md`
 - [x] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19 — 2026-12-01 코드·자동 테스트·배포까지(§8)
-- [ ] **I 확장** 20, 21, 22
+- [x] **I 확장** 22, 21, 20 — 2026-12-02 코드·자동 테스트·배포까지(§8). 마지막 묶음 — 이제 실기 테스트
 
 묶음이 크면 앞 항목부터 끝내고 나눠 닫는다. 끝낸 항목은 표에서 지우고 묶음에 체크한다.
 
@@ -165,4 +162,14 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - Orca 와 다르게 한 것: 브라우저 프로필·쿠키 가져오기·암호 저장·확장은 만들지 않았다(자격증명을 옮기지 않는다) · 메모는 diff 메모(B)와 따로인 작업공간 메모 · 스킬 설치·공유는 없음(보기·정리만) · 받아쓰기 엔진은 내려받는 모델이 아니라 OS 음성 인식.
 - **확인하지 못한 것**: 화면·실기 전부. 특히 WebKit 의 CSS Highlight 찾기, pageZoom 과 화면 크기의 실제 배율, 에뮬레이터 글 입력(serve-sim HID·scrcpy 클립보드), 플로팅 터미널의 크기 주장·한글·복원, 받아쓰기 권한과 실제 인식, 오른쪽 클릭 붙여넣기(Rust `clipboard_text` 는 컴파일만).
 - 안 한 것: 터미널 검색의 전체 탭 찾기 · 재우기(sleeping) 덮개(자동 재우기가 없다) · 터미널 안 이미지/핸들 링크 · 브라우저 다운로드 목록·자동 재시도·새 탭 화면·화면 오른쪽 클릭 메뉴 · 폰 브라우저 화면 크기 · 봇 묶음 대화·아바타 생성·공유 · 에뮬레이터 핀치·기기 틀 그림 · 받아쓰기 대기열 전송·누르고 말하기·마이크 고르기 · Windows 받아쓰기 · 플로팅 작업공간의 메모/브라우저 탭.
+- 새 문구는 한국어만 있다.
+### I (2026-12-02)
+- 사용자 결정: 공유 주소는 새 서브도메인 `codingpt-share.ghmate.com`(nginx vhost = `deploy/nginx/codingpt.conf` 끝, DNS 는 서버 `cf-dns.sh`). Slack 은 Orca 방식(봇마다 Slack 앱을 설정 토큰으로 만들고 서버가 이벤트를 받음) — 서명값만 서버, 토큰은 그 PC.
+- 22 공유: back `services/shareService.js`·`utils/miniMarkdown.js`·`routes/shareRoutes.js`(관리 `/api/shares`·`/api/daemon/shares`, 보기 `/api/share/:token` 은 Host 가 SHARE_HOST 일 때만). 표 `shared_artifact`, 본문은 objectstore `codingpt/artifacts/`. HTML·Markdown 2MB, 1·7·30·90일(기본 7), CSP sandbox(allow-same-origin 없음)·connect-src none. 같은 파일 = 같은 링크(열쇠 = sha256(PC id|경로)). PC `P:share-ui.js`(편집기 오른쪽 위 링크 단추·파일 오른쪽 클릭·설정 > 공유한 파일), 앱 `A:workspace/share/ShareSheet.tsx`(파일 ⋯ 메뉴·설정). 판정 `P:share-model.js` = `A:share/shareModel.ts`(자동 복사본), 비밀값 규칙은 back `utils/secretScan.js` 와 같아야 한다(test/outside-share).
+- 21 봇 바깥: back `services/outsideService.js`(설정 = `alert_channel.outside`, 부른 일 = 표 `bot_outside_call`). 입구는 기존 봇 웹훅 주소 하나. 서명 → 켠 서비스 → 허락한 사람 **그리고** 허락한 곳 → 스레드·이슈마다 **별도 AI 대화**(기억·주인 대화를 싣지 않음, 모두 허용 봇도 묻는 모드) → 답장은 서비스마다 켰을 때만, 비밀값 같으면 보내지 않음. GitHub·Linear 는 댓글 줄 맨 앞 `/이름`, Slack 은 멘션·DM. 허락 안 한 사람은 "허락을 기다리는 사람" 에 뜨고 글은 AI 에 가지 않는다. 데몬 `D:outside.js`(능력 `outside.v1`; `task.outside.slack.begin` 은 로컬 소켓 전용, finish·names·reply 는 서버만 부르고 라우트 표에 없다). 화면 PC `P:outside-ui.js`, 앱 `A:channels/OutsideBlock.tsx`(Slack 더하기는 PC 에서만).
+- 20 원격: 데몬 `D:ssh-hosts.js`(능력 `ssh.v1`, `task.ssh.*` 12개 — 네 곳 규칙). 전부 시스템 `ssh` 로(BatchMode, 모르는 키 거절). 헤드리스 서버 = 그 PC 데몬의 패키지를 리눅스 `~/.codingpt-server` 에 올리고 npm install → `daemon pair-wait`(새 명령)로 새 기기 연결 → systemd 사용자 서비스(없으면 nohup). planId 가 같을 때만 설치, macOS 원격·이미 `~/.codingpt/daemon.json` 이 있는 곳은 막는다. 화면 PC `P:ssh-view.js`(설정 > SSH 호스트), 앱 `A:ssh/SshScreen.tsx`. 글 `P:ssh-model.js` = `A:ssh/sshModel.ts`.
+- 구 버전: 구 데몬 → 능력이 없어 "PC 앱 업데이트" · 구 서버 → 공유는 안내, 봇은 `outside` 가 없어 감춘다 · 구 앱 → 새 입구가 없을 뿐.
+- Orca 와 다르게 한 것: 공유는 사용자만(에이전트·CLI 로는 못 함), 끝나는 때를 고른다, 전체 켜기 스위치 대신 매번 확인 · 봇 승인은 주인만(Orca 는 부른 사람도 승인) · 허락하지 않은 사람에게 안내 글을 보내지 않는다(바깥으로 나가는 글 최소화) · SSH 워크스페이스(원격 파일을 ssh 로 직접 여는 것)는 만들지 않고 ssh 터미널 + 헤드리스 서버로.
+- **확인하지 못한 것**: 화면·실기 전부. 특히 Slack 앱 만들기·설치·받기·답장의 실제 왕복(가짜 응답으로만), GitHub·Linear 의 실제 부르기와 답장, 서버 ext.* 로 별도 대화를 열고 끝을 읽는 흐름, ssh 호스트 키 받기(특히 ProxyJump), 리눅스 설치 전체(npm 컴파일·연결·서비스), 헤드리스 서버가 기기로 보이는 모양, 공유 HTML 이 실제 브라우저에서 격리되는 것(헤더만 확인).
+- 안 한 것: 공유 여러 개 골라 거두기·팀 공유·비밀번호 · 이미지·PDF 공유 · Slack 사람 찾기 목록(ID 입력 또는 부른 뒤 허락) · 스레드에서 멘션 없이 이어 말하기 · 부른 글의 첨부 · GitLab/Discord · SSH 포트 포워딩 화면·파일 전송·설정 편집 · 헤드리스 자동 업데이트(설정에서 직접) · Windows 의 known_hosts 확인.
 - 새 문구는 한국어만 있다.

@@ -1,6 +1,7 @@
 // 알림 채널 — 앱(JWT·PC deviceToken) 라우트 /api/channels + 공개 웹훅 /api/v1/hooks/:token + API 키 /api/v1/channels.
 //  로직은 services/channelService.js. 알림 본문·지시문은 로그에 남기지 않는다.
 const svc = require('../services/channelService');
+const outside = require('../services/outsideService');
 const { successResponse, errorResponse } = require('../utils/response');
 
 const STATUS = {
@@ -60,6 +61,10 @@ async function hookPost(req, res) {
     //  본문: JSON 객체 · 평문(text/plain) · 폼. 빈 JSON 이면 쿼리(?text=…)도 받는다(curl 한 줄용)
     let input = req.body;
     if (input == null || (typeof input === 'object' && !Object.keys(input).length)) input = req.query || {};
+    //  바깥에서 봇 부르기(Slack·GitHub·Linear) — 서명·허락은 outsideService 가 본다.
+    const out = await outside.onHook(ch, req.headers, input, req.rawBody);
+    if (out && out.challenge !== undefined) return res.status(200).type('text/plain').send(out.challenge);
+    if (out) return successResponse(res, { ok: true, channelId: ch.id });
     //  서비스 원래 모양(GitHub·Linear·Sentry·Vercel)이면 해석 + 서명 검증. 알릴 것 없는 이벤트는 200 으로 받고 버린다.
     const parsed = require('../services/botInbound').parse(req.headers, input, req.rawBody, ch.webhook_secret);
     if (!parsed) return successResponse(res, { ok: true, channelId: ch.id, ignored: true });
@@ -95,6 +100,19 @@ const keySend = wrap(async (req, b) => {
   return { ok: true, channelId: ch.id, ...(await svc.ingest(ch, b, { via: 'api' })) };
 });
 
+// ── 바깥에서 부르기 ───────────────────────────────────────────────────────────
+const outsideSet = wrap(async (req, b) => ({ channel: svc.channelView(await outside.configure(uid(req), req.params.id, b)) }));
+const outsideCalls = wrap(async (req) => ({ calls: await outside.calls(uid(req), req.params.id) }));
+const outsideStop = wrap((req) => outside.stop(uid(req), req.params.id, req.params.callId));
+const outsideSlack = wrap(async (req, b) => ({ channel: svc.channelView(await outside.slackBegin(uid(req), req.params.id, b)) }));
+const outsideSlackRemove = wrap(async (req) => ({ channel: svc.channelView(await outside.slackRemove(uid(req), req.params.id)) }));
+async function slackCallback(req, res) {
+  let why = null;
+  try { why = await outside.slackCallback(req.query || {}); } catch (_) { why = 'Slack 연결을 마치지 못했어요.'; }
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+  return res.status(why ? 400 : 200).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CodingPT</title><body style="font:16px -apple-system,sans-serif;max-width:420px;margin:20vh auto;padding:0 20px"><h3>${why ? '연결하지 못했어요' : 'Slack 에 연결했어요'}</h3><p>${why || '이 창을 닫고 CodingPT 로 돌아가세요.'}</p>`);
+}
+
 // ── 봇(할 일·자동화·템플릿·MCP 카탈로그) ──────────────────────────────────────
 const bot = require('../services/botService');
 const items = wrap(async (req) => ({ items: await bot.listItems(uid(req), req.params.id, { all: req.query.all === '1' }) }));
@@ -108,6 +126,7 @@ const automationRun = wrap(async (req) => bot.runNow(uid(req), req.params.id, re
 const botTemplates = wrap(async () => ({ templates: bot.templates(), mcp: bot.mcpCatalog() }));
 
 module.exports = {
+  outsideSet, outsideCalls, outsideStop, outsideSlack, outsideSlackRemove, slackCallback,
   items, itemAdd, itemAnswer, automations, automationCreate, automationUpdate, automationRemove, automationRun, botTemplates,
   list, create, get, update, remove, rotate, read, messages, send, newConversation, respond, interrupt, test,
   hookPost, hookInfo, resolveHook, keyList, keyEnsure, keySend,

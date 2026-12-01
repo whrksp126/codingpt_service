@@ -488,6 +488,7 @@ function wireStartWork() {
   };
   lib.configure({ quick: quickRun });
   { const acc = lazyMod('./accounts'); if (acc) acc.configure({ openTerminal: quickRun }); }
+  { const sh = lazyMod('./ssh-hosts'); if (sh) sh.configure({ openTerminal: quickRun }); }
   return lib;
 }
 function handleTaskRpc(method, params, meta) {
@@ -495,6 +496,12 @@ function handleTaskRpc(method, params, meta) {
     const pl = lazyMod('./plugins');
     if (!pl) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
     return pl.handle(method, params || {});
+  }
+  if (/^task\.(outside|ssh)\./.test(method)) {
+    const m = lazyMod(method.startsWith('task.ssh.') ? './ssh-hosts' : './outside');
+    if (!m) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    wireStartWork();
+    return m.handle(method, params || {}, meta);
   }
   if (/^task\.(notes|skill)\./.test(method)) {
     const nt = lazyMod('./notes');

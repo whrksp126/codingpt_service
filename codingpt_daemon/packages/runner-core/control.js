@@ -58,6 +58,9 @@ const OPTIONAL_CAPS = [
   ['plugin.v1', './plugins', 'handle'],
   // 작업공간 메모·스킬 목록(notes.js). 구 데몬에는 없다.
   ['notes.v1', './notes', 'handle'],
+  // 봇의 바깥 답장(outside.js)·원격 호스트(ssh-hosts.js). 구 데몬에는 없다.
+  ['outside.v1', './outside', 'handle'],
+  ['ssh.v1', './ssh-hosts', 'handle'],
   // 오케스트레이션(docs/orchestration-design.md) — 킬스위치(CPT_ORCH=0)면 handle 이 undefined.
   ['orch.v1', './orch', 'handle'],
   // 이름으로 부르는 에이전트 — 다른 PC 의 에이전트가 이 PC 의 에이전트를 부린다(agent-control.js).

@@ -29,6 +29,7 @@ module.exports = (sequelize, DataTypes) => {
     template: { type: DataTypes.STRING(40), allowNull: true },
     avatar: { type: DataTypes.STRING(300), allowNull: true },   // 마스코트 id(A1…) 또는 https 이미지
     webhook_secret: { type: DataTypes.STRING(120), allowNull: true }, // 서명 검증(GitHub·Linear·Sentry·Vercel)
+    outside: { type: DataTypes.JSONB, allowNull: true },        // 바깥에서 부르기(outsideService) — Slack 서명값이 들어 있어 그대로 내보내지 않는다
     item_seq: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     first_run: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     archived_at: { type: DataTypes.DATE, allowNull: true },

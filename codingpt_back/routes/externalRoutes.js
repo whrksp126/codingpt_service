@@ -28,6 +28,7 @@ const hookLimiter = rateLimit({
   message: { success: false, message: '알림이 너무 많습니다. dedupeKey 로 묶어 보내세요.', detail: { code: 'RATE_LIMITED' } },
 });
 const hookBody = [express.text({ type: ['text/*'], limit: '64kb' })];
+router.get('/slack/callback', rateLimit({ windowMs: 60000, max: 20, standardHeaders: true, legacyHeaders: false }), ch.slackCallback);
 router.get('/hooks/:token', ch.hookInfo);
 router.post('/hooks/:token', hookBody, ch.resolveHook, hookLimiter, ch.hookPost);
 

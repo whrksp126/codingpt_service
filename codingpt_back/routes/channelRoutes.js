@@ -19,6 +19,12 @@ router.post('/:id/messages', c.send);
 router.post('/:id/conversation', c.newConversation);
 router.post('/:id/requests/:requestId', c.respond);
 router.post('/:id/interrupt', c.interrupt);
+// 바깥(Slack·GitHub·Linear)에서 부르기
+router.patch('/:id/outside', c.outsideSet);
+router.get('/:id/outside/calls', c.outsideCalls);
+router.delete('/:id/outside/calls/:callId', c.outsideStop);
+router.post('/:id/outside/slack', c.outsideSlack);
+router.delete('/:id/outside/slack', c.outsideSlackRemove);
 // 봇 — 할 일 · 자동화
 router.get('/:id/items', c.items);
 router.post('/:id/items', c.itemAdd);

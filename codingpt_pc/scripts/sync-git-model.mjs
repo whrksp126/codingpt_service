@@ -35,7 +35,7 @@ fs.writeFileSync(dst, `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 cod
   fs.mkdirSync(new URL("../../../codingpt_app/src/workspace/plugins/", import.meta.url), { recursive: true });
   fs.writeFileSync(new URL("../../../codingpt_app/src/workspace/plugins/pluginModel.ts", import.meta.url), `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/plugins/plugin-model.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
 }
-for (const [from, dir, to] of [["browser-model.js", "browser", "browserModel.ts"]]) {
+for (const [from, dir, to] of [["browser-model.js", "browser", "browserModel.ts"], ["share-model.js", "share", "shareModel.ts"], ["ssh-model.js", "ssh", "sshModel.ts"]]) {
   const t = fs.readFileSync(new URL("../src/js/" + from, import.meta.url), "utf8");
   fs.mkdirSync(new URL(`../../../codingpt_app/src/workspace/${dir}/`, import.meta.url), { recursive: true });
   fs.writeFileSync(new URL(`../../../codingpt_app/src/workspace/${dir}/${to}`, import.meta.url), `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/${from}. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
