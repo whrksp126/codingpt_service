@@ -1358,11 +1358,16 @@ pub fn back_api(
     if !path.starts_with("/api/daemon/") && !billing_path {
         return Err("허용되지 않은 경로입니다.".into());
     }
+    // 지우기는 화면에 지우기 단추가 있는 곳만 — 공유 거두기·봇과 봇 자동화·외부 API 키.
+    let delete_path = ["/api/daemon/shares/", "/api/daemon/channels/", "/api/daemon/api-keys/"]
+        .iter()
+        .any(|p| path.starts_with(p));
     let url = format!("{}{}", server_url().trim_end_matches('/'), path);
     let req = match method.as_str() {
         "GET" => ureq::get(&url),
         "POST" => ureq::post(&url),
         "PATCH" => ureq::patch(&url),
+        "DELETE" if delete_path => ureq::delete(&url),
         _ => return Err("허용되지 않은 메서드입니다.".into()),
     }
     .set("Authorization", &format!("Bearer {token}"))

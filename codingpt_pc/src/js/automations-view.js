@@ -224,6 +224,7 @@ export function openEditor(a, tpl) {
   const opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const f = (l, html) => `<label class="is-prop"><span class="is-prop-l">${esc(t(l))}</span>${html}</label>`;
   let busy = false;
+  let pt = null;   // paint() 가 preview() 를 부르므로 먼저 선언한다 — 뒤에 두면 창만 뜨고 버튼이 하나도 안 걸린다
   function paint() {
     const comp = hostHasComputer(h) !== false;
     box.querySelector(".au-ed-side").innerHTML =
@@ -250,7 +251,6 @@ export function openEditor(a, tpl) {
   const save = box.querySelector("[data-x=save]");
   const sync = () => { save.disabled = busy || !M.draftReady(d); };
   sync();
-  let pt = null;
   function preview() {
     const n = box.querySelector(".au-next"); if (!n) return;
     clearTimeout(pt);
