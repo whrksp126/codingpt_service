@@ -37,12 +37,14 @@ export const TASK_TIMEOUTS = Object.freeze({
   "git.note.remove": 15000, "git.note.text": 15000,
   // 일 시작(start-work.js·linear.js)
   "task.sources": 30000, "task.setup.get": 15000, "task.setup.save": 15000, "task.run.setup": 15000, "task.run.log": 15000, "task.quick.list": 15000, "task.quick.save": 15000, "task.quick.remove": 15000, "task.quick.run": 30000, "task.linear.status": 15000, "task.linear.detail": 20000, "task.linear.update": 20000, "task.linear.comment": 20000, "task.linear.scope": 15000,
+  // 플러그인(plugins.js)
+  "task.plugin.catalog": 35000, "task.plugin.inspect": 30000, "task.plugin.install": 30000, "task.plugin.set": 20000, "task.plugin.remove": 20000, "task.plugin.list": 20000, "task.plugin.data": 20000, "task.plugin.file": 20000, "task.plugin.storage": 15000,
   // 계정·사용 통계·정리(manage.js)
   "task.acct.list": 25000, "task.acct.add": 15000, "task.acct.login": 30000, "task.acct.select": 15000, "task.acct.rename": 15000, "task.acct.remove": 30000, "task.usage.stats": 20000, "task.clean.scan": 60000, "task.clean.remove": 15000, "task.clean.job": 15000, "task.clean.store": 60000, "task.res.list": 15000,
 });
 
 /** 읽기 — 실패 시 1회 재시도 가능(§3.2). 나머지는 전부 변이이며 재시도하지 않는다(opId 재전송은 호출부 몫). */
-export const TASK_READS = new Set(["task.acct.list", "task.usage.stats", "task.clean.scan", "task.clean.job", "task.res.list", "task.list", "task.sources", "task.setup.get", "task.run.log", "task.quick.list", "task.linear.status", "task.linear.detail", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status",
+export const TASK_READS = new Set(["task.plugin.catalog", "task.plugin.list", "task.plugin.data", "task.plugin.file", "task.acct.list", "task.usage.stats", "task.clean.scan", "task.clean.job", "task.res.list", "task.list", "task.sources", "task.setup.get", "task.run.log", "task.quick.list", "task.linear.status", "task.linear.detail", "task.get", "task.diff", "git.status", "git.files", "git.pr.status", "git.branches", "git.gh.status",
   "git.repo.state", "git.repo.diff", "git.repo.log", "git.repo.commit.show", "git.repo.branches", "git.repo.stashes", "git.repo.blob", "git.repo.op", "git.repo.pr", "git.repo.pr.check", "git.repo.agentText", "git.note.list", "git.note.text"]);
 
 /** 평문 폴백이 허용되는 봉인 실패 코드 = back SEALED_STRUCTURAL ∪ {E2EE_NO_ENVELOPE, E2EE_BAD_METHOD} ∪ 구 데몬 코드. */
@@ -229,6 +231,8 @@ export function hostHasTasks(host) {
 }
 /** 그 PC 가 일 시작(셋업·빠른 명령·Linear)을 아는가. null = 아직 모름. */
 export function hostHasStart(host) { const c = hostCaps(host); return c == null ? null : c.includes("start.v1"); }
+/** 그 PC 가 플러그인을 아는가. null = 아직 모름. */
+export function hostHasPlugins(host) { const c = hostCaps(host); return c == null ? null : c.includes("plugin.v1"); }
 /** 그 PC 가 계정·사용 통계·정리를 아는가. null = 아직 모름. */
 export function hostHasManage(host) { const c = hostCaps(host); return c == null ? null : c.includes("manage.v1"); }
 export function serverHasTasks() {

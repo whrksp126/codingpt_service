@@ -6,6 +6,7 @@ import { icons } from "./icons.js";
 import { fileIcon } from "./fileicons.js";
 import * as i18n from "./i18n/index.js";
 import * as M from "./git-model.js";
+import { colorizeLines } from "./editor/monaco-load.js";
 import { parseHunks } from "./diff-parse.js";
 import { gitCall } from "./git-api.js";
 import { newOpId } from "./tasks-api.js";
@@ -222,6 +223,7 @@ function drawBody(s) {
     }
   });
   b.append(table);
+  void paintSyntax(f.path, table);
   placeNotes(s, table);
   // 나타나지 않은 줄(접힌 곳)의 메모도 잃지 않게 아래에 모은다.
   const lost = c.notes.filter((n) => n.path === f.path && n.line && !n._placed);
@@ -252,6 +254,36 @@ function imageDiff(s) {
   });
   return box;
 }
+/** 구문 색 — 편집기와 같은 엔진으로. 지운 줄·더한 줄을 따로 이어 칠하고, 바뀐 글자 강조(<b>)는 그대로 둔다. */
+async function paintSyntax(path, table) {
+  for (const side of ["old", "new"]) {
+    const cells = [...table.querySelectorAll(".gds-c")].filter((x) => x.__ln && x.__side === side);
+    if (!cells.length) continue;
+    let rows = null;
+    try { rows = await colorizeLines(path.split("/").pop(), cells.map((x) => x.__ln.text)); } catch (_) { rows = null; }
+    if (!rows || !table.isConnected) return;
+    cells.forEach((c, i) => {
+      if (!c.__ln.text) return;
+      const mark = c.querySelector("b"); let a = -1, z = -1;
+      if (mark) { a = 0; for (let n = mark.previousSibling; n; n = n.previousSibling) a += n.textContent.length; z = a + mark.textContent.length; }
+      const tpl = document.createElement("template"); tpl.innerHTML = rows[i];
+      if (tpl.content.textContent.replace(/\u00a0/g, " ") !== c.__ln.text.replace(/\t/g, "  ") && tpl.content.textContent.length !== c.__ln.text.length) return;   // 탭 폭 등으로 자리가 다르면 그대로 둔다
+      if (a >= 0) {
+        let at = 0;
+        const w = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT); const ns = []; while (w.nextNode()) ns.push(w.currentNode);
+        for (const n of ns) {
+          const s0 = at, e0 = at + n.data.length; at = e0;
+          const x = Math.max(a, s0), y = Math.min(z, e0);
+          if (y <= x) continue;
+          let t = n; if (x > s0) t = t.splitText(x - s0); if (y < e0) t.splitText(y - x);
+          const bb = document.createElement("b"); t.replaceWith(bb); bb.append(t);
+        }
+      }
+      c.replaceChildren(tpl.content);
+    });
+  }
+}
+function codeCell(ln, mate, side) { const c = el("span", "gds-c", code(ln, mate)); c.__ln = ln; c.__side = side; return c; }
 function code(ln, mate) {
   if (!ln) return "";
   if (!ln.text) return "&nbsp;";
@@ -268,7 +300,7 @@ function gutter(s, ln, side, cls) {
 }
 function unifiedRow(s, ln, mate) {
   const r = el("div", "gds-l " + ln.type);
-  r.append(gutter(s, ln, "old", "o"), gutter(s, ln, "new", "n"), el("span", "gds-sg", ln.type === "add" ? "+" : ln.type === "del" ? "−" : ""), el("span", "gds-c", code(ln, mate)));
+  r.append(gutter(s, ln, "old", "o"), gutter(s, ln, "new", "n"), el("span", "gds-sg", ln.type === "add" ? "+" : ln.type === "del" ? "−" : ""), codeCell(ln, mate, ln.type === "del" ? "old" : "new"));
   if (ln.newNo != null) r.dataset.n = ln.newNo; if (ln.oldNo != null) r.dataset.o = ln.oldNo;
   r.append(plus(s, ln.type === "del" ? "old" : "new", ln.type === "del" ? ln.oldNo : ln.newNo, ln));
   return r;
@@ -276,8 +308,8 @@ function unifiedRow(s, ln, mate) {
 function splitRow(s, p) {
   const r = el("div", "gds-l2"); const L = p.left; const R = p.right;
   const a = el("div", "gds-h " + (L ? (L === R ? "ctx" : "del") : "none")); const z = el("div", "gds-h " + (R ? (L === R ? "ctx" : R.type === "meta" ? "meta" : "add") : "none"));
-  if (L) { a.append(gutter(s, L, "old", "o"), el("span", "gds-c", code(L, L !== R ? R : null))); if (L.oldNo != null) r.dataset.o = L.oldNo; if (L.type === "del") a.append(plus(s, "old", L.oldNo, L)); }
-  if (R) { z.append(gutter(s, R, "new", "n"), el("span", "gds-c", code(R, L !== R ? L : null))); if (R.newNo != null) r.dataset.n = R.newNo; z.append(plus(s, "new", R.newNo, R)); }
+  if (L) { a.append(gutter(s, L, "old", "o"), codeCell(L, L !== R ? R : null, "old")); if (L.oldNo != null) r.dataset.o = L.oldNo; if (L.type === "del") a.append(plus(s, "old", L.oldNo, L)); }
+  if (R) { z.append(gutter(s, R, "new", "n"), codeCell(R, L !== R ? L : null, "new")); if (R.newNo != null) r.dataset.n = R.newNo; z.append(plus(s, "new", R.newNo, R)); }
   r.append(a, z);
   return r;
 }

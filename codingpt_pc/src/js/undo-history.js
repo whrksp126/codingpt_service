@@ -77,7 +77,7 @@ export const isMoveKey = (e) => MOVE_KEYS.has(e.key);
  */
 export function attachInputUndo(root) {
   const hist = new WeakMap();
-  const isField = (n) => !!n && (n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|email|tel|)$/.test(n.getAttribute("type") || "")));
+  const isField = (n) => !!n && !n.closest?.(".monaco-editor") && (n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|email|tel|)$/.test(n.getAttribute("type") || "")));
   const snap = (n) => ({ v: n.value, s: n.selectionStart, e: n.selectionEnd });
   const histOf = (n) => { let h = hist.get(n); if (!h) { h = createHistory(snap(n)); hist.set(n, h); } return h; };
   let replaying = false;

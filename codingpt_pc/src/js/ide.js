@@ -5,10 +5,13 @@ import { api } from "./api.js";
 import { icons } from "./icons.js";
 import { fileIcon, folderIcon } from "./fileicons.js";
 import * as T from "./tiling.js";
-import { cmThemeName } from "./theme.js";
+import { Doc, Editor } from "./editor/editor.js";
 import { termTargetAt, shq, insertIntoTerminal } from "./os-drop.js";
 import { basename, dirname, joinPath, splitSegs } from "./path-utils.js";
 import * as PV from "./preview-kind.js";
+import * as PVV from "./preview-views.js";
+import { editorFor } from "./plugins/plugin-runtime.js";
+import { PluginFrame } from "./plugins/plugin-frame.js";
 import * as RV from "./review-view.js";
 import { buildTreeStatus, statusOf, statusSig, clickSelect, topLevel } from "./tree-status.js";
 import { tx as pvTx } from "./text/index.js";
@@ -19,31 +22,10 @@ import { jobMark, noteSlow } from "./stall-monitor.js";
 const FPT = pvTx(FILE_PREVIEW_TEXT);
 // 마크다운은 **채팅과 같은 렌더러**를 쓴다 — 같은 문서가 두 곳에서 다르게 보이면 안 되고,
 //  이미 안전 이스케이프가 검증된 코드다(새 렌더러를 들이면 XSS 표면이 하나 더 생긴다).
-import { renderMarkdown, escapeHtml as pvEsc } from "./chat-md.js";
+import { escapeHtml as pvEsc } from "./chat-md.js";
 
-const CM = window.CodeMirror;
+const CM = window.CodeMirror;   // 옛 편집기의 찾기(아래 _runFind)만 쓴다 — 편집은 editor/editor.js 뒤에서
 
-function modeFor(name) {
-  const ext = (name.split(".").pop() || "").toLowerCase();
-  switch (ext) {
-    case "js": case "mjs": case "cjs": return "javascript";
-    case "ts": return { name: "javascript", typescript: true };
-    case "jsx": case "tsx": return "jsx";
-    case "json": return { name: "javascript", json: true };
-    case "py": return "python";
-    case "css": case "scss": case "less": return "css";
-    case "html": case "htm": case "vue": case "svelte": return "htmlmixed";
-    case "xml": case "svg": return "xml";
-    case "md": case "markdown": return "markdown";
-    case "sh": case "bash": case "zsh": return "shell";
-    case "c": case "h": return "text/x-csrc";
-    case "cpp": case "cc": case "hpp": return "text/x-c++src";
-    case "java": return "text/x-java";
-    case "go": return "text/x-go";
-    case "rs": return "text/x-rustsrc";
-    default: return "text/plain";
-  }
-}
 // `/`·`\` 양쪽 인식(path-utils) — `/` 경로에선 종전 split("/") 구현과 동일 결과(계약 5).
 const baseName = (p) => basename(p) || p;
 const parentOf = (p) => dirname(p);
@@ -190,37 +172,21 @@ export class IdeView {
     g.modeBtn.type = "button";
     g._modeGlyph = "";
     g.modeBtn.addEventListener("click", (e) => { e.stopPropagation(); this._togglePreviewMode(g); });
-    g.wrap.append(g.tabsBar, g.editorHost, g.previewHost, g.empty, g.modeBtn);
-    g.cm = CM(g.editorHost, {
-      value: "", mode: "javascript", theme: cmThemeName(),
-      lineNumbers: true, autoCloseBrackets: true, matchBrackets: true, styleActiveLine: true,
-      indentUnit: 2, tabSize: 2,
-      hintOptions: { completeSingle: false },
-      extraKeys: {
-        "Cmd-S": () => this.save(), "Ctrl-S": () => this.save(),
-        "Cmd-/": "toggleComment", "Ctrl-/": "toggleComment",
-        "Ctrl-Space": "autocomplete", "Alt-/": "autocomplete",
-        // 실행취소/다시실행은 현재 활성 문서(파일)에만 스코프 — CM5 는 history 가 Doc 에 있어 swapDoc
-        //  이면 파일별로 분리되지만, 기본 keymap 낙하 대신 명시 바인딩으로 경계 누수를 확실히 막는다.
-        "Cmd-Z": (cm) => cm.undo(), "Ctrl-Z": (cm) => cm.undo(),
-        "Shift-Cmd-Z": (cm) => cm.redo(), "Shift-Ctrl-Z": (cm) => cm.redo(),
-        "Cmd-Y": (cm) => cm.redo(), "Ctrl-Y": (cm) => cm.redo(),
-        // VSCode 식 줄 단위 undo — CM5 는 기본적으로 1250ms 내 연속 입력을 한 undo 로 병합해 "asd⏎asd⏎asd"
-        //  를 한 번에 되돌린다. Enter 마다 changeGeneration(true) 로 병합 체인을 끊어 줄 단위 경계를 만든다.
-        "Enter": (cm) => { cm.execCommand("newlineAndIndent"); cm.getDoc().changeGeneration(true); },
+    // 플러그인 편집기 자리 — 틀(iframe)은 다시 붙이면 새로 읽히므로 미리보기처럼 지웠다 그리지 않는다.
+    g.pluginHost = document.createElement("div");
+    g.pluginHost.className = "ide-plugin";
+    g.pluginHost.style.display = "none";
+    g.wrap.append(g.tabsBar, g.editorHost, g.previewHost, g.pluginHost, g.empty, g.modeBtn);
+    g.ed = new Editor(g.editorHost, {
+      save: () => this.save(),
+      focus: () => this._setActiveGroup(g.id),
+      notice: (m) => this._toast(m),
+      change: () => {
+        this._markDirty(g);
+        // 가상 문서(diff)는 자동 저장 경로에 절대 태우지 않는다(읽기 전용 — setValue 갱신만 발생).
+        if (!this._reloadingExternal) { const f = g.open[g.active]; if (f && !f.virtual) this._scheduleAutosave(f.path); }
       },
     });
-    g.cm.on("change", () => {
-      this._markDirty(g);
-      // 가상 문서(diff)는 자동 저장 경로에 절대 태우지 않는다(읽기 전용 — setValue 갱신만 발생).
-      if (!this._reloadingExternal) { const f = g.open[g.active]; if (f && !f.virtual) this._scheduleAutosave(f.path); }
-    });
-    g.cm.on("inputRead", (cm, change) => {
-      if (cm.state.completionActive) return;
-      const ch = change.text && change.text[change.text.length - 1];
-      if (ch && /[\w.@$#-]/.test(ch) && cm.showHint) cm.showHint({ completeSingle: false });
-    });
-    g.cm.on("focus", () => this._setActiveGroup(g.id));
     g.wrap.addEventListener("mousedown", () => this._setActiveGroup(g.id), true);
     g.editorHost.style.display = "none";
     this.groups.set(g.id, g);
@@ -233,7 +199,7 @@ export class IdeView {
     // 트리 토글은 최상단-우측 그룹에만 하나 — 분할해도 그룹마다 중복 표시하지 않는다(위쪽 오른쪽).
     const toggleId = this.egRoot ? T.topRightLeafId(this.egRoot) : null;
     this.groups.forEach((g) => { if (g.treeToggle) g.treeToggle.style.display = g.id === toggleId ? "" : "none"; });
-    setTimeout(() => this.groups.forEach((g) => g.cm.refresh()), 0);
+    setTimeout(() => this.groups.forEach((g) => g.ed.refresh()), 0);
   }
 
   _buildEg(node) {
@@ -280,7 +246,7 @@ export class IdeView {
         divEl.removeEventListener("pointerup", up);
         divEl.removeEventListener("lostpointercapture", up);
         try { divEl.releasePointerCapture(ev.pointerId); } catch (_) {}
-        this.groups.forEach((g) => g.cm.refresh());
+        this.groups.forEach((g) => g.ed.refresh());
       };
       divEl.addEventListener("pointermove", move);
       divEl.addEventListener("pointerup", up);
@@ -300,13 +266,15 @@ export class IdeView {
     this.resizer.style.display = this.treeVisible ? "" : "none";
     // 모든 그룹의 탭바 토글 아이콘 동기화(트리는 IDE 하나 공유) — 채운/빈 아이콘으로 표현.
     this.groups.forEach((g) => { if (g.treeToggle) g.treeToggle.innerHTML = icons[this.treeVisible ? "sidebarFilled" : "sidebar"]({ size: 15 }); });
-    setTimeout(() => this.groups.forEach((g) => g.cm.refresh()), 0);
+    setTimeout(() => this.groups.forEach((g) => g.ed.refresh()), 0);
   }
 
   // ── 파일 내부 검색(⌘F/Ctrl+F) — 활성 에디터 그룹 위 플로팅 위젯 ──
   openSearch() {
     const g = this.activeGroup;
     if (!g) return;
+    if (g.editorHost.style.display === "none") return;
+    if (g.ed.find()) return;      // Monaco 는 자기 찾기(바꾸기·정규식 포함)를 쓴다
     if (this._find && this._find.group === g) { this._find.input.focus(); this._find.input.select(); return; }
     this.closeSearch();
     const bar = document.createElement("div");
@@ -330,7 +298,7 @@ export class IdeView {
     bar.querySelector('[data-a="prev"]').addEventListener("click", () => { this._stepFind(-1); input.focus(); });
     bar.querySelector('[data-a="next"]').addEventListener("click", () => { this._stepFind(1); input.focus(); });
     bar.querySelector('[data-a="close"]').addEventListener("click", () => this.closeSearch());
-    const sel = g.cm.getSelection();
+    const sel = g.ed.selection();
     if (sel && sel.length < 100 && !/\n/.test(sel)) input.value = sel;
     setTimeout(() => { input.focus(); input.select(); if (input.value) this._runFind(); }, 0);
   }
@@ -346,7 +314,8 @@ export class IdeView {
   _runFind() {
     const f = this._find;
     if (!f) return;
-    const cm = f.group.cm;
+    const cm = f.group.ed.cm;
+    if (!cm) { this.closeSearch(); return; }
     const q = f.input.value;
     this._clearFindMarks();
     f.matches = [];
@@ -378,7 +347,8 @@ export class IdeView {
 
   _gotoFind(i) {
     const f = this._find;
-    const cm = f.group.cm;
+    const cm = f.group.ed.cm;
+    if (!cm) { this.closeSearch(); return; }
     if (f.activeMark) { try { f.activeMark.clear(); } catch (_) {} f.activeMark = null; }
     f.idx = i;
     const m = f.matches[i];
@@ -394,7 +364,7 @@ export class IdeView {
     const g = this._find.group;
     this._find.bar.remove();
     this._find = null;
-    try { g.cm.focus(); } catch (_) {}
+    try { g.ed.focus(); } catch (_) {}
   }
 
   _wireResizer() {
@@ -416,7 +386,7 @@ export class IdeView {
         this.resizer.removeEventListener("lostpointercapture", up);
         document.body.classList.remove("resizing-col");
         try { this.resizer.releasePointerCapture(ev.pointerId); } catch (_) {}
-        this.groups.forEach((g) => g.cm.refresh());
+        this.groups.forEach((g) => g.ed.refresh());
       };
       this.resizer.addEventListener("pointermove", move);
       this.resizer.addEventListener("pointerup", up);
@@ -728,14 +698,23 @@ export class IdeView {
     try {
       // 같은 파일이 다른 그룹에 열려 있으면 linkedDoc 으로 버퍼 공유 — 그룹별로 편집이 따로 놀아
       //  마지막 저장이 덮어쓰는 문제를 원천 차단(VS Code 동작).
-      let doc = null;
+      let doc = null, sharedPreview = null, dirty = false;
       for (const g of this.groups.values()) {
         const e = g.open.find((o) => o.path === path);
-        if (e) { doc = e.doc.linkedDoc({ sharedHist: false, mode: modeFor(baseName(path)) }); break; }
+        if (e) { doc = e.doc.share(); if (e.preview) sharedPreview = e.preview; dirty = !!e.dirty; break; }
       }
       // 확장자로 표시 방식을 정한다. 기본은 text(코드 파일이 압도적) — 확실한 것만 미리보기로.
       const kind = PV.previewKind(path);
-      let preview = null;
+      let preview = sharedPreview, plug = null, bytes = null;
+      // 플러그인이 맡는 파일(이 PC 의 파일만) — 못 읽으면 아래 기본 방식으로 간다.
+      const pe = !doc && !this.fs.remote ? editorFor(baseName(path)) : null;
+      if (pe) {
+        try {
+          if (pe.bytes) { const r = await this.fs.fsReadBytes(path); bytes = r.base64; doc = new Doc("", path); preview = PV.needsBytes(kind0(path)) ? { kind: kind0(path), base64: r.base64, size: r.size } : null; }
+          else { const c0 = await this.fs.fsRead(path); doc = new Doc(c0, path); preview = PV.opensAsPreview(kind0(path)) && !PV.needsBytes(kind0(path)) && kind0(path) !== "unsupported" ? { kind: kind0(path), text: c0 } : null; }
+          plug = { editor: pe, version: 1, frame: null, saved: bytes };
+        } catch (_) { doc = null; preview = null; plug = null; bytes = null; }
+      }
       if (!doc && PV.opensAsPreview(kind)) {
         if (PV.needsBytes(kind)) {
           // 이미지·PDF·미디어는 원본 바이트가 필요하다. 데몬이 8MB 상한을 건다 — 넘으면 안내로 떨어진다.
@@ -755,18 +734,18 @@ export class IdeView {
             preview = r && r.base64 ? { kind, base64: r.base64, size: r.size }
               : { kind: "unsupported", size: 0, error: String(e && e.message || e) };
           }
-          doc = CM.Doc("", "text/plain"); // 자리만 — 미리보기 탭은 에디터를 안 쓴다
+          doc = new Doc("", path); // 자리만 — 미리보기 탭은 에디터를 안 쓴다
         } else {
           const content = await this.fs.fsRead(path);
           preview = { kind, text: content };
-          doc = CM.Doc(content, modeFor(baseName(path))); // 원문 보기로 바로 전환되게 같이 들고 있는다
+          doc = new Doc(content, path); // 원문 보기로 바로 전환되게 같이 들고 있는다
         }
       }
       if (!doc) {
         const content = await this.fs.fsRead(path);
-        doc = CM.Doc(content, modeFor(baseName(path)));
+        doc = new Doc(content, path);
       }
-      group.open.push({ path, doc, dirty: false, ...(preview ? { preview } : {}) });
+      group.open.push({ path, doc, dirty, ...(plug ? { plug, bytes } : {}), ...(preview ? { preview } : {}) });
       this._activate(group, group.open.length - 1, focusEditor);
       if (line) this._jumpTo(group, line);
     } catch (e) {
@@ -791,6 +770,7 @@ export class IdeView {
     const host = group.previewHost;
     host.innerHTML = "";
     const K = f.preview;
+    if (K.text != null && f.doc) K.text = f.doc.getValue();   // 원문에서 고친 것·바깥 변경을 그대로 보인다
     // 제목 줄은 없다(사용자 확정 2026-08-04) — 파일명은 탭이 이미 말하고 있고, 전환은 우측 상단
     //  토글(`ide-mode-toggle`)이 맡는다. 그 토글은 원문 모드에서도 그대로 떠 있어야 한다.
     const body = document.createElement("div");
@@ -799,17 +779,18 @@ export class IdeView {
 
     if (K.kind === "markdown") {
       body.className += " ide-pv-md";
-      body.innerHTML = renderMarkdown(K.text || "");
+      body.append(PVV.markdown(K.text || ""));
+    } else if (K.kind === "diagram") {
+      body.className += " fill";
+      body.append(PVV.diagram(K.text || ""));
+    } else if (K.kind === "notebook") {
+      body.append(PVV.notebook(K.text || ""));
     } else if (K.kind === "svg") {
-      const img = document.createElement("img");
-      img.className = "ide-pv-img";
-      img.src = "data:image/svg+xml;base64," + b64Utf8(K.text || "");
-      body.append(img);
+      body.className += " fill";
+      body.append(PVV.zoomImage(PVV.svgUri(K.text || "")));
     } else if (K.kind === "image") {
-      const img = document.createElement("img");
-      img.className = "ide-pv-img";
-      img.src = PV.dataUri(f.path, K.base64 || "");
-      body.append(img);
+      body.className += " fill";
+      body.append(PVV.zoomImage(PV.dataUri(f.path, K.base64 || "")));
     } else if (K.kind === "pdf") {
       const fr = document.createElement("iframe");
       fr.className = "ide-pv-frame";
@@ -822,25 +803,8 @@ export class IdeView {
       el.src = PV.dataUri(f.path, K.base64 || "");
       body.append(el);
     } else if (K.kind === "table") {
-      const { rows, truncated } = PV.parseTable(K.text || "", PV.extOf(f.path));
-      const tbl = document.createElement("table");
-      tbl.className = "ide-pv-table";
-      rows.forEach((r, ri) => {
-        const tr = document.createElement("tr");
-        r.forEach((c) => {
-          const cell = document.createElement(ri === 0 ? "th" : "td");
-          cell.textContent = c;
-          tr.append(cell);
-        });
-        tbl.append(tr);
-      });
-      body.append(tbl);
-      if (truncated) {
-        const n = document.createElement("div");
-        n.className = "ide-pv-note";
-        n.textContent = FPT.tableTruncated;
-        body.append(n);
-      }
+      body.className += " fill";
+      body.append(PVV.table(K.text || "", PV.extOf(f.path)));
     } else if (K.kind === "json") {
       let obj = null, bad = false;
       try { obj = JSON.parse(K.text || ""); } catch (_) { bad = true; }
@@ -886,7 +850,7 @@ export class IdeView {
         return;
       }
     }
-    const doc = CM.Doc(text, "diff");
+    const doc = new Doc(text, key, { diff: true });
     group.open.push({ path: key, label: "diff: " + baseName(path), doc, dirty: false, virtual: true });
     this._activate(group, group.open.length - 1);
   }
@@ -908,7 +872,7 @@ export class IdeView {
       group.open.push({
         path: `review:${this.review.reviewId}:${f.path}`,
         label: baseName(f.path),
-        doc: CM.Doc("", "text/plain"),   // 에디터로 새지 않게 빈 문서를 물려 둔다
+        doc: new Doc("", f.path),   // 에디터로 새지 않게 빈 문서를 물려 둔다
         dirty: false, virtual: true,
         review: { index: i },
       });
@@ -1005,9 +969,7 @@ export class IdeView {
     setTimeout(() => {
       const l = Math.max(0, (line | 0) - 1);
       try {
-        group.cm.setCursor({ line: l, ch: 0 });
-        group.cm.scrollIntoView({ line: l, ch: 0 }, 120);
-        group.cm.focus();
+        group.ed.goto(l);
       } catch (_) {}
     }, 30);
   }
@@ -1020,6 +982,7 @@ export class IdeView {
         this.review.index = rf.review.index;
         group.editorHost.style.display = "none";
         group.empty.style.display = "none";
+        group.pluginHost.style.display = "none";
         group.previewHost.style.display = "";
         RV.renderReviewFile(group.previewHost, this.review, () => this._paintReviewBar());
         this._renderTabs();
@@ -1034,6 +997,8 @@ export class IdeView {
     this._setActiveGroup(group.id);
     const f = group.open[i];
     group.empty.style.display = "none";
+    group.pluginHost.style.display = "none";
+    if (f.plug && !f.plug.off) { this._showPlugin(group, f); return; }
     // 미리보기 탭이면 에디터 대신 미리보기를 보여준다(둘 다 살아 있고 표시만 바꾼다).
     if (f.preview && !f.asText) {
       group.editorHost.style.display = "none";
@@ -1046,23 +1011,73 @@ export class IdeView {
     }
     group.previewHost.style.display = "none";
     group.editorHost.style.display = "";
-    group.cm.swapDoc(f.doc);
-    // 가상 diff 문서 = 'diff' 모드 + 읽기 전용. 일반 파일로 돌아오면 반드시 해제.
-    group.cm.setOption("mode", f.virtual ? "diff" : modeFor(baseName(f.path)));
-    group.cm.setOption("readOnly", f.virtual ? true : false);
-    setTimeout(() => group.cm.refresh(), 0);
+    // 가상 diff 문서 = 읽기 전용. 일반 파일로 돌아오면 반드시 해제(show 가 매번 정한다).
+    group.ed.show(f.doc, { readOnly: !!f.virtual || !!(f.plug && f.plug.editor.bytes) });
     this._renderTabs();
     this._renderBody();
     // ★ 원문 모드에서도 토글을 유지한다 — 종전엔 이 분기에 버튼이 아예 없어서 한 번 원문으로
     //   가면 미리보기로 되돌아올 길이 없었다(사용자 신고 증상).
     this._syncPreviewToggle(group);
-    if (focusEditor) group.cm.focus();
+    if (focusEditor) group.ed.focus();
   }
+  // ── 플러그인 편집기 ──
+  _showPlugin(group, f) {
+    group.editorHost.style.display = "none"; group.previewHost.style.display = "none"; group.pluginHost.style.display = "";
+    const old = f.plug.frame;
+    if (old && !old.dead && f.plug.group !== group) { f.plug.frame = null; void old.flush().then(() => { old.o.onStop = null; old.stop(); old.el.remove(); if (group.open[group.active] === f) this._showPlugin(group, f); }); return; }
+    if (!old || old.dead) {
+      if (old) old.el.remove();
+      const E = f.plug.editor; f.plug.group = group; f.plug.off = false;
+      f.plug.frame = new PluginFrame(group.pluginHost, {
+        plugin: E.plugin, hash: E.hash, entry: E.entry, title: E.title, surface: "editor", storage: E.storage,
+        doc: () => ({ version: f.plug.version, readOnly: !!E.readOnly, ...(E.bytes ? { fileType: (E.extensions.find((x) => f.path.toLowerCase().endsWith(x.toLowerCase())) || "").replace(/^\./, ""), content: { kind: "bytes", bytes: unb64(f.bytes) } } : { content: { kind: "text", text: f.doc.getValue() } }) }),
+        edit: ({ baseVersion, content }) => {
+          if (E.readOnly || content.kind !== (E.bytes ? "bytes" : "text")) throw Object.assign(new Error("read only"), { code: "not_permitted" });
+          if (baseVersion !== f.plug.version) throw Object.assign(new Error("The file changed outside this editor; edit the latest document."), { code: "conflict" });
+          if (E.bytes) f.bytes = b64Bytes(content.bytes); else if (f.doc.getValue() !== content.text) { this._reloadingExternal = true; try { f.doc.setValue(content.text); } finally { this._reloadingExternal = false; } } else return { version: f.plug.version };
+          this._dirtyFile(f);
+          if (!E.bytes) this._scheduleAutosave(f.path);   // 바이트 파일(문서·표·그림)은 ⌘S 로만 저장한다 — 플러그인이 다시 쓴 파일을 몰래 덮지 않는다
+          return { version: f.plug.version };
+        },
+        onSave: () => { this._setActiveGroup(group.id); void this.save(); },
+        onStop: () => { f.plug.off = true; if (E.bytes && !f.preview) f.preview = { kind: "unsupported", size: 0 }; if (group.open[group.active] === f) this._activate(group, group.active, false); },
+      });
+    }
+    for (const o of group.open) if (o.plug && o.plug.frame) o.plug.frame.el.style.display = o === f ? "" : "none";
+    this._renderTabs(); this._renderBody(); this._syncPreviewToggle(group);
+  }
+  _dirtyFile(f) {
+    if (f.dirty) return;
+    for (const g of this.groups.values()) { let hit = false; for (const o of g.open) if (o.path === f.path && !o.dirty) { o.dirty = true; hit = true; } if (hit) this._renderGroupTabs(g); }
+    syncGlobalDirty();
+  }
+  /** 바이트 파일 저장 — 그 사이 디스크가 바뀌었으면 묻고, 처음 덮을 때 원본 사본을 남긴다. */
+  async _saveBytes(f, ask = true) {
+    await f.plug.frame?.flush();
+    if (!f.dirty) return;
+    const now = f.bytes;
+    let disk = null; try { disk = (await this.fs.fsReadBytes(f.path)).base64; } catch (_) { disk = null; }
+    if (ask && disk != null && disk !== f.plug.saved && !window.confirm(i18n.t("이 파일이 다른 곳에서 바뀌었어요. 지금 내용으로 덮어쓸까요?"))) return;
+    if (!f.plug.backup && disk != null) {
+      f.plug.backup = true;
+      try { await this.fs.fsMkdir(".codingpt/plugin-backups").catch(() => {}); await this.fs.fsWriteB64(`.codingpt/plugin-backups/${Date.now()}-${baseName(f.path)}`, disk); } catch (_) { /* 사본을 못 남겨도(6MB 초과 등) 저장은 사용자가 시킨 것 */ }
+    }
+    await this.fs.fsWriteB64(f.path, now);
+    f.plug.saved = now;
+    if (f.bytes === now) this._clearDirty(f.path);
+  }
+  _canToggle(f) { return !!f && (f.plug ? !!(f.preview || !f.plug.editor.bytes) : !!(f.preview && PV.canFallBackToText(f.preview.kind))); }
   /** 미리보기 ⇄ 원문. **양방향**이다 — 한쪽만 있으면 되돌아올 길이 없다(그게 이 라운드의 신고 증상). */
   _togglePreviewMode(group) {
     const f = group.open[group.active];
-    if (!f || !f.preview || !PV.canFallBackToText(f.preview.kind)) return;
-    f.asText = !f.asText;
+    if (!this._canToggle(f)) return;
+    if (f.plug) {   // 플러그인 화면 ⇄ 기본 화면
+      if (!f.plug.off && f.plug.frame) void f.plug.frame.flush();
+      f.plug.off = !f.plug.off;
+      if (f.plug.off && f.plug.editor.bytes && f.preview) f.preview.base64 = f.bytes;
+      f.asText = f.plug.off && !f.preview;
+      if (!f.plug.off) { f.plug.version++; f.plug.frame?.sendDoc(); }
+    } else f.asText = !f.asText;
     this._activate(group, group.active);
   }
 
@@ -1076,14 +1091,15 @@ export class IdeView {
     const b = group.modeBtn;
     if (!b) return;
     const f = group.open[group.active];
-    const on = !!(f && f.preview && PV.canFallBackToText(f.preview.kind));
+    const on = this._canToggle(f);
     b.classList.toggle("hidden", !on);
     if (!on) return;
-    b.title = f.asText ? FPT.asPreview : FPT.asText;
-    const want = f.asText ? "preview" : "code";
+    const raw = f.plug ? f.plug.off : f.asText;
+    b.title = f.plug ? (raw ? f.plug.editor.title : i18n.t("기본 화면으로 보기")) : raw ? FPT.asPreview : FPT.asText;
+    const want = raw ? "preview" : "code";
     if (group._modeGlyph !== want) {
       group._modeGlyph = want;
-      b.innerHTML = f.asText ? icons.eye({ size: 15 }) : icons.code({ size: 15 });
+      b.innerHTML = raw ? icons.eye({ size: 15 }) : icons.code({ size: 15 });
     }
   }
 
@@ -1126,6 +1142,10 @@ export class IdeView {
     if (!f || f.virtual) return; // 가상 문서(diff)는 ⌘S 무시(실파일 아님)
     const t = this._autoTimers.get(f.path);
     if (t) { clearTimeout(t); this._autoTimers.delete(f.path); }
+    if (f.plug) {
+      if (f.plug.editor.bytes) { try { await this._saveBytes(f); } catch (e) { this._toast(String(e)); } return; }
+      await f.plug.frame?.flush();
+    }
     const text = f.doc.getValue();
     try {
       await this.fs.fsWrite(f.path, text);
@@ -1145,6 +1165,7 @@ export class IdeView {
     let f = null;
     for (const g of this.groups.values()) { f = g.open.find((o) => o.path === path); if (f) break; }
     if (!f || !f.dirty || f.virtual) return;
+    if (f.plug && f.plug.editor.bytes) return;
     const text = f.doc.getValue();
     try { await this.fs.fsWrite(path, text); } catch (e) { this._toast(String(e)); return; }
     if (f.doc.getValue() !== text) { this._scheduleAutosave(path); return; } // 쓰는 동안 추가 편집
@@ -1160,23 +1181,26 @@ export class IdeView {
   }
   closeFile(group, i) {
     const f = group.open[i];
+    if (!f) return;
+    if (f && f.plug) {
+      if (f.dirty && f.plug.editor.bytes) {
+        if (!window.confirm(i18n.t("저장하지 않은 변경이 있어요. 저장하고 닫을까요? (취소하면 계속 편집)"))) return;
+        void this._saveBytes(f).then(() => { if (!f.dirty) this.closeFile(group, group.open.indexOf(f)); }, (e) => this._toast(String(e)));
+        return;
+      }
+      if (f.plug.frame) { f.plug.frame.o.onStop = null; f.plug.frame.stop(); f.plug.frame.el.remove(); }
+    }
     // 미저장 편집이 있으면 버리지 않고 플러시(자동 저장 정책 — 편집분 유실 방지).
     if (f && f.dirty) this._autosave(f.path).catch(() => {});
-    // linkedDoc 해제(누수 방지) — 남은 쪽 문서는 그대로 유지된다.
-    try {
-      if (f && f.doc && f.doc.iterLinkedDocs) {
-        const linked = [];
-        f.doc.iterLinkedDocs((d) => linked.push(d));
-        linked.forEach((d) => { try { f.doc.unlinkDoc(d); } catch (_) {} });
-      }
-    } catch (_) {}
     group.open.splice(i, 1);
+    if (f && f.doc) setTimeout(() => f.doc.release(), 0);   // 화면이 다음 글로 넘어간 뒤에 모델을 치운다
     syncGlobalDirty();
     if (group.active >= group.open.length) group.active = group.open.length - 1;
     if (group.active < 0) {
-      group.cm.swapDoc(CM.Doc("", "text/plain"));
+      group.ed.clear();
       group.editorHost.style.display = "none";
       group.previewHost.style.display = "none";
+      group.pluginHost.style.display = "none";
       group.empty.style.display = "";
     }
     else this._activate(group, group.active);
@@ -1212,7 +1236,7 @@ export class IdeView {
     const f = g && g.open[g.active];
     if (!f || f.virtual) return null; // 가상 문서(diff)는 스냅샷 캡처 대상 아님
     let line = 0;
-    try { const c = g.cm && g.cm.getCursor(); if (c && typeof c.line === "number") line = c.line + 1; } catch (_) { /* noop */ }
+    try { const c = g.ed && g.ed.cursor(); if (c && typeof c.line === "number") line = c.line + 1; } catch (_) { /* noop */ }
     return { path: f.path, line };
   }
 
@@ -1236,7 +1260,7 @@ export class IdeView {
     const r = T.closeLeaf(this.egRoot, group.id);
     this.egRoot = r.tree;
     this.groups.delete(group.id);
-    try { group.cm.getWrapperElement().remove(); } catch (_) {}
+    try { group.ed.dispose(); } catch (_) {}
     if (this.activeGroupId === group.id) {
       this.activeGroupId = r.focusId || (this.egRoot ? T.firstLeafId(this.egRoot) : null);
     }
@@ -1400,8 +1424,9 @@ export class IdeView {
     if (fromGroup.active >= fromGroup.open.length) fromGroup.active = fromGroup.open.length - 1;
     // 소스에서 f.doc 를 해제(다른 파일 활성화 또는 빈 doc 로 스왑).
     if (fromGroup.active < 0) {
-      fromGroup.cm.swapDoc(CM.Doc("", "text/plain"));
+      fromGroup.ed.clear();
       fromGroup.editorHost.style.display = "none";
+      fromGroup.pluginHost.style.display = "none";
       fromGroup.empty.style.display = "";
     } else {
       this._activate(fromGroup, fromGroup.active);
@@ -1814,9 +1839,9 @@ export class IdeView {
     return null;
   }
 
-  refresh() { setTimeout(() => this.groups.forEach((g) => g.cm?.refresh()), 0); }
+  refresh() { setTimeout(() => this.groups.forEach((g) => g.ed?.refresh()), 0); }
   /** 앱 테마 전환 → 모든 그룹 CM 테마 교체(pane.js onAppearanceChange 가 호출). */
-  setTheme(name) { this.groups.forEach((g) => { try { g.cm?.setOption("theme", name); } catch (_) {} }); }
+  setTheme(name) { this.groups.forEach((g) => { try { g.ed?.setTheme(name); } catch (_) {} }); }
 
   // 파일트리에서 잡은 파일을 에디터 그룹 드롭 위치에 "여는" 동작(탭 이동 아님). tabbar/center=그 그룹,
   //  split-*=그 방향 새 그룹. 모바일 openRelToDrop 미러.
@@ -1845,11 +1870,11 @@ export class IdeView {
       const seen = new Set(); // 같은 path 는 linkedDoc 공유 — 한 번만
       for (const g of this.groups.values()) {
         for (const f of g.open) {
-          if (f.dirty || f.virtual || seen.has(f.path)) continue; // 가상 문서(diff)는 디스크 리컨실 제외
+          if (f.dirty || f.virtual || (f.plug && f.plug.editor.bytes) || seen.has(f.path)) continue; // 바이트 플러그인 문서(저장 때 견준다)·가상 문서(diff)는 디스크 리컨실 제외
           seen.add(f.path);
           let content;
           try { content = await this.fs.fsRead(f.path); } catch (_) { continue; }
-          if (typeof content !== "string" || f.dirty || content === f.doc.getValue()) continue;
+          if (typeof content !== "string" || f.dirty || f.doc.same(content)) continue;
           this._applyExternal(f, content);
         }
       }
@@ -1879,10 +1904,12 @@ export class IdeView {
       const views = [];
       for (const g of this.groups.values()) {
         const cf = g.open[g.active];
-        if (cf && cf.path === f.path) views.push({ g, cur: g.cm.getCursor(), sc: g.cm.getScrollInfo() });
+        if (cf && cf.path === f.path) views.push({ g, v: g.ed.view() });
       }
       f.doc.setValue(content);
-      for (const v of views) { try { v.g.cm.setCursor(v.cur); v.g.cm.scrollTo(v.sc.left, v.sc.top); } catch (_) {} }
+      for (const v of views) v.g.ed.restore(v.v);
+      for (const g of this.groups.values()) for (const o of g.open) if (o.path === f.path && o.plug) { o.plug.version++; o.plug.frame?.sendDoc(); }
+      for (const g of this.groups.values()) { const cf = g.open[g.active]; if (cf && cf.path === f.path && cf.preview && !cf.asText && cf.preview.text != null) this._renderPreview(g, cf); }
     } finally { this._reloadingExternal = false; }
   }
 
@@ -1893,11 +1920,14 @@ export class IdeView {
     this._autoTimers.clear();
     const seen = new Set();
     for (const g of this.groups.values()) for (const f of g.open) {
+      if (f.plug && f.plug.frame) { f.plug.frame.o.onStop = null; f.plug.frame.stop(); }
+      if (f.dirty && f.plug && f.plug.editor.bytes) { if (!seen.has(f.path)) { seen.add(f.path); this.fs.fsWriteB64(f.path, f.bytes).catch(() => {}); } continue; }
       if (f.dirty && !seen.has(f.path)) { seen.add(f.path); this.fs.fsWrite(f.path, f.doc.getValue()).catch(() => {}); }
     }
     _ideInstances.delete(this);
     syncGlobalDirty();
     this.closeSearch(); closeMenu();
+    for (const g of this.groups.values()) { try { g.ed.dispose(); } catch (_) { /* noop */ } for (const f of g.open) { try { f.doc?.release(); } catch (_) { /* noop */ } } }
   }
   _toast(msg) {
     const d = document.createElement("div"); d.className = "ide-toast"; d.textContent = msg;
@@ -1920,6 +1950,10 @@ function closeMenuOnce(e) {
 }
 function cssEsc(s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/"/g, '\\"'); }
 
+
+const kind0 = (p) => PV.previewKind(p);
+function unb64(s) { const b = atob(s || ""); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+function b64Bytes(buf) { const u = new Uint8Array(buf); let b = ""; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(b); }
 
 // ── 미리보기 보조 ─────────────────────────────────────────────────────────────
 /** UTF-8 문자열 → base64(한글 SVG 도 안전하게). btoa 는 라틴1만 받는다. */

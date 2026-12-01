@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ko">
   <head>
+    <!-- 안쪽 틀(플러그인·노트북 출력·PDF)은 바깥 주소로 옮겨 갈 수 없다 — 틀 안 코드가 스스로 이동해도 막힌다. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self' data: blob: about: tauri: http://tauri.localhost" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CodingPT</title>

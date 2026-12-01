@@ -10,7 +10,7 @@ import { readdirSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const dir = process.argv[2] || fileURLToPath(new URL('../src/js', import.meta.url));
-const files = readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+const files = readdirSync(dir, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.js')).sort();
 let ok = 0;
 const bad = [];
 for (const f of files) {

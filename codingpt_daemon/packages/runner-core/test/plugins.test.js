@@ -1,0 +1,50 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cpt-plug-')));
+const runtime = require('../runtime');
+runtime.init({ root: tmp, stateDir: path.join(tmp, '.codingpt'), claudeHome: path.join(tmp, '.claude'), codexHome: path.join(tmp, '.codex') });
+const P = require('../plugins');
+const H = P.HANDLERS; const I = P._internals;
+const src = path.join(tmp, 'src'); fs.mkdirSync(path.join(src, 'themes'), { recursive: true });
+fs.writeFileSync(path.join(src, 'themes/d.json'), JSON.stringify({ base: 'dark', tokens: { '--background': '#101010', '--foreground': '#f0f0f0', '--evil': 'url(https://x)' } }));
+const man = { manifestVersion: 2, id: 'demo', publisher: 'acme', name: 'Demo', version: '1.0.0', execution: 'data', license: 'MIT', engines: { orca: '>=1.4.245' }, contributes: { themes: [{ id: 'd', title: 'D', path: 'themes/d.json' }] }, capabilities: [] };
+fs.writeFileSync(path.join(src, 'orca-plugin.json'), JSON.stringify(man));
+const hash = I.hashTree(src).hash;
+const cat = (h) => JSON.stringify({ plugins: [{ id: 'acme.demo', source: { kind: 'git', url: 'https://github.com/stablyai/orca-plugins.git', path: 'plugins/demo' }, releases: [{ version: '1.0.0', commit: 'a'.repeat(40), contentHash: h, execution: 'data', minimumOrca: '1.4.245', name: 'Demo', license: 'MIT', contributes: [{ kind: 'themes', name: 'D' }] }] }, { id: 'x.evil', source: { kind: 'git', url: 'https://evil.example/x.git', path: 'p' }, releases: [] }] });
+const copy = async ({ stage }) => fs.cpSync(src, stage, { recursive: true });
+
+test('카탈로그에 있고 해시가 맞는 것만, 허락한 뒤에만 설치된다', async () => {
+  P.configure({ fetchCatalog: async () => cat('0'.repeat(64)), fetchTree: copy });
+  const c = await H['task.plugin.catalog']({ refresh: true });
+  assert.deepEqual(c.plugins.map((p) => p.id), ['acme.demo']);
+  await assert.rejects(H['task.plugin.inspect']({ id: 'acme.demo' }), { code: 'PLUGIN_INTEGRITY' });
+  P.configure({ fetchCatalog: async () => cat(hash) });
+  await H['task.plugin.catalog']({ refresh: true });
+  await new Promise((r) => setTimeout(r, 2100));
+  const r = await H['task.plugin.inspect']({ id: 'acme.demo' });
+  assert.equal(r.grants[0].k, 'colors');
+  await assert.rejects(H['task.plugin.install']({ id: 'acme.demo', hash }), { code: 'CONFIRM_REQUIRED' });
+  await H['task.plugin.install']({ id: 'acme.demo', hash, confirm: true });
+  const t = await H['task.plugin.data']({ id: 'acme.demo', kind: 'theme', key: 'd' });
+  assert.deepEqual(Object.keys(t.tokens), ['--background', '--foreground']);
+});
+test('끄면 내용을 주지 않고, 파일이 바뀌면 저절로 꺼진다', async () => {
+  await H['task.plugin.set']({ id: 'acme.demo', enabled: false });
+  await assert.rejects(H['task.plugin.data']({ id: 'acme.demo', kind: 'theme', key: 'd' }), { code: 'PLUGIN_DISABLED' });
+  await H['task.plugin.set']({ id: 'acme.demo', enabled: true });
+  fs.appendFileSync(path.join(I.root(), 'installed/acme.demo', hash, 'themes/d.json'), ' ');
+  await assert.rejects(H['task.plugin.data']({ id: 'acme.demo', kind: 'theme', key: 'd' }));
+  await assert.rejects(H['task.plugin.set']({ id: 'acme.demo', enabled: true }), { code: 'PLUGIN_INTEGRITY' });
+  assert.equal((await H['task.plugin.list']({})).plugins[0].enabled, false);
+  await assert.rejects(H['task.plugin.remove']({ id: 'acme.demo' }), { code: 'CONFIRM_REQUIRED' });
+  await H['task.plugin.remove']({ id: 'acme.demo', confirm: true });
+  assert.ok(!fs.existsSync(path.join(I.root(), 'installed/acme.demo')));
+});
+test('경로 탈출·코드 실행 플러그인은 거절한다', () => {
+  for (const p of ['../a', '/a', 'a/../b', 'a\\b', 'con.txt', 'a./b']) assert.throws(() => I.checkRel(p), { code: 'PLUGIN_INVALID' });
+  fs.writeFileSync(path.join(src, 'orca-plugin.json'), JSON.stringify({ ...man, execution: 'trusted-worker' }));
+  assert.throws(() => I.readManifest(src, 'acme.demo'), { code: 'PLUGIN_UNSUPPORTED' });
+});

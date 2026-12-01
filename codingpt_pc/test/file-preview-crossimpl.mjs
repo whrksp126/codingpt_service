@@ -21,13 +21,13 @@ import os from 'node:os';
 
 const SAMPLES = [
   'README.md', 'notes.markdown', 'logo.svg', 'a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp', 'a.bmp',
-  'a.ico', 'a.avif', 'a.heic', 'spec.pdf', 'data.csv', 'data.tsv', 'package.json',
+  'a.ico', 'a.avif', 'a.heic', 'spec.pdf', 'data.csv', 'data.tsv', 'package.json', 'nb.ipynb', 'flow.mmd',
   'v.mp3', 'v.wav', 'v.m4a', 'v.aac', 'v.ogg', 'v.flac', 'c.mp4', 'c.mov', 'c.webm', 'c.m4v',
   'b.zip', 'b.tar', 'b.7z', 'x.exe', 'x.dylib', 'x.wasm', 'f.ttf', 'f.woff2', 'i.dmg', 'p.apk',
   'd.sqlite', 'd.psd', 'd.docx', 'd.xlsx', 'd.hwp',
   'index.tsx', 'main.rs', 'Cargo.toml', 'Makefile', '.gitignore', '.env.local', 'weird.qqq', 'no-ext',
 ];
-const KINDS = ['text', 'markdown', 'image', 'svg', 'pdf', 'table', 'json', 'audio', 'video', 'unsupported'];
+const KINDS = ['text', 'markdown', 'image', 'svg', 'pdf', 'table', 'json', 'audio', 'video', 'notebook', 'diagram', 'unsupported'];
 const CSV = 'name,memo\n"Kim, J","say ""hi"""\nb,c\n';
 
 /** 한 구현을 실행해 판정 결과를 전부 뽑는다. modPath 는 .js 또는 .ts. */
@@ -103,8 +103,8 @@ ok(/asText: !c\[rel\]\.asText/.test(strip(read(path.join(APP, 'workspace/IdeBody
   '★ 앱: 토글이 양방향이다(true 고정이 아니다)');
 ok(/canFallBackToText\(buf\.preview\.kind\)/.test(strip(read(path.join(APP, 'workspace/IdeBody.tsx')))),
   '앱: 전환 토글은 되돌릴 수 있는 종류에만');
-ok(/Platform\.OS !== 'ios'[\s\S]{0,80}notOnThisDevice/.test(appPv),
-  '앱: 안드로이드 PDF 는 빈 화면 대신 사실을 말한다');
+ok(/Platform\.OS !== 'ios'[\s\S]{0,80}PdfDoc/.test(appPv),
+  '앱: 안드로이드 PDF 는 앱에 든 pdf.js 로 그린다');
 const appIde = strip(read(path.join(APP, 'workspace/IdeBody.tsx')));
 ok(/PV\.needsBytes\(kind\)/.test(appIde), '앱: 바이트가 필요한 종류만 base64 로 읽는다');
 ok(/\.\.\.\(c\[rel\] \|\| \{\}\)/.test(appIde), '앱: 편집해도 미리보기 상태를 잃지 않는다');

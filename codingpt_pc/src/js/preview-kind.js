@@ -39,7 +39,7 @@ export function extOf(name) {
 
 /**
  * 표시 방식.
- *  'text' | 'markdown' | 'image' | 'svg' | 'pdf' | 'table' | 'json' | 'audio' | 'video' | 'unsupported'
+ *  'text' | 'markdown' | 'image' | 'svg' | 'pdf' | 'table' | 'json' | 'audio' | 'video' | 'notebook' | 'diagram' | 'unsupported'
  */
 export function previewKind(name) {
   const e = extOf(name);
@@ -50,6 +50,8 @@ export function previewKind(name) {
   if (e === 'pdf') return 'pdf';
   if (TABLE.has(e)) return 'table';
   if (e === 'json') return 'json';
+  if (e === 'ipynb') return 'notebook';
+  if (e === 'mmd' || e === 'mermaid') return 'diagram';
   if (AUDIO.has(e)) return 'audio';
   if (VIDEO.has(e)) return 'video';
   if (UNSUPPORTED.has(e)) return 'unsupported';
@@ -68,7 +70,7 @@ export function opensAsPreview(kind) {
 
 /** 미리보기에서 텍스트로 되돌릴 수 있는가. 바이너리는 되돌려도 깨진 글자뿐이라 막는다. */
 export function canFallBackToText(kind) {
-  return kind === 'markdown' || kind === 'svg' || kind === 'table' || kind === 'json';
+  return kind === 'markdown' || kind === 'svg' || kind === 'table' || kind === 'json' || kind === 'notebook' || kind === 'diagram';
 }
 
 /** data: URI — 이미지·PDF·미디어를 화면에 물릴 때 쓴다. */

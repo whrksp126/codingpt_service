@@ -26,3 +26,12 @@ fs.writeFileSync(dst, `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 cod
   fs.mkdirSync(new URL("../../../codingpt_app/src/workspace/manage/", import.meta.url), { recursive: true });
   fs.writeFileSync(new URL("../../../codingpt_app/src/workspace/manage/manageModel.ts", import.meta.url), `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/manage-model.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
 }
+{
+  const t = fs.readFileSync(new URL("../src/js/preview-docs.js", import.meta.url), "utf8");
+  fs.writeFileSync(new URL("../../../codingpt_app/src/workspace/ide/previewDocs.ts", import.meta.url), `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/preview-docs.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
+}
+{
+  const t = fs.readFileSync(new URL("../src/js/plugins/plugin-model.js", import.meta.url), "utf8");
+  fs.mkdirSync(new URL("../../../codingpt_app/src/workspace/plugins/", import.meta.url), { recursive: true });
+  fs.writeFileSync(new URL("../../../codingpt_app/src/workspace/plugins/pluginModel.ts", import.meta.url), `// @ts-nocheck\n// ⚠ 자동 복사본 — 정본은 codingpt_pc/src/js/plugins/plugin-model.js. 여기서 고치지 말고 그쪽에서 scripts/sync-git-model.mjs 를 돌린다.\n/* eslint-disable */\n${t.slice(t.indexOf("// ── 공용"))}`);
+}

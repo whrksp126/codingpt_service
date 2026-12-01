@@ -54,6 +54,8 @@ const OPTIONAL_CAPS = [
   ['start.v1', './start-work', 'handle'],
   // 계정·사용 통계·정리(manage.js). 구 데몬에는 없다.
   ['manage.v1', './manage', 'handle'],
+  // 플러그인(docs/plugin-design.md). 구 데몬에는 없다.
+  ['plugin.v1', './plugins', 'handle'],
   // 오케스트레이션(docs/orchestration-design.md) — 킬스위치(CPT_ORCH=0)면 handle 이 undefined.
   ['orch.v1', './orch', 'handle'],
   // 이름으로 부르는 에이전트 — 다른 PC 의 에이전트가 이 PC 의 에이전트를 부린다(agent-control.js).

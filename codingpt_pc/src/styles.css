@@ -4558,3 +4558,46 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .mg-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: var(--base); } .mg-step.done .mg-check { background: var(--text2); border-color: var(--text2); }
 .upd-notes { white-space: pre-wrap; } .upd-notes:empty { display: none; }
 @media (max-width: 760px) { .sm-nav { width: 220px; } .mg-tr { grid-template-columns: 1fr 64px 64px 90px; } }
+
+/* ── 편집기(Monaco) ── */
+.ide-editor { position: relative; }
+.ide-monaco { position: absolute; inset: 0; }
+.ide-ed-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 12px; }
+.monaco-editor { --vscode-editor-font-family: var(--mono-font); outline: none !important; }
+.monaco-editor .suggest-widget, .monaco-editor .find-widget { border-radius: var(--r-md); }
+
+/* ── 미리보기(35): 확대 그림·다이어그램·노트북·표 ── */
+.pvz { position: relative; width: 100%; height: 100%; min-height: 160px; }
+.pvz-stage { position: absolute; inset: 0; overflow: hidden; }
+.pvz-stage.pan { cursor: grab; } .pvz-stage.pan:active { cursor: grabbing; }
+.pvz-img { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; user-select: none; }
+.pvz-bar { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--elevated); border: 1px solid var(--border-ctrl); border-radius: var(--r-md); }
+.pvz-b { min-width: 26px; height: 24px; padding: 0 6px; border: 0; background: transparent; color: var(--text2); border-radius: var(--r-xs); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pvz-b:hover { background: var(--hover); color: var(--text); }
+.pvz-info { font-size: 11px; color: var(--dim); padding: 0 6px; }
+.pvz.small .pvz-bar { opacity: 0; transition: opacity var(--dur-1); } .pvz.small:hover .pvz-bar { opacity: 1; }
+.pvd { position: relative; height: 100%; min-height: 160px; } .ide-pv-md .pvd { border: 1px solid var(--border); border-radius: var(--r-md); margin: 10px 0; }
+.pvd-src { margin: 12px; padding: 10px; background: var(--elevated); border-radius: var(--r-md); font: 12px var(--mono-font); white-space: pre-wrap; }
+.pvn { padding: 16px 20px 40px; max-width: 980px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+.pvn-cell { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
+.pvn-n { font: 11px var(--mono-font); color: var(--dim); text-align: right; padding-top: 9px; white-space: pre; }
+.pvn-code { margin: 0; padding: 8px 10px; background: var(--elevated); border: 1px solid var(--border); border-radius: var(--r-md); font: 12.5px/1.45 var(--mono-font); white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
+.pvn-out { margin-top: 6px; } .pvn-out pre { margin: 0; padding: 6px 10px; font: 12px/1.4 var(--mono-font); white-space: pre-wrap; word-break: break-word; color: var(--text2); max-height: 420px; overflow: auto; user-select: text; -webkit-user-select: text; }
+.pvn-out.error pre, .pvn-out.err pre { color: var(--error); } .pvn-out img { max-width: 100%; background: #fff; border-radius: var(--r-xs); } .pvn-out iframe { width: 100%; border: 0; background: transparent; }
+.pvt { display: flex; flex-direction: column; height: 100%; min-height: 0; } .pvt-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.pvt-q { width: 200px; height: 26px; padding: 0 8px; border-radius: var(--r-sm); font-size: 12px; } .pvt-info { font-size: 11px; color: var(--dim); }
+.pvt-scroll { flex: 1; min-height: 0; overflow: auto; } .pvt-scroll th { position: sticky; top: 0; background: var(--elevated); z-index: 1; cursor: pointer; } .pvt-n { color: var(--dim); text-align: right; } .pvt-s { color: var(--text3); }
+.pvt-scroll td { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.ide-pv-body.fill { padding: 0; height: 100%; overflow: hidden; }
+.ide-plugin { flex: 1; min-height: 0; position: relative; }
+.plf { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 12px; background: var(--base); }
+.plf-frame { width: 100%; height: 100%; border: 0; background: var(--base); }
+/* ── 설정 > 플러그인 ── */
+.pl-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; } .pl-q { flex: 1; min-width: 160px; }
+.pl-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: 8px; }
+.pl-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-top: 1px solid var(--border); } .pl-card:first-child { border-top: 0; } .pl-card.off { opacity: .6; }
+.pl-card .sett-copy { flex: 1; min-width: 0; } .pl-card small { color: var(--dim); font-weight: 400; } .pl-meta { font-size: 11px; color: var(--dim); } .pl-no { font-size: 11px; color: var(--text3); max-width: 190px; }
+.pl-sw { display: flex; width: 40px; height: 40px; border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border-ctrl); flex: none; } .pl-sw i { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; } .pl-sw b { width: 6px; height: 6px; border-radius: 99px; }
+.pl-mono { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--elevated2); display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none; }
+.pl-ask { font-size: 13px; margin-bottom: 10px; } .pl-grant { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: 8px; font-size: 13px; } .pl-grant span { font-size: 12px; color: var(--text3); line-height: 1.5; } .pl-grant.warn { border-color: var(--warn); }
+.pl-hash { font: 11px var(--mono-font); color: var(--dim); margin: 4px 0 14px; word-break: break-all; } .pl-foot { display: flex; justify-content: flex-end; gap: 8px; } .pl-panel { position: relative; height: min(60vh, 520px); min-width: min(720px, 80vw); } .pl-rest { display: flex; gap: 10px; align-items: center; }

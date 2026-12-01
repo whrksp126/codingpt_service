@@ -28,8 +28,6 @@
 
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
-| 10 | 플러그인 | 없음 → Orca 플러그인 형식 호환(§5) | O:plugins, M:plugins, docs/reference/plugin-manifest.md | 신규 | L |
-| 11 | 에디터 | CodeMirror 5 → PC Monaco · 폰 CodeMirror 6(§6) | O:editor, O:right-sidebar/search | P:ide.js, A:workspace/IdeBody.tsx | L |
 | 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
 | 16 | 플로팅 터미널 | 없음 | O:floating-terminal | P:pane.js 재사용 | M |
 | 18 | 메모 | 없음 → 작업공간 메모를 에이전트에게 | O:notes, O:right-sidebar/source-control/notes | 신규 | S |
@@ -46,7 +44,6 @@
 | 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
 | 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
 | 31 | 봇 | 할 일·홈 채팅·Connectors·Files | O:bots | P:channels-view.js, A:workspace/channels |
-| 35 | 프리뷰 | 노트북·다이어그램·이미지·PDF | O:editor/{notebook,diagrams,csv,pdf} | P:preview-kind.js |
 | 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
 | 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C, 새 작업은 D 에서 끝) 설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
 
@@ -77,7 +74,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **D 일 시작** 7, 15, 30, 12(Linear), 37(폰 새 작업) — 2026-12-01 코드·자동 테스트·배포까지(§8). GitLab·Jira 는 표 12 에 남음
 - [x] **E 자동화·Computer Use** 8, 9 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/automation-computer-design.md`
 - [x] **F 설정·계정·정리** 32, 33, 13, 17, 14 — 2026-12-01 코드·자동 테스트·배포까지(§8)
-- [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
+- [x] **G 에디터·플러그인** 11, 35, 10 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/plugin-design.md`
 - [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
 - [ ] **I 확장** 20, 21, 22
 
@@ -150,4 +147,16 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - 14 에이전트: 카탈로그 23개(설치 명령은 npm 레지스트리·Homebrew·HTTP 200 으로 확인), 작업에 쓸 수 있는 것 10개(`TASK_AGENTS` — 데몬 `tasks.js` 와 `manage-model.js` 두 곳). 새 것은 전부 '실행 전용'(상태 훅·원격 승인 없음). 구 데몬은 `promptArg` 를 싣지 않으므로 예전 셋만 보인다. 로고가 없으면 머리글자.
 - **확인하지 못한 것**: 화면·실기 전부. 실제 계정 추가·로그인·전환(모의 CLI 로만), 새 에이전트 18개의 실제 실행과 프롬프트 전달(이 PC 에 없다), 버전 바꾸기의 실제 설치, 큰 기록에서 통계가 걸리는 시간, 여러 저장소에서의 정리 속도.
 - 안 한 것: 새 에이전트의 상태 훅·채팅·모델 고르기 · 자동화/한 줄 지시/이슈에서 새 에이전트 · 사이드바 탭 로고의 새 에이전트 감지(`AGENT_BRANDS`) · 저장소 설정의 기본 브랜치·신뢰 · 폰의 시작 안내와 종류별 알림(푸시는 서버 판정) · 폰 정리의 검색 칸 · 온보딩 첫 실행 화면(로그인·권한)의 재구성 · 다른 PC 의 에이전트 설치(그 PC 에서) · 작업공간 재우기·부모자식.
+- 새 문구는 한국어만 있다.
+### G (2026-12-01)
+- 사용자 결정: 새 편집기를 **기본으로 켠다**(§6-1 시험본 통과 전). 옛 편집기(CodeMirror 5)는 설정에서 되돌릴 수 있게 남겼다 — **사용자 확인 뒤 다음 릴리스에서 지운다**: PC `vendor/codemirror`·`ClassicEditor`·`index.html` 의 script 줄·`ide.js` 의 `_runFind` 무리, 앱 `codemirrorAssets.ts`·`CodeEditorWebView buildHtml`.
+- 11 PC: `P:editor/` — `editor.js`(어댑터: `Doc`·`Editor`, 엔진 둘) · `monaco-load.js`(파일을 처음 열 때 동적 import) · `editor-theme.js` · `editor-model.js`(순수, `test/editor-model.mjs`) · `textmate.js`. **ide.js 는 `g.ed`·`f.doc` 만 본다.** `Doc` 은 엔진을 모르고 처음 붙을 때 모델이 생긴다. 바깥 변경은 최소 편집으로 넣어 커서·되돌리기가 남고, 줄바꿈 종류만 다른 것은 바뀐 것으로 보지 않는다. Monaco 는 실패하면 그 자리에서 옛 편집기로 바뀐다.
+- 번들은 커밋한다: `codingpt_pc/editor` 에서 `npm run build:monaco`(→ `src/vendor/monaco` 17MB, ts 워커 6.7MB) · `build:cm6`(→ 앱 `cm6Bundle.generated.ts`) · `build:preview`(→ `src/vendor/mermaid`, 앱 `mermaidBundle`·`pdfBundle`). 앱의 mermaid·pdf 는 쓸 때만 `require`.
+- 11 폰: `editor/cm6/index.js` 가 `window.__ide_*` 계약을 그대로 구현(contenteditable + OS 손잡이). 엔진 고르기 `A:utils/editorEngine.ts`.
+- 35: 순수 판정 `P:preview-docs.js` = 앱 `previewDocs.ts`(자동 복사본). 화면 PC `preview-views.js`, 앱 `ide/DocViews.tsx`(**`PreviewDocs.tsx` 로 이름 짓지 말 것 — 대소문자만 다른 previewDocs.ts 와 겹친다**). 다이어그램은 엄격 모드 SVG 를 `<img>` 로 넣는다. 노트북 HTML 출력은 스크립트 없는 격리 틀.
+- 10: 데몬 `D:plugins.js`(능력 `plugin.v1`, `task.plugin.*` 9개 — 네 곳 규칙). 카탈로그 43개의 트리 해시가 우리 계산과 모두 일치, 40개 지원. PC `P:plugins/` — `plugin-model.js`(순수, 앱 `pluginModel.ts` 자동 복사본) · `plugin-runtime.js`(입히기) · `plugin-frame.js`(격리 iframe) · `frame-shell.generated.js`(Orca MIT 생성물) · `plugins-view.js`(설정). 겉모습은 `theme.js setLook`(첫 페인트용 `cpt.look.v1`), 앱은 `A:theme/pluginLook.ts`. `index.html` 의 CSP `frame-src` 는 틀 안 코드가 바깥 주소로 옮겨 가는 것을 막는다 — **http iframe 을 새로 쓰려면 여기서 걸린다**.
+- 바이트 플러그인 문서(xlsx·png)는 ⌘S 로만 저장, 첫 저장 전에 원본을 `~/.codingpt/plugin-backups` 에 남긴다.
+- Orca 와 다르게 한 것: 화면 플러그인은 별도 프로세스가 아니라 격리 iframe(그래서 카탈로그 것만, 연 지 15초 안에 앱이 죽으면 다음에 쉰다) · git 주소·폴더 설치 없음 · Monaco 안에 git 줄 표시 없음 · 줄 단위가 아닌 Monaco 기본 되돌리기 묶음.
+- **확인하지 못한 것**: 화면·실기 전부 — 특히 Tauri WebKit 에서 Monaco 의 한글 조합·붙여넣기·워커 로딩, 큰 파일, 시작 시간·메모리, 폰 CM6 의 삼성 키보드 조합과 특수키, pdf.js·mermaid 의 실제 그림, 화면 플러그인의 실제 동작과 격리(CSP·이동 차단은 코드로만), 문법 워커. 확인한 것: 자동 테스트, 카탈로그 실제 내려받기·해시·검사, 모듈 로딩 순서(happy-dom).
+- 안 한 것: 5MB 파일(읽기 상한 2MB 그대로) · 노트북 실행·셀 편집 · CSV 칸 편집·열 폭 · PC PDF 의 찾기·쪽 이동(WebKit 기본 보기) · 검색 패널의 정규식·바꾸기 · 격리 여러 파일 편집기(Excalidraw·SQLite)·새 파일·worker·글꼴·배경 · 폰의 문법·아이콘·화면 플러그인 · 리뷰(`cpt review`) 화면의 구문 색 · Windows 확인.
 - 새 문구는 한국어만 있다.

@@ -119,9 +119,24 @@ export function uiFontTracking() {
 /** 코드·터미널 폰트 스택(현재 설정) — xterm fontFamily 에 그대로 사용. */
 export function monoFontStack() { return stackFor(MONO_FONT_OPTIONS, monoFont, MONO_FONT_DEFAULT); }
 
+// ── 테마 플러그인의 겉모습(plugins/plugin-runtime.js 가 정한다) ──
+//  { vars:{light,dark}, term:{light,dark}, code:{light,dark} } — 값은 이미 우리 토큰 이름·#hex 로 거른 것. 첫 페인트부터 입히려고 저장해 둔다.
+const KEY_LOOK = "cpt.look.v1";
+let look = null;
+try { look = JSON.parse(localStorage.getItem(KEY_LOOK) || "null"); } catch (_) { look = null; }
+let lookVars = [];
+export function getLook() { return look; }
+export function setLook(v) {
+  look = v || null;
+  try { if (look) localStorage.setItem(KEY_LOOK, JSON.stringify(look)); else localStorage.removeItem(KEY_LOOK); } catch (_) { /* 이번 실행에만 */ }
+  emit();
+}
 function apply() {
   const el = document.documentElement;
   el.dataset.theme = resolvedTheme();
+  for (const k of lookVars) el.style.removeProperty(k);
+  lookVars = [];
+  for (const [k, v] of Object.entries((look && look.vars && look.vars[resolvedTheme()]) || {})) if (/^--[a-z0-9-]+$/.test(k) && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) { el.style.setProperty(k, v); lookVars.push(k); }
   el.style.setProperty("--ui-font", uiFontStack());
   el.style.setProperty("--ui-letter-spacing", uiFontTracking());
   el.style.setProperty("--mono-font", monoFontStack());
@@ -348,7 +363,8 @@ export function termStylePalette(style, variant) {
 /** 현재 xterm 팔레트 — 선택된 스타일 계열의 현재 테마(다크/라이트) 변형.
  *  extendedAnsi(66번 리맵)까지 실어 보낸다 — 아래 termExtendedAnsi 주석 참조. */
 export function termTheme() {
-  const p = termStylePalette(termStyle, resolvedTheme());
+  const own = look && look.term && look.term[resolvedTheme()];
+  const p = own ? { ...termStylePalette(termStyle, resolvedTheme()), ...own } : termStylePalette(termStyle, resolvedTheme());
   return { ...p, extendedAnsi: termExtendedAnsi(p) };
 }
 /** 256색 확장 팔레트 리맵(인덱스 66) — claude 등 chalk 계열은 COLORTERM=truecolor 가 없던

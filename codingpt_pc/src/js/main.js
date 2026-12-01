@@ -1,5 +1,7 @@
 // main.js — 엔트리. 셸 마운트 + 상태 구독 + 이벤트/단축키 배선 + 초기 로드.
 import { bootLang } from "./theme.js"; // 모양(테마·글꼴·언어) — 첫 페인트 전에 data-theme/폰트/언어 적용(최상단 유지)
+import { bootPlugins } from "./plugins/plugin-runtime.js";
+setTimeout(bootPlugins, 0);
 bootLang(); // ★ 어떤 화면 코드보다 먼저. 이 뒤에 그려지는 문구부터 선택된 언어로 나온다.
 import { state } from "./state.js";
 import * as S from "./state.js";
