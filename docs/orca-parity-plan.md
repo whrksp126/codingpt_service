@@ -31,10 +31,7 @@
 | 10 | 플러그인 | 없음 → Orca 플러그인 형식 호환(§5) | O:plugins, M:plugins, docs/reference/plugin-manifest.md | 신규 | L |
 | 11 | 에디터 | CodeMirror 5 → PC Monaco · 폰 CodeMirror 6(§6) | O:editor, O:right-sidebar/search | P:ide.js, A:workspace/IdeBody.tsx | L |
 | 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
-| 13 | 계정·통계 | 한도 막대 → 계정 전환, 일별 사용 통계 | O:provider-accounts, O:stats, M:claude-accounts, M:codex-accounts | D:conv.js, P:status-bar.js | L |
-| 14 | 지원 에이전트 | claude·codex·gemini·cursor → opencode·copilot·amp 등 | M:agent-launch 및 에이전트별 폴더 | D:agents.js | M |
 | 16 | 플로팅 터미널 | 없음 | O:floating-terminal | P:pane.js 재사용 | M |
-| 17 | 정리·디스크 | 없음 → 안 쓰는 worktree·용량 | O:workspace-cleanup, O:workspace-space | D:tasks.js | M |
 | 18 | 메모 | 없음 → 작업공간 메모를 에이전트에게 | O:notes, O:right-sidebar/source-control/notes | 신규 | S |
 | 19 | Dictation | 채팅 입력만 → 전역 단축키·터미널 | O:dictation, M:speech | P:conv-composer.js | M |
 | 20 | 원격 | PC 앱 설치 기기만 → SSH 호스트·헤드리스 서버 | M:ssh, M:server | 데몬 단독 실행 | L |
@@ -49,8 +46,6 @@
 | 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
 | 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
 | 31 | 봇 | 할 일·홈 채팅·Connectors·Files | O:bots | P:channels-view.js, A:workspace/channels |
-| 32 | 설정 | 검색·섹션 구조·호스트 범위 | O:settings | P:settings.js, A:components/SettingsModal.tsx |
-| 33 | 알림·온보딩·업데이트 | 문구·시점·되돌리기 | O:notifications, O:onboarding, O:setup-guide | P:notifications.js, agents-view.js |
 | 35 | 프리뷰 | 노트북·다이어그램·이미지·PDF | O:editor/{notebook,diagrams,csv,pdf} | P:preview-kind.js |
 | 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
 | 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C, 새 작업은 D 에서 끝) 설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
@@ -81,7 +76,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **C 채팅** 25, 5, 6, 37(폰 세션) — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [x] **D 일 시작** 7, 15, 30, 12(Linear), 37(폰 새 작업) — 2026-12-01 코드·자동 테스트·배포까지(§8). GitLab·Jira 는 표 12 에 남음
 - [x] **E 자동화·Computer Use** 8, 9 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/automation-computer-design.md`
-- [x] **F 설정·계정·정리** 32, 33, 13, 17, 14
+- [x] **F 설정·계정·정리** 32, 33, 13, 17, 14 — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
 - [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
 - [ ] **I 확장** 20, 21, 22
