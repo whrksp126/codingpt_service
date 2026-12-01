@@ -950,7 +950,7 @@ export class PaneView {
     ctrls.className = "pane-ctrls";
     // 탐색기 토글은 IDE 파일 탭 바 맨 우측으로 이동(ide.js) — 혼합 탭으로 들어가도 보이게.
     const actTab = this.node.kind === "terminal" ? (this.node.tabs || [])[this.node.active] : null;
-    if (isTermTab(actTab)) {
+    if (actTab && isTermTab(actTab)) { // 탭이 하나도 없는 칸도 정상이다(isTermTab(undefined) 은 true)
       const win = typeof actTab.win === "number" ? actTab.win : null;
       const qb = headBtn(icons.zap, i18n.t("빠른 명령"), () => import("./quick-commands.js").then((m) => m.openQuickMenu(qb, appState.workspaces.find((w) => w.id === appState.activeWsId), win)));
       ctrls.append(qb);
@@ -1741,7 +1741,7 @@ export class PaneView {
     if (this.node.active >= this.node.tabs.length) this.node.active = this.node.tabs.length - 1;
     this.buildHead();
     const at = this.node.tabs[this.node.active];
-    if (isTermTab(at)) this._reattach(at.win);
+    if (at && isTermTab(at)) this._reattach(at.win);
     this.showActiveTab();
     this.ctx.onSurfacesChanged?.();
     this.ctx.persist?.();

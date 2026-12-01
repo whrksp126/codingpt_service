@@ -406,7 +406,8 @@ async function maybeInstallSetupUpdate() {
   initOsDrop(); // OS 파일 드래그앤드랍 → 터미널 pane 경로 삽입
   initQuitGuard(); // 미저장 IDE 변경이 있을 때 앱 종료(Cmd+Q·트레이) 확인 다이얼로그
   setBootstrap(i18n.t('화면을 준비하는 중'), 94);
-  render();
+  // 화면 한 조각이 실패해도 준비 화면에 갇히지 않는다 — 사유를 남기고 연다(다음 갱신이 다시 그린다).
+  try { render(); } catch (e) { try { api.debugLog("[boot] render 실패 " + String((e && e.stack) || e).slice(0, 800)); } catch (_) { /* noop */ } }
   refreshWsMeta();
   finishBootstrap();
   // 첫 실행 1스텝: "이 PC 에서 찾은 에이전트 — 연동할까요?" (한 번만, 데몬이 기록).
