@@ -19,6 +19,7 @@
 //  ★ 성공 판정은 **명령의 종료 코드가 아니라 재감지 결과**다("npm 은 성공했는데 PATH 에 없다"가 흔하다).
 //  ★ 설치 명령을 몰래 실행하지 않는다 — 사용자가 보는 터미널에서 돌고 Ctrl+C 로 멈출 수 있다.
 //  ★ 명령은 낡을 수 있으니 공식 문서 링크를 항상 함께 둔다.
+import { splitAgents } from "./manage-model.js";
 import { api } from "./api.js";
 import { icons, agentMarkHtml } from "./icons.js";
 import { termTheme, monoFontStack, termMinContrast } from "./theme.js";
@@ -59,8 +60,11 @@ let openPanelId = null;
  */
 export function renderAgentList(container, opt) {
   const o = opt || {};
-  const items = cached.agents;
+  const source = o.items || cached.agents;
+  const { main, more } = splitAgents(source, o.q ? o.q() : "");
+  const items = [...main, ...(showMore ? more : [])];
   container.innerHTML = "";
+  if (source.length && !items.length) { container.innerHTML = `<div class="sett-hint">${i18n.t('맞는 에이전트가 없어요')}</div>`; return; }
   if (!items.length) {
     container.innerHTML = `<div class="sett-hint">${i18n.t('에이전트를 확인하는 중…')}</div>`;
     return;
@@ -72,7 +76,7 @@ export function renderAgentList(container, opt) {
     const row = document.createElement("div");
     row.className = "ag-row" + (a.installed ? "" : " missing");
     row.innerHTML = `
-      <span class="ag-logo">${agentMarkHtml(a.id, { size: 17 }) || icons.terminal({ size: 17 })}</span>
+      <span class="ag-logo">${agentMarkHtml(a.id, { size: 17 }) || `<span class="ag-mono">${esc((a.name || "?")[0])}</span>`}</span>
       <span class="ag-main">
         <span class="ag-name">${esc(a.name)}</span>
         <span class="ag-meta">${a.installed
@@ -81,7 +85,7 @@ export function renderAgentList(container, opt) {
       </span>
       <span class="ag-right"></span>`;
     const right = row.querySelector(".ag-right");
-    if (!a.installed) {
+    if (o.readonly) { /* 다른 PC — 상태만 보인다 */ } else if (!a.installed) {
       const b = document.createElement("button");
       b.className = "sett-btn";
       b.textContent = openPanelId === a.id ? i18n.t('닫기') : i18n.t('설치');
@@ -125,7 +129,15 @@ export function renderAgentList(container, opt) {
     }
     container.appendChild(wrap);
   }
+  if (more.length) {
+    const b = document.createElement("button");
+    b.className = "sett-btn ag-more";
+    b.textContent = showMore ? i18n.t('접기') : i18n.t('에이전트 {n}개 더 보기', { n: more.length });
+    b.addEventListener("click", () => { showMore = !showMore; renderAgentList(container, o); });
+    container.appendChild(b);
+  }
 }
+let showMore = false;
 
 // ── 인라인 설치 패널 ─────────────────────────────────────────────────────────
 // 모달 위 모달을 만들지 않는다(사용자 확정) → 그 행 아래에서 펼친다. 터미널은 **홈 네임스페이스의

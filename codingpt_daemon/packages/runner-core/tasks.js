@@ -40,8 +40,8 @@ const CLOSED_HIDE_MS = 30 * 24 * 3600 * 1000;
 const RECOVERY_KEEP_MS = 30 * 24 * 3600 * 1000;
 const WS_RETRY_MIN_MS = 60 * 1000;
 // 부록 Z B-5 — 이번 라운드의 작업 에이전트는 promptArg 가 있는 셋으로 한정한다.
-const TASK_AGENTS = new Set(['claude', 'codex', 'gemini']);
-const AGENT_LABEL = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const TASK_AGENTS = new Set(['claude', 'codex', 'gemini', 'cursor-agent', 'opencode', 'copilot', 'droid', 'grok', 'antigravity', 'pi']);
+const AGENT_LABEL = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', 'cursor-agent': 'Cursor', opencode: 'OpenCode', copilot: 'GitHub Copilot', droid: 'Droid', grok: 'Grok', antigravity: 'Antigravity', pi: 'Pi' };
 const TRUST_DIALOG_RE = /trust/i;
 const SHELLS = new Set(['zsh', '-zsh', 'bash', '-bash', 'sh', '-sh', 'fish', '-fish', 'login', 'tcsh', '-tcsh',
   'pwsh', 'pwsh.exe', 'powershell', 'powershell.exe', 'cmd', 'cmd.exe']);

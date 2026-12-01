@@ -81,7 +81,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **C 채팅** 25, 5, 6, 37(폰 세션) — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [x] **D 일 시작** 7, 15, 30, 12(Linear), 37(폰 새 작업) — 2026-12-01 코드·자동 테스트·배포까지(§8). GitLab·Jira 는 표 12 에 남음
 - [x] **E 자동화·Computer Use** 8, 9 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/automation-computer-design.md`
-- [ ] **F 설정·계정·정리** 32, 33, 13, 17, 14
+- [x] **F 설정·계정·정리** 32, 33, 13, 17, 14
 - [ ] **G 에디터·플러그인** 11 → 35 → 10 (문법·테마 플러그인이 에디터에 얹힌다)
 - [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
 - [ ] **I 확장** 20, 21, 22
@@ -143,3 +143,16 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - **확인하지 못한 것**: 화면·실기 전부. 헬퍼의 실제 권한 허용·앱 조작·⌃⌥⌘Esc·서명된 빌드에서의 상대 확인(Swift 빌드와 순수 판정 테스트만 했다). 자동화의 실제 예약 실행(모의 시계로만).
 - 안 한 것: 자동화의 채팅(surface=chat) 실행 · 토큰/비용 집계(13) · 추가 에이전트 인자 · 외부 예약 관리자(cron/launchd) 목록 · 여러 PC 를 한 표에(고른 PC 만) · 실행 기록 필터·페이지 · 이벤트 트리거(커밋·이슈·PR — 옛 자동화에 있었음) · Computer Use 의 Windows/Linux · 폰 사이드바·태블릿의 자동화 행(태블릿은 팔레트로 연다) · 남은 화면 띠를 워크스페이스 안에도(폰은 홈 피드와 PC 설정).
 - 새 문구는 한국어만 있다. 작업 화면의 새 문구가 다른 언어 카탈로그에 없어 PC `i18n-crossimpl` 1건이 실패한다(D 때부터).
+### F (2026-12-01)
+- 데몬: `D:manage.js`(창구) → `accounts.js` · `usage-stats.js`+`usage-worker.js`(별도 스레드) · `cleanup.js`. 능력 `manage.v1` — 없으면 화면이 "그 PC 의 CodingPT 앱을 업데이트" 를 보인다. 새 RPC 12개(`task.acct.*`·`task.usage.stats`·`task.clean.*`·`task.res.list`)는 네 곳 규칙(데몬·back `TASK_RPC_OK`+test·`P:tasks-api.js`+test·`A:taskService.ts`). 테스트 `runner-core/test/manage.test.js`·`codingpt_pc/test/manage-model.mjs`.
+- 화면 판정 한 벌 = `P:manage-model.js`, 앱 `A:workspace/manage/manageModel.ts` 는 자동 복사본(`scripts/sync-git-model.mjs`). PC `manage-view.js`(계정·통계·정리·자원·시작 안내·저장소), 앱 `A:workspace/manage/ManageScreens.tsx`(앱 설정의 네 화면).
+- 32 설정: PC 는 전체 화면(280px 사이드바 · 앱으로 돌아가기 · ⌘F 검색 · 점수순 결과와 항목으로 바로 가기 · 저장소 묶음 · 시작 안내 줄). 검색 항목은 `settings.js ENTRIES` — **제목이 화면에 보이는 글과 같아야** 그 줄로 간다. 호스트 범위는 `manage-view.js scopeHost/hostBar`(PC 가 둘 이상일 때만), 에이전트·AI 계정·통계·정리·자원에 적용.
+- 33: 데스크톱 알림 종류별 켜기/끄기(`notification-prefs.js NOTIF_PREFS`, 판정 `notifKind` — 이 PC 배너만, 목록에는 남는다) · 시작 안내 8단계(사실로만 판정, 다 끝나면 줄이 사라진다) · 업데이트: 자동/물어보기 · 새 버전 기다리기 · 다른 버전으로 바꾸기(되돌리기). 되돌리면 그때의 최신을 보류(`cpt.updatePolicy.v1.hold`)해 자동으로 다시 오르지 않는다. 서버 `GET /api/pc/builds|build/...` ← objectstore `pc-releases/history.json`(릴리스 때 `_release-upload.cjs` 가 씀, 최근 20개). **그 이전 릴리스는 서명이 남아 있지 않아 목록에 없다**(직전 버전 하나만 씨앗으로 들어간다).
+- 13 계정: 자격증명은 읽지도 옮기지도 않는다. 계정 하나 = 설정 폴더 하나(`~/.codingpt/accounts/<agent>/<id>` → `CLAUDE_CONFIG_DIR`/`CODEX_HOME`), 로그인은 그 PC 터미널에서 CLI 가 직접. 대화 기록·설정·스킬은 원본으로 링크(`accounts.js SPEC.shared`), 토큰이 드는 파일은 목록에 없다. 전환은 새로 시작하는 에이전트부터(셸 래퍼가 `accounts/<agent>.dir` 을 읽고, 채팅·헤드리스는 `envAll`). 훅이 주는 계정 폴더 경로는 `accounts.canonical` 로 원본 경로로 바꿔 쓴다. 한도 막대는 고른 계정이 낸 값만(`usageBelongs`).
+  - **안 되는 것**: 사용자 범위 MCP 서버(`.claude.json`)는 토큰과 같은 파일이라 더한 계정에 따라오지 않는다(저장소의 `.mcp.json` 은 된다). 폴더 신뢰도 계정마다 다시 묻는다. 에이전트 '연결' 을 끄면 래퍼가 없어 터미널에는 적용되지 않는다(채팅은 된다). Codex 는 누구로 로그인했는지(이메일)를 CLI 가 알려 주지 않아 이름만 보인다. 이미 도는 에이전트의 계정 바꾸기, Gemini 등 다른 에이전트, Windows 는 지원하지 않는다. 고르지 않은 계정의 한도 조회는 토큰이 필요해 하지 않는다.
+- 13 통계: claude·codex 의 로컬 기록에서 숫자만. 하루·달력·구성·모델·폴더·최근 대화. 비용은 Orca 단가표(MIT)로 추정, 모르는 모델은 제외. 다른 에이전트·공유 카드는 없다.
+- 17 정리: 판정 `cleanup.js judge` — ready(깨끗·푸시됨·14일 안 씀·터미널 없음)만 미리 고른다. dirty/unpushed 는 force 가 있어야 하고 지우기 직전에 다시 본다(fp 다르면 CHANGED). 일하는 에이전트·git 을 못 읽는 폴더는 막는다. 사용자가 만든 worktree 는 브랜치를 남기고, 저장 안 한 변경은 `refs/codingpt/cleaned/*` 에 남긴다(git 이 무시하는 파일은 남지 않는다 — 확인 창에 적음). 우리 폴더는 `STORES` 표의 clear 항목만(옛 VM 파일 포함).
+- 14 에이전트: 카탈로그 23개(설치 명령은 npm 레지스트리·Homebrew·HTTP 200 으로 확인), 작업에 쓸 수 있는 것 10개(`TASK_AGENTS` — 데몬 `tasks.js` 와 `manage-model.js` 두 곳). 새 것은 전부 '실행 전용'(상태 훅·원격 승인 없음). 구 데몬은 `promptArg` 를 싣지 않으므로 예전 셋만 보인다. 로고가 없으면 머리글자.
+- **확인하지 못한 것**: 화면·실기 전부. 실제 계정 추가·로그인·전환(모의 CLI 로만), 새 에이전트 18개의 실제 실행과 프롬프트 전달(이 PC 에 없다), 버전 바꾸기의 실제 설치, 큰 기록에서 통계가 걸리는 시간, 여러 저장소에서의 정리 속도.
+- 안 한 것: 새 에이전트의 상태 훅·채팅·모델 고르기 · 자동화/한 줄 지시/이슈에서 새 에이전트 · 사이드바 탭 로고의 새 에이전트 감지(`AGENT_BRANDS`) · 저장소 설정의 기본 브랜치·신뢰 · 폰의 시작 안내와 종류별 알림(푸시는 서버 판정) · 폰 정리의 검색 칸 · 온보딩 첫 실행 화면(로그인·권한)의 재구성 · 다른 PC 의 에이전트 설치(그 PC 에서) · 작업공간 재우기·부모자식.
+- 새 문구는 한국어만 있다.

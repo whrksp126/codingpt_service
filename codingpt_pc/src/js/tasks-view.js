@@ -10,6 +10,7 @@
 //    runner_status online 전이(ui-channel → noteRunnerStatus) · 수동 [새로고침].
 //
 // 규율: 이모지 0 · 선택/활성은 무채색 명암(--hover) · 상태 점만 warn/error/cta · 문구는 text/tasks.js 의 §9 원문뿐.
+import { AGENT_NAMES } from "./manage-model.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import * as T from "./tiling.js";
@@ -33,7 +34,6 @@ export function tasksIcon(o = {}) {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${o.sw || 1.8}" stroke-linecap="round" stroke-linejoin="round" class="ic"><path d="M4 6.5l1.5 1.5L8.5 5"/><line x1="11" y1="6.5" x2="20" y2="6.5"/><path d="M4 12.5l1.5 1.5 3-3"/><line x1="11" y1="12.5" x2="20" y2="12.5"/><circle cx="6" cy="18.5" r="1.2"/><line x1="11" y1="18.5" x2="20" y2="18.5"/></svg>`;
 }
 
-const AGENT_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "OpenCode" };
 export function agentName(id) { return AGENT_NAMES[id] || (id ? String(id) : ""); }
 
 // ── 스토어/갱신 ────────────────────────────────────────────────────────────────

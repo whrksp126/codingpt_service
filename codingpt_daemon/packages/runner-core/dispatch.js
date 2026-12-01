@@ -513,6 +513,7 @@ async function plannerEnv() {
   delete env.TMUX;
   // 우리 터미널 좌표(cpt 컨텍스트)를 헤드리스 CLI 에 넘기지 않는다 — 훅이 있더라도 이 PC 의 어느 터미널에도 붙지 않게.
   for (const k of Object.keys(env)) if (/^CPT_/.test(k)) delete env[k];
+  Object.assign(env, require('./accounts').envAll(env));
   env.CPT_HOOKS_DISABLED = '1';
   return env;
 }

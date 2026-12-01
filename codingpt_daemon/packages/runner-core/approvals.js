@@ -480,7 +480,7 @@ function request(args, resolved, conn) {
     //  잠금화면에 Bash 명령 원문 대신 파일명이 보인다(프라이버시).
     relPath: relPathOf(toolInput, cwdRel),
     permissionMode: a.permissionMode || a.permission_mode || null,
-    transcriptPath: a.transcriptPath || a.transcript_path || null,
+    transcriptPath: require('./accounts').canonical(a.transcriptPath || a.transcript_path) || null,
     cwd: cwdRel || undefined,
     wsName: cwdRel ? path.basename(cwdRel) : undefined,
     win: tid != null ? tid : undefined,

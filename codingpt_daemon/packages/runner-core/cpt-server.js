@@ -458,7 +458,7 @@ function wireStartWork() {
   startWired = true;
   wireOrch();
   //  빠른 명령 실행 — 명령은 고른 터미널이 놀고 있을 때만 거기에(에이전트가 쓰는 중이면 새 탭), 프롬프트는 새 탭의 에이전트에.
-  lib.configure({ quick: async ({ command: c, cwd, tid }) => {
+  const quickRun = async ({ command: c, cwd, tid }) => {
     if (c.action === 'agent-prompt') {
       const r = await lazyMod('./orch').launchPrompted({ cwd, agent: c.agent, prompt: c.prompt, name: c.label });
       return { tid: r.tid, created: true };
@@ -485,10 +485,18 @@ function wireStartWork() {
     await termBackend.sendKeys(target, { keys: [text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text], literal: true });
     if (c.appendEnter) await termBackend.sendKeys(target, { keys: ['Enter'] });
     return { tid: use, created };
-  } });
+  };
+  lib.configure({ quick: quickRun });
+  { const acc = lazyMod('./accounts'); if (acc) acc.configure({ openTerminal: quickRun }); }
   return lib;
 }
 function handleTaskRpc(method, params, meta) {
+  if (/^task\.(acct|usage|clean|res)\./.test(method)) {
+    const man = lazyMod('./manage');
+    if (!man) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    wireStartWork();
+    return man.handle(method, params || {});
+  }
   if (method.startsWith('task.linear.')) {
     const lin = lazyMod('./linear');
     if (!lin) return Promise.reject(Object.assign(new Error('이 데몬은 Linear 를 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
@@ -1719,7 +1727,7 @@ async function dispatch(req, conn) {
             //  통과한 값만 넘긴다. 검증기는 transcript.safeTranscriptPath 단일 출처를 쓴다(여기서 정규식을
             //  복제하면 둘이 갈라지고, 느슨한 쪽이 `~/.claude/.credentials.json` 을 읽히게 만든다 = ToS 경계).
             let tp = null;
-            try { tp = typeof transcript.safeTranscriptPath === 'function' ? transcript.safeTranscriptPath(args.transcriptPath) : null; } catch (_) { tp = null; }
+            try { tp = typeof transcript.safeTranscriptPath === 'function' ? transcript.safeTranscriptPath(require('./accounts').canonical(args.transcriptPath)) : null; } catch (_) { tp = null; }
             const p = transcript.noteHook({
               event: args.event || null,
               sessionId: args.sessionId || null,

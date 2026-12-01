@@ -4,6 +4,8 @@ const router = express.Router();
 const pcReleaseController = require('../controllers/pcReleaseController');
 
 router.get('/update/:target/:arch/:version', pcReleaseController.update);
+router.get('/builds/:target/:arch', pcReleaseController.builds);
+router.get('/build/:target/:arch/:version', pcReleaseController.build);
 router.get('/dl/*', pcReleaseController.download);
 
 module.exports = router;

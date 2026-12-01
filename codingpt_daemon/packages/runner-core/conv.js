@@ -1706,7 +1706,7 @@ const HANDLERS = {
     };
     for (const th of store.listThreads()) {
       const rl = th && th.usage && th.usage.rateLimit;
-      if (!rl) continue;
+      if (!rl || !require('./accounts').usageBelongs(th.agent || 'claude', rl.at || th.lastAt || 0, null)) continue;
       const wins = rl.windows || (rl.kind ? { [rl.kind]: { utilization: rl.utilization, resetsAt: rl.resetsAt } } : {});
       const limits = [];
       for (const [k, label] of [['five_hour', '5시간'], ['seven_day', '7일']]) {
@@ -1715,7 +1715,9 @@ const HANDLERS = {
       }
       put(th.agent || 'claude', limits, rl.at || th.lastAt || 0);
     }
-    for (const s of require('./agent-status').all()) put(s.agent, Array.isArray(s.limits) ? s.limits : [], s.at || 0);
+    for (const s of require('./agent-status').all()) {
+      if (require('./accounts').usageBelongs(s.agent, s.at, s.account)) put(s.agent, Array.isArray(s.limits) ? s.limits : [], s.at || 0);
+    }
     const now = Math.floor(deps.now() / 1000);
     // 이미 초기화 시각이 지난 창의 옛 사용률은 사실이 아니다 — 0 으로 꾸미지 않고 뺀다.
     const agents = [...best.values()].map((a) => ({ ...a, limits: a.limits.filter((l) => !l.resetsAt || l.resetsAt > now) })).filter((a) => a.limits.length);

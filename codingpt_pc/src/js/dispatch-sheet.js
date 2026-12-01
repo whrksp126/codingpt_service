@@ -18,7 +18,8 @@ import { tt, errText } from "./text/tasks.js";
 import { at } from "./text/automations.js";
 import { triggerOf, normalizePlan, planRunTotal, planStartable, fallbackKey, pickPlannerHost } from "./automations-model.js";
 import { agentName, openTasksDashboard, toast } from "./tasks-view.js";
-import { isUncertain, TASK_AGENTS, MAX_RUNS, utf8Bytes, agentModelRow } from "./new-task-sheet.js";
+import { isUncertain, MAX_RUNS, utf8Bytes, agentModelRow } from "./new-task-sheet.js";
+const TASK_AGENTS = ["claude", "codex", "gemini"]; // 데몬 dispatch.js 가 받는 것
 import { loadAgents } from "./agents-view.js";
 import { agentsRemote, isLocalHostId } from "./tasks-api.js";
 

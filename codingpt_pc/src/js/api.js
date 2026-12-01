@@ -199,6 +199,8 @@ export const api = {
   updateCheck: () => invoke("update_check"),
   updateDownload: () => invoke("update_download"), // 받아만 둔다(설치 X) — 적용은 조용한 순간에
   updateStaged: () => invoke("update_staged"), // 준비된 버전(없으면 null)
+  updateBuilds: () => invoke("update_builds"),
+  updateSwitch: (version) => invoke("update_switch", { version }),
   updateInstall: () => invoke("update_install"), // 준비돼 있으면 즉시 설치+재시작
   consumeInstallOnboardingReset: () => invoke("consume_install_onboarding_reset"),
   onUpdateProgress: (cb) => listen("cpt-update-progress", (e) => cb(e.payload)),

@@ -68,6 +68,20 @@ function mergeLatest(existing, { version, notes, platformKey, entry, pubDate }) 
   };
 }
 
+// 버전별로 그 버전이 실제로 올린 플랫폼만 담는다(latest.json 의 다른 플랫폼 칸은 옛 버전을 가리킬 수 있다).
+function mergeHistory(builds, existing, latest, platformKey) {
+  const map = new Map((Array.isArray(builds) ? builds : []).map((b) => [b.version, b]));
+  const add = (m) => {
+    const p = m && m.platforms && m.platforms[platformKey];
+    if (!p || !p.url || !String(p.url).includes(m.version)) return;
+    const cur = map.get(m.version) || { version: m.version, pub_date: m.pub_date, notes: m.notes || '', platforms: {} };
+    map.set(m.version, { ...cur, platforms: { ...cur.platforms, [platformKey]: p } });
+  };
+  add(existing); add(latest);
+  const key = (v) => String(v).split('.').map((n) => String(parseInt(n, 10) || 0).padStart(6, '0')).join('.');
+  return [...map.values()].sort((a, b) => (key(a.version) < key(b.version) ? 1 : -1)).slice(0, 20);
+}
+
 async function main() {
   // --target 플래그만 뽑고 나머지는 종전 위치 인자 그대로.
   const argv = process.argv.slice(2);
@@ -154,10 +168,17 @@ async function main() {
     },
   });
   await put('latest.json', JSON.stringify(latest, null, 2), 'application/json');
+  // history.json — 버전 바꾸기(되돌리기)용 최근 20개. 직전 latest.json 도 씨앗으로 넣는다.
+  let builds = [];
+  try {
+    const r = await client.send(new GetObjectCommand({ Bucket: BUCKET, Key: PREFIX + 'history.json' }));
+    builds = JSON.parse(await r.Body.transformToString()).builds || [];
+  } catch (_) { builds = []; }
+  await put('history.json', JSON.stringify({ builds: mergeHistory(builds, existing, latest, spec.platformKey) }, null, 2), 'application/json');
   console.log(`latest.json 발행 — ${version} (${spec.platformKey}${existing ? ', 기존 platforms 병합' : ', 신규'})`);
 }
 
-module.exports = { targetSpec, mergeLatest, PREFIX };
+module.exports = { targetSpec, mergeLatest, mergeHistory, PREFIX };
 
 if (require.main === module) {
   main().catch((e) => { console.error('업로드 실패:', e.message); process.exit(1); });

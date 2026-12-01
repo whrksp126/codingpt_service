@@ -70,6 +70,14 @@ function writeIfChanged(file, content, mode) {
 //  생성기(agents.js findBin)가 남의 래퍼를 REAL 로 박지 않게 이미 걸러내지만 그건 **생성 시점** 방어다.
 //  이미 잘못 깔린 심·나중에 깔릴 다른 툴까지 감당하도록 런타임에서도 끊는다. 못 끊으면 **매달리지
 //  말고 보이게 실패**한다 — 조용한 멈춤이 이 사고를 두 시간 짜리 미스터리로 만들었다.
+// 고른 계정(accounts.js) — 사용자가 직접 정한 값이 있으면 건드리지 않는다.
+function accountSnippet(name, envName) {
+  return `_cpt_acct="${require('./accounts').dirFile(name)}"
+if [ -z "\${${envName}:-}" ] && [ -r "$_cpt_acct" ]; then
+  _cpt_dir="$(head -n 1 "$_cpt_acct")"
+  if [ -n "$_cpt_dir" ] && [ -d "$_cpt_dir" ]; then ${envName}="$_cpt_dir"; export ${envName}; fi
+fi`;
+}
 function resolverSnippet(name) {
   const G = `CPT_SHIM_ACTIVE_${name.toUpperCase()}`;
   return `
@@ -237,6 +245,7 @@ exec "${process.execPath}" "${cptCli}" "$@"
     writeExec(path.join(bin, 'claude'), `#!/bin/sh
 REAL="${realClaude}"
 ${resolverSnippet('claude')}
+${accountSnippet('claude', 'CLAUDE_CONFIG_DIR')}
 if [ "\${CPT_HOOKS_DISABLED:-0}" = "1" ]; then exec "$REAL" "$@"; fi
 case " $* " in
   *" --settings "*) exec "$REAL" "$@" ;;
@@ -255,6 +264,7 @@ exec "$REAL" --settings "${hooksFile}" "$@"
     writeExec(path.join(bin, 'codex'), `#!/bin/sh
 REAL="${realCodex}"
 ${resolverSnippet('codex')}
+${accountSnippet('codex', 'CODEX_HOME')}
 if [ "\${CPT_HOOKS_DISABLED:-0}" = "1" ]; then exec "$REAL" "$@"; fi
 case " $* " in
   *" notify"*) exec "$REAL" "$@" ;;

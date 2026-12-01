@@ -20,6 +20,7 @@
 //  - "나중에" 를 눌러도 유예 기간이 지나면 다음 유휴 순간에 적용한다(무한 연기 방지, 강제 아님).
 import { api } from "./api.js";
 import { state, agentStates } from "./state.js";
+import { mayStage, updatePolicy } from "./update-switch.js";
 import { anyAgentWorking, judgeQuiet, remoteViewers } from "./update-policy.js";
 import { announceUpdateReady, announceUpdating, isReallyFocused, setRemoteUpdateHandler } from "./ui-channel.js";
 
@@ -94,6 +95,7 @@ async function tryStage() {
   // updateCheck 는 실패도 { available:false, error } 로 정규화한다 — 그건 '최신' 이 아니라 '실패'다.
   if (!r || (!r.available && r.error)) return "error";
   if (!r.available) return "none";
+  if (!mayStage(r)) return "none"; // 되돌린 버전 보류 · 새 버전 기다리기(설정 > 앱 정보)
   // 발견 즉시 받아만 둔다 — 적용 시점의 끊김을 십몇 초로 줄이는 핵심.
   try {
     const d = await api.updateDownload();
@@ -112,7 +114,7 @@ function startQuietWatch() {
   const tick = async () => {
     if (!stagedVersion || applying) return;
     const v = await currentQuiet();
-    if (v.quiet) {
+    if (v.quiet && updatePolicy().mode !== "ask") {
       // 아무도 안 보고 아무것도 안 돈다 → 묻지 않고 적용. 알릴 대상 자체가 없다.
       onBanner?.(null);
       try { await applyNow(); } catch (_) { /* 다음 틱에 재시도 */ }

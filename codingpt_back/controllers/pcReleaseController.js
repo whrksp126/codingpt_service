@@ -50,4 +50,21 @@ async function download(req, res) {
   }
 }
 
-module.exports = { update, download };
+const TARGET_OK = (p) => /^[a-z0-9]+$/i.test(p.target) && /^[a-z0-9_]+$/i.test(p.arch);
+// GET /api/pc/builds/:target/:arch — 바꿀 수 있는 버전 목록
+async function builds(req, res) {
+  try {
+    if (!TARGET_OK(req.params)) return res.status(400).json({ message: '잘못된 파라미터' });
+    return res.json({ builds: await pcReleaseService.builds(req.params.target, req.params.arch) });
+  } catch (e) { return errorResponse(res, e, 500); }
+}
+// GET /api/pc/build/:target/:arch/:version — 그 버전의 updater 매니페스트(없으면 204)
+async function build(req, res) {
+  try {
+    if (!TARGET_OK(req.params) || !/^[0-9][0-9a-z.\-]*$/i.test(req.params.version)) return res.status(400).json({ message: '잘못된 파라미터' });
+    const m = await pcReleaseService.buildManifest(req.params.target, req.params.arch, req.params.version);
+    return m ? res.json(m) : res.status(204).end();
+  } catch (e) { return errorResponse(res, e, 500); }
+}
+
+module.exports = { update, download, builds, build };

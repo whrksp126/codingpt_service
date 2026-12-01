@@ -19,6 +19,18 @@ export const NOTIFICATION_SOUNDS = IS_WINDOWS ? [
   { value: "none", label: "소리 없음" },
 ];
 
+// 종류별 켜기/끄기(Orca 알림 설정). 이 PC 의 데스크톱 배너에만 적용된다 — 알림 목록에는 그대로 남는다.
+export const NOTIF_PREFS = [
+  ["done", "일이 끝났을 때", "에이전트가 작업을 마쳤어요"],
+  ["needs", "답이나 승인이 필요할 때", "에이전트가 멈춰서 기다려요"],
+  ["bell", "터미널 알림", "벨과 프로그램이 직접 보낸 알림이에요"],
+  ["quiet", "보고 있을 때는 알리지 않기", "CodingPT 창을 보고 있으면 배너를 띄우지 않아요"],
+];
+const PREF_KEY = "cpt.notifKinds.v1";
+function readPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (_) { return {}; } }
+export function getNotifPref(k) { return readPrefs()[k] !== false; }
+export function setNotifPref(k, on) { const p = readPrefs(); if (on) delete p[k]; else p[k] = false; try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {} }
+
 export function getNotificationSound() {
   try {
     const value = localStorage.getItem(KEY) || "default";

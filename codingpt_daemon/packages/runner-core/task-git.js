@@ -283,6 +283,7 @@ function parseWorktreeList(out) {
     else if (line.startsWith('branch ')) cur.branch = line.slice(7);
     else if (line === 'detached') cur.detached = true;
     else if (line === 'bare') cur.bare = true;
+    else if (line.startsWith('locked')) cur.locked = true;
   }
   return items;
 }

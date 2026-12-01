@@ -138,6 +138,7 @@ async function runText(agent, prompt, { model, effort, signal } = {}) {
   const env = { ...base.env };
   delete env.TMUX;
   for (const k of Object.keys(env)) if (/^CPT_/.test(k)) delete env[k];   // 우리 터미널 좌표를 넘기지 않는다
+  Object.assign(env, require('./accounts').envAll(env));
   env.CPT_HOOKS_DISABLED = '1';
   const args = spec.args.slice();
   const sel = { model: model || (agent.id === 'claude' ? 'sonnet' : undefined), effort: effort || (agent.id === 'gemini' ? undefined : 'low') };

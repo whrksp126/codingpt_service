@@ -479,6 +479,7 @@ async function buildEnv() {
   delete env.TMUX;
   for (const k of Object.keys(env)) if (/^CPT_/.test(k)) delete env[k];
   for (const k of NESTED_ENV) delete env[k];
+  Object.assign(env, require('./accounts').envAll(env)); // 고른 계정(accounts.js)
   env.CPT_HOOKS_DISABLED = '1';
   return env;
 }

@@ -311,9 +311,12 @@ function noteCodexLines(file, lines) {
 
 /** claude 훅 페이로드 흡수 — cpt-server 의 status.report 가 부른다. */
 function noteClaudeHook(json, rendered) {
-  const file = str(json && json.transcript_path);
+  const raw = str(json && json.transcript_path);
   const norm = fromClaude(json, rendered);
-  if (!file || !norm) return null;
+  if (!raw || !norm) return null;
+  const accounts = require('./accounts');
+  const file = accounts.canonical(raw);
+  norm.account = accounts.idOfPath('claude', raw);
   const sid = str(json && json.session_id);
   if (sid) bySession.set(sid, file);
   set(file, norm);

@@ -32,6 +32,11 @@ import { renderComputerSettings } from "./computer-settings.js";
 import { renderPowerCard } from "./power-settings.js";
 import { renderExternalKeys } from "./external-keys.js";
 import { at } from "./text/automations.js";
+import { searchSettings, GUIDE_STEPS } from "./manage-model.js";
+import { renderAccounts, renderUsage, renderCleanup, renderResources, renderGuide, renderRepo, hostBar, scopeHost, guideFacts, guideLast } from "./manage-view.js";
+import { agentsRemote, isLocalHostId } from "./tasks-api.js";
+import { NOTIF_PREFS, getNotifPref, setNotifPref } from "./notification-prefs.js";
+import { bindUpdatePolicy, clearUpdateHold } from "./update-switch.js";
 
 let root = null;
 let navEl = null;
@@ -54,23 +59,38 @@ let scCleanup = null; // 단축키 화면의 키 가로채기 해제자(섹션 �
 //  ⚠ 아이콘은 항목마다 **다른 것**을 쓴다: 예전엔 sliders 가 일반·단축키 두 곳에, monitor 가
 //   화면·앱 정보 두 곳에 있었다(같은 그림 = 다른 뜻 → 사이드바에서 눈이 미끄러진다).
 const NAV = [
-  { key: "agents", label: "에이전트", group: "작업 환경", icon: "terminal", keywords: "AI CLI Claude Codex Gemini 설치 연결" },
-  { key: "appearance", label: "모양", group: "작업 환경", icon: "palette", keywords: "테마 다크 라이트 글꼴 폰트 터미널 스타일 언어 language locale 다국어 영어 english 日本語 中文 화면 편집" },
-  { key: "shortcuts", label: "단축키", group: "작업 환경", icon: "keyboard", keywords: "키보드 keyboard shortcut 키 조합 팔레트 command palette 재바인딩 rebind" },
-  { key: "notifications", label: "알림", group: "작업 환경", icon: "bell", keywords: "완료 승인 요청 데스크톱 권한 알림음" },
-  { key: "connection", label: "계정", group: "계정 및 기기", icon: "user", keywords: "프로필 닉네임 로그인 암호화 PC 기기 로그아웃 탈퇴" },
+  { key: "agents", label: "에이전트", group: "에이전트", icon: "terminal", keywords: "AI CLI Claude Codex Gemini Copilot Cursor OpenCode 설치 연결" },
+  { key: "accounts", label: "AI 계정", group: "에이전트", icon: "user", keywords: "로그인 전환 account switch 구독 회사 개인" },
+  { key: "usage", label: "사용 통계", group: "에이전트", icon: "layers", keywords: "토큰 비용 token usage cost 모델 한도" },
+  { key: "computer", label: "Computer Use", group: "에이전트", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
+  { key: "appearance", label: "모양", group: "화면", icon: "palette", keywords: "테마 다크 라이트 글꼴 폰트 터미널 스타일 언어 language locale 다국어 영어 english 日本語 中文 화면 편집" },
+  { key: "shortcuts", label: "단축키", group: "화면", icon: "keyboard", keywords: "키보드 keyboard shortcut 키 조합 팔레트 command palette 재바인딩 rebind" },
+  { key: "notifications", label: "알림", group: "화면", icon: "bell", keywords: "완료 승인 요청 데스크톱 권한 알림음" },
+  { key: "connection", label: "계정", group: "계정 및 기기", icon: "verified", keywords: "프로필 닉네임 로그인 암호화 PC 기기 로그아웃 탈퇴" },
   { key: "mobile", label: "연결", group: "계정 및 기기", icon: "smartphone", keywords: "휴대폰 태블릿 모바일 Android iOS QR 인증 코드" },
-  { key: "supporter", label: "Supporter", group: "계정 및 기기", icon: "verified", keywords: "후원 구독 결제 플랜 관리 4900" },
-  { key: "external", label: "외부 연동", group: "앱", icon: "terminal", keywords: "API 키 key SDK MCP 다른 서비스 연동 integration" },
-  { key: "system", label: "시스템", group: "앱", icon: "monitor", keywords: "자동 실행 시작 로그인 권한 다운로드 데스크탑 문서 폴더 접근" },
-  //  ★ 실험실(2026-08-14 사용자 확정: "베타 기능들 많아질 것 같다") — 다듬는 중인 기능의 on/off 를
-  //   한자리에 모은다. 처음엔 채팅 모드를 `에이전트` 화면에 얹었는데, 베타가 늘면 각 화면에 흩어져
-  //   "이건 정식인가 실험인가"를 화면마다 다시 판단해야 한다. 1항목짜리 **그룹**을 만들지 말라는
-  //   기존 규율은 지킨다 — 새 그룹이 아니라 `앱` 그룹의 항목이다.
-  { key: "computer", label: "Computer Use", group: "앱", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
-  { key: "lab", label: "실험실", group: "앱", icon: "flask", keywords: "베타 beta 실험 experimental 미리보기 신기능" },
-  { key: "about", label: "앱 정보", group: "앱", icon: "info", keywords: "버전 업데이트" },
+  { key: "supporter", label: "Supporter", group: "계정 및 기기", icon: "sun", keywords: "후원 구독 결제 플랜 관리 4900" },
+  { key: "cleanup", label: "정리·디스크", group: "PC", icon: "trash", keywords: "용량 worktree 작업 폴더 지우기 디스크 disk cleanup space" },
+  { key: "resources", label: "터미널 자원", group: "PC", icon: "list", keywords: "메모리 memory CPU 프로세스 세션" },
+  { key: "system", label: "시스템", group: "PC", icon: "monitor", keywords: "자동 실행 시작 로그인 권한 다운로드 데스크탑 문서 폴더 접근 깨어 있기" },
+  { key: "external", label: "외부 연동", group: "PC", icon: "globe", keywords: "API 키 key SDK MCP 다른 서비스 연동 integration" },
+  { key: "lab", label: "실험실", group: "PC", icon: "flask", keywords: "베타 beta 실험 experimental 미리보기 신기능" },
+  { key: "about", label: "앱 정보·업데이트", group: "PC", icon: "info", keywords: "버전 업데이트 되돌리기 이전 버전 rollback" },
 ];
+/** 화면 안의 항목(검색용) — 제목은 그 화면에 실제로 보이는 글과 같아야 누르면 거기로 간다. */
+const ENTRIES = {
+  agents: [["에이전트 설치", "에이전트를 설치하고 연결해요"]],
+  accounts: [["계정 더하기", "회사·개인 계정을 나눠 써요"]],
+  usage: [["하루 사용량", "날마다 쓴 토큰"], ["모델", "모델별 토큰"], ["토큰 구성", "입력·출력·캐시"]],
+  appearance: [["언어", "앱에 표시되는 언어예요."], ["테마", "시스템 설정을 따르거나 라이트·다크"], ["인터페이스 글꼴", ""], ["코드·터미널 글꼴", ""], ["터미널 스타일", ""]],
+  notifications: [["알림 권한", ""], ["알림음", ""], ["일이 끝났을 때", ""], ["답이나 승인이 필요할 때", ""], ["터미널 알림", "벨 · 프로그램이 보낸 알림"], ["보고 있을 때는 알리지 않기", ""]],
+  cleanup: [["CodingPT 가 쓰는 공간", "첨부·색인·예전 파일"]],
+  system: [["로그인 시 자동 실행", ""], ["폴더 접근 권한", "다운로드 데스크탑 문서"]],
+  about: [["버전", ""], ["업데이트 적용", "조용할 때 자동 · 물어보고"], ["새 버전 기다리기", ""], ["다른 버전으로 바꾸기", "되돌리기"]],
+};
+/** 저장소 화면 key = "repo:<워크스페이스 id>". */
+const repoOf = (key) => (String(key).startsWith("repo:") ? state.workspaces.find((w) => "repo:" + w.id === key) : null);
+const repoList = () => S.sortedWorkspaces().filter((w) => S.isLocal(w) && w.hostDeviceId != null && !S.isTaskWorkspace(w));
+const titleOf = (key) => { const w = repoOf(key); return w ? S.wsDisplayName(w) : key === "guide" ? i18n.t("시작 안내") : i18n.t((NAV.find((n) => n.key === key) || {}).label || ""); };
 
 /**
  * 실험실 항목 표 — **베타 기능을 늘릴 땐 여기에 한 줄만 더한다**(화면은 이 표를 그린다).
@@ -86,10 +106,13 @@ export function mountSettings(container) {
     <div class="sm-backdrop" id="smBackdrop"></div>
     <div class="sm-card" role="dialog" aria-modal="true" tabindex="-1">
       <aside class="sm-nav">
+        <div class="sm-drag" data-tauri-drag-region></div>
+        <button class="sm-back" id="smBack">${icons.chevronLeft({ size: 16 })}<span>${i18n.t('앱으로 돌아가기')}</span></button>
         <div class="sm-search">
           <span class="sm-search-ic">${icons.search({ size: 15 })}</span>
-          <input class="sm-search-input" id="smSearch" placeholder="${i18n.t('검색')}" />
+          <input class="sm-search-input" id="smSearch" placeholder="${i18n.t('설정 찾기')}" />
         </div>
+        <div id="smGuide"></div>
         <div class="sm-navlist" id="smNav"></div>
       </aside>
       <div class="sm-main">
@@ -103,11 +126,20 @@ export function mountSettings(container) {
   navEl = root.querySelector("#smNav");
   contentEl = root.querySelector("#smContent");
   root.querySelector("#smClose").addEventListener("click", close);
+  root.querySelector("#smBack").addEventListener("click", close);
   root.querySelector("#smBackdrop").addEventListener("click", close);
   const search = root.querySelector("#smSearch");
   search.addEventListener("input", () => { query = search.value; renderNav(); });
+  search.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter" && results && results.length) { e.preventDefault(); goTo(results[0].key, results[0].hits[0]); }
+    if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); query = search.value = ""; renderNav(); }
+  });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.view === "settings") { e.preventDefault(); close(); }
+    if (state.view !== "settings") return;
+    if (document.querySelector(".gd-overlay")) return; // 대화상자가 Esc 를 갖는다
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && section !== "shortcuts") { e.preventDefault(); search.focus(); search.select(); }
   });
 }
 
@@ -120,6 +152,8 @@ export function updateSettings() {
   const show = state.view === "settings";
   root.classList.toggle("hidden", !show);
   if (!show) {
+    opened = false;
+    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
     stopWebLogin();
     closeAgentPanels();   // 설치 패널의 xterm/PTY 스트림 정리(닫힌 화면이 스트림을 붙들지 않게)
     // 단축키 화면이 keydown 을 물고 있으면 설정을 닫아도 앱이 먹통이다.
@@ -127,35 +161,92 @@ export function updateSettings() {
     connMode = null;
     return;
   }
+  if (!opened) { opened = true; if (state.daemon?.paired) void guideFacts().then(() => { if (state.view === "settings") paintGuide(); }).catch(() => {}); }
   renderNav();
   renderSection(false);
 }
+let opened = false;
 
+let results = null; // 검색 중이면 [{key,hits}]
+function searchPanes() {
+  return [...NAV.map((n) => ({ key: n.key, label: i18n.t(n.label), keywords: [n.label, n.group, i18n.t(n.group), ...n.keywords.split(" ")],
+    entries: (ENTRIES[n.key] || []).map(([a, d]) => ({ title: i18n.t(a), desc: d && i18n.t(d), keywords: [a, d].filter(Boolean) })) })),
+    ...repoList().map((w) => ({ key: "repo:" + w.id, label: S.wsDisplayName(w), keywords: [w.localPath || ""], entries: ["셋업 스크립트", "빠른 명령"].map((x) => ({ title: i18n.t(x), keywords: [x] })) }))];
+}
+function goTo(key, hit) {
+  const changed = section !== key;
+  section = key;
+  renderNav();
+  if (changed) renderSection(true);
+  if (hit) flashRow(hit, 12);
+}
+/** 검색에서 고른 항목으로 내려가 잠깐 밝힌다. 화면이 늦게 채워지면 몇 번 다시 찾는다. */
+function flashRow(hit, left) {
+  const el = [...contentEl.querySelectorAll(".sett-label,.sm-section-title,.sett-row > span:first-child")].find((n) => n.textContent.trim() === hit);
+  if (!el) { if (left > 0) setTimeout(() => flashRow(hit, left - 1), 150); return; }
+  const row = el.closest(".sett-row") || el;
+  contentEl.scrollTo({ top: Math.max(0, row.getBoundingClientRect().top - contentEl.getBoundingClientRect().top + contentEl.scrollTop - 16) });
+  row.classList.add("sm-flash");
+  setTimeout(() => row.classList.remove("sm-flash"), 1400);
+}
+function navButton(key, label, iconHtml) {
+  const b = document.createElement("button");
+  b.className = "sm-navitem" + (key === section ? " active" : "");
+  if (key === section) b.setAttribute("aria-current", "page");
+  b.innerHTML = `<span class="sm-navic">${iconHtml}</span><span class="sm-navtx"></span>`;
+  b.querySelector(".sm-navtx").textContent = label;
+  b.addEventListener("click", () => { if (section !== key) goTo(key); });
+  navEl.appendChild(b);
+}
+function navGroup(text) {
+  const group = document.createElement("div");
+  group.className = "sm-navgroup";
+  group.textContent = text;
+  navEl.appendChild(group);
+}
 function renderNav() {
   navEl.innerHTML = "";
-  const q = query.trim().toLowerCase();
+  results = searchSettings(searchPanes(), query);
+  paintGuide();
+  if (results) {
+    for (const r of results) {
+      const n = NAV.find((x) => x.key === r.key);
+      navButton(r.key, titleOf(r.key), icons[n ? n.icon : "folder"]({ size: 17 }));
+      for (const h of r.hits) {
+        const b = document.createElement("button");
+        b.className = "sm-navhit"; b.textContent = h;
+        b.addEventListener("click", () => goTo(r.key, h));
+        navEl.appendChild(b);
+      }
+    }
+    if (!results.length) { const d = document.createElement("div"); d.className = "sm-navempty"; d.textContent = i18n.t("맞는 설정이 없어요"); navEl.appendChild(d); }
+    return;
+  }
   let renderedGroup = "";
   for (const item of NAV) {
-    // 검색은 번역된 이름과 원문 둘 다로 찾는다(영어로 보다가 한국어로 쳐도 찾히게).
-    if (q && !`${i18n.t(item.label)} ${i18n.t(item.group)} ${item.label} ${item.group} ${item.keywords}`.toLowerCase().includes(q)) continue;
-    if (item.group !== renderedGroup) {
-      const group = document.createElement("div");
-      group.className = "sm-navgroup";
-      group.textContent = i18n.t(item.group);
-      navEl.appendChild(group);
-      renderedGroup = item.group;
-    }
-    const b = document.createElement("button");
-    b.className = "sm-navitem" + (item.key === section ? " active" : "");
-    b.innerHTML = `<span class="sm-navic">${icons[item.icon]({ size: 17 })}</span><span>${i18n.t(item.label)}</span>`;
-    b.addEventListener("click", () => {
-      if (section === item.key) return;
-      section = item.key;
-      renderNav();
-      renderSection(true);
-    });
-    navEl.appendChild(b);
+    if (item.group !== renderedGroup) { navGroup(i18n.t(item.group)); renderedGroup = item.group; }
+    navButton(item.key, i18n.t(item.label), icons[item.icon]({ size: 17 }));
   }
+  const repos = repoList();
+  navGroup(i18n.t("저장소"));
+  for (const w of repos) navButton("repo:" + w.id, S.wsDisplayName(w), icons.folder({ size: 17 }));
+  if (!repos.length) { const d = document.createElement("div"); d.className = "sm-navempty"; d.textContent = i18n.t("아직 연 워크스페이스가 없어요"); navEl.appendChild(d); }
+}
+/** 시작 안내 줄 — 다 끝나면 사라진다. */
+function paintGuide() {
+  const g = root.querySelector("#smGuide");
+  const done = guideLast();
+  if (!done || !state.daemon?.paired) { g.innerHTML = ""; return; }
+  const n = GUIDE_STEPS.filter((k) => done[k]).length;
+  if (n >= GUIDE_STEPS.length) { g.innerHTML = ""; return; }
+  g.innerHTML = `<button class="sm-navitem sm-guide${section === "guide" ? " active" : ""}"><span class="sm-ring" style="--p:${(n / GUIDE_STEPS.length) * 100}%"></span><span class="sm-navtx">${i18n.t("시작 안내")}</span><span class="sm-cnt">${n}/${GUIDE_STEPS.length}</span></button>`;
+  g.firstChild.addEventListener("click", () => goTo("guide"));
+}
+function guideGo(to, step) {
+  if (step === "workspace") { close(); return; }
+  if (to === "@task") { close(); import("./new-task-sheet.js").then((m) => m.openNewTaskSheet?.({})).catch(() => {}); return; }
+  if (to === "@repo") { const w = repoList().find((x) => x.id === state.activeWsId) || repoList()[0]; if (w) goTo("repo:" + w.id); return; }
+  if (to) goTo(to);
 }
 
 // force = 탭 전환 등으로 강제 재구성. 아니면 상태만 갱신.
@@ -165,13 +256,13 @@ function renderSection(force) {
   if (scCleanup && section !== "shortcuts") { try { scCleanup(); } catch (_) { /* noop */ } scCleanup = null; }
   // 메인 영역 상단 헤더의 제목을 현재 섹션으로(사이드바 말고 메인에 명확히 구분된 헤더).
   const titleEl = root && root.querySelector("#smTitle");
-  if (titleEl) titleEl.textContent = i18n.t((NAV.find((n) => n.key === section) || {}).label || "");
+  if (titleEl) titleEl.textContent = titleOf(section);
   // ── 한 번 그린 섹션은 emit 마다 다시 그리지 않는다(2026-08-15 성능 라운드) ─────────────
   //  예전엔 설정이 열려 있는 동안 모든 emit(에이전트 상태 push·리컨실러 등)이 섹션 innerHTML 을
   //  통째로 재생성했다 — 열어 둔 드롭다운이 닫히고, 입력 중이던 코드가 지워지고, document 클릭
   //  리스너가 누적됐다. 라이브 값이 필요한 섹션(connection/mobile/기본)은 각자 가드가 있다.
-  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer"];
-  if (!force && BUILD_ONCE.includes(section) && contentEl.dataset.sec === section) return;
+  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer", "accounts", "usage", "cleanup", "resources", "guide"];
+  if (!force && (BUILD_ONCE.includes(section) || section.startsWith("repo:")) && contentEl.dataset.sec === section) return;
   contentEl.dataset.sec = section;
   if (section === "connection") {
     if (force || connMode === null || !contentEl.querySelector("#connBody")) {
@@ -189,6 +280,16 @@ function renderSection(force) {
       ensureAccountCard(); // 프로필 지연 로드 반영(닉네임 재바인딩 포함)
       renderE2ee();        // 기기 목록 + 암호화 상태(한 섹션 — 2026-07-27 통합)
     }
+  } else if (["accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
+    contentEl.innerHTML = "<div></div>";
+    const box = contentEl.firstChild;
+    const ws = repoOf(section);
+    if (section === "accounts") renderAccounts(box);
+    else if (section === "usage") renderUsage(box);
+    else if (section === "cleanup") renderCleanup(box);
+    else if (section === "resources") renderResources(box);
+    else if (section === "guide") renderGuide(box, guideGo);
+    else if (ws) renderRepo(box, ws);
   } else if (section === "supporter") {
     renderSupporter();
   } else if (section === "agents") {
@@ -196,17 +297,28 @@ function renderSection(force) {
     if (force || !contentEl.querySelector("#agentsBody")) {
       // 하단 요약/설명 문단은 사용자 확정으로 제거(2026-07-27) — 목록만 둔다.
       //  (채팅 모드(베타)는 `실험실` 로 옮겼다 — 2026-08-14 사용자 확정.)
-      contentEl.innerHTML = `
-        <div class="sm-card2">
-          <div class="sett-col"><div id="agentsBody" class="ag-list"></div></div>
-        </div>`;
-      const body = contentEl.querySelector("#agentsBody");
-      const paint = () => renderAgentList(body, { onChange: paint });
-      paint();
-      loadAgents(true).then(paint).catch((e) => {
-        body.innerHTML = `<div class="ag-err"></div>`;
-        body.firstChild.textContent = String(e && e.message ? e.message : e);
-      });
+      const draw = () => {
+        contentEl.innerHTML = `<div id="agHost"></div><div id="agRemote"></div><div class="mg-bar"><input class="tk-input mg-q" id="agQ" placeholder="${i18n.t('에이전트 찾기')}"></div>
+          <div class="sm-card2"><div class="sett-col"><div id="agentsBody" class="ag-list"></div></div></div>`;
+        hostBar(contentEl.querySelector("#agHost"), draw);
+        const body = contentEl.querySelector("#agentsBody");
+        const q = contentEl.querySelector("#agQ");
+        const h = scopeHost();
+        const remote = h != null && !isLocalHostId(state, h);
+        const opt = { q: () => q.value, items: null, readonly: remote };
+        const paint = () => { if (body.isConnected) renderAgentList(body, { ...opt, onChange: paint }); };
+        q.addEventListener("input", paint);
+        const err = (e) => { body.innerHTML = `<div class="ag-err"></div>`; body.firstChild.textContent = String(e && e.message ? e.message : e); };
+        if (remote) {
+          contentEl.querySelector("#agRemote").innerHTML = `<div class="sett-hint">${i18n.t('설치와 연결은 그 PC 의 설정에서 해요.')}</div>`;
+          opt.items = [];
+          agentsRemote(h).then((r) => { opt.items = r.agents; paint(); }).catch(err);
+        } else {
+          paint();
+          loadAgents(true).then(paint).catch(err);
+        }
+      };
+      draw();
     }
   } else if (section === "external") {
     contentEl.innerHTML = "";
@@ -307,6 +419,11 @@ function renderSection(force) {
   } else if (section === "notifications") {
     contentEl.innerHTML = `
       <div id="notifWarning"></div>
+      <div class="sm-section-title">${i18n.t('무엇을 알릴까요')}</div>
+      <div class="sm-card2" id="notifKinds">
+        ${NOTIF_PREFS.map(([k, l, d]) => `<label class="sett-row sett-row-action"><span class="sett-copy"><span class="sett-label">${i18n.t(l)}</span><span class="sett-desc">${i18n.t(d)}</span></span><input type="checkbox" class="tgl" data-k="${k}"${getNotifPref(k) ? " checked" : ""} aria-label="${i18n.t(l)}"></label>`).join("")}
+      </div>
+      <div class="sm-section-title">${i18n.t('데스크톱 알림')}</div>
       <div class="sm-card2">
         <div class="sett-row">
           <span class="sett-copy"><span class="sett-label">${i18n.t('알림 권한')}</span><span class="sett-desc">${i18n.t('작업 완료와 승인 요청을 백그라운드에서도 알려줘요.')}</span></span>
@@ -321,6 +438,7 @@ function renderSection(force) {
         </div>
       </div>
       `;
+    contentEl.querySelectorAll("#notifKinds [data-k]").forEach((c) => c.addEventListener("change", () => setNotifPref(c.dataset.k, c.checked)));
     bindNotificationSettings(contentEl);
   } else if (section === "mobile") {
     // ★ 코드를 못 만들면 **이유를 말한다**(2026-08-15 실사고). 예전엔 실패해도 `다시 시도` 버튼만
@@ -393,6 +511,12 @@ function renderSection(force) {
             <button class="sett-btn" id="updBtn">${i18n.t('확인')}</button>
           </span>
         </div>
+        <div id="updNotes"></div>
+        <div class="sett-row"><span class="sett-copy"><span class="sett-label">${i18n.t('업데이트 적용')}</span><span class="sett-desc">${i18n.t('하던 작업은 그대로예요. 연결만 20초쯤 끊겼다 이어져요.')}</span></span>
+          <select class="sett-select" id="updMode"><option value="auto">${i18n.t('조용할 때 자동으로')}</option><option value="ask">${i18n.t('물어보고 적용')}</option></select></div>
+        <div class="sett-row"><span class="sett-copy"><span class="sett-label">${i18n.t('새 버전 기다리기')}</span><span class="sett-desc">${i18n.t('나온 지 그만큼 지난 버전만 받아요. 지금 확인을 누르면 기다리지 않아요.')}</span></span>
+          <select class="sett-select" id="updDelay">${[0, 1, 3, 7].map((n) => `<option value="${n}">${n ? i18n.t('{n}일', { n }) : i18n.t('기다리지 않음')}</option>`).join("")}</select></div>
+        <div class="sett-row"><span class="sett-copy"><span class="sett-label">${i18n.t('다른 버전으로 바꾸기')}</span><span class="sett-desc" id="updHold"></span></span><button class="sett-btn" id="updPick">${i18n.t('버전 고르기')}</button></div>
       </div>`;
     // 실제 앱 버전으로 채움(하드코딩 금지 — 업데이트되면 자동 반영). 실패해도 조용히(dev 등).
     api.appVersion().then((v) => { const el = contentEl.querySelector("#appVerLabel"); if (el && v) el.textContent = `CodingPT PC ${v}`; }).catch(() => {});
@@ -527,6 +651,7 @@ function bindNotificationSettings(host) {
 // ── 자동 업데이트 — 정보 열리면 자동 확인. 새 버전 있으면 [업데이트] 버튼(클릭=다운로드/설치),
 //    없으면 "최신 버전입니다"(클릭 불필요). ──
 function bindUpdate() {
+  bindUpdatePolicy(contentEl);
   const btn = contentEl.querySelector("#updBtn");
   const st = contentEl.querySelector("#updStatus");
   if (!btn || !st) return;
@@ -562,7 +687,9 @@ function bindUpdate() {
         st.textContent = "";
         btn.textContent = i18n.t('업데이트');
         btn.style.display = "";
-        btn.onclick = doInstall;
+        btn.onclick = () => { clearUpdateHold(); void doInstall(); };
+        const notes = contentEl.querySelector("#updNotes");
+        if (notes) { notes.className = "sett-hint upd-notes sel-text"; notes.textContent = `${r.version}${r.notes ? "\n" + r.notes : ""}`; }
       } else {
         st.textContent = r && r.error ? i18n.t('확인 불가(개발 실행에선 미지원)') : i18n.t('최신 버전입니다');
       }
@@ -1557,7 +1684,7 @@ export function openAccountSection() {
 
 /** 트레이 메뉴의 설정/업데이트 진입. 로그인 전에도 로컬 설정과 업데이터는 사용할 수 있다. */
 export function openSettingsSection(nextSection = "appearance") {
-  section = NAV.some((item) => item.key === nextSection) ? nextSection : "appearance";
+  section = nextSection === "guide" || repoOf(nextSection) || NAV.some((item) => item.key === nextSection) ? nextSection : "appearance";
   S.setView("settings");
 }
 

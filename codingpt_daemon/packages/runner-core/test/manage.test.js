@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cpt-manage-')));
+const runtime = require('../runtime');
+runtime.init({ root: tmp, stateDir: path.join(tmp, '.codingpt'), claudeHome: path.join(tmp, '.claude'), codexHome: path.join(tmp, '.codex') });
+const accounts = require('../accounts');
+const cleanup = require('../cleanup');
+const usage = require('../usage-stats');
+const w = require('../usage-worker');
+delete process.env.CLAUDE_CONFIG_DIR; delete process.env.CODEX_HOME;
+
+test('계정: 토큰 파일은 링크하지 않고, 고르면 새 실행의 환경변수로만 간다', async () => {
+  fs.mkdirSync(path.join(tmp, '.claude', 'skills'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.claude', '.credentials.json'), 'secret');
+  fs.writeFileSync(path.join(tmp, '.claude', 'settings.json'), '{}');
+  const calls = [];
+  accounts.configure({ exec: async (a, args, dir) => { calls.push([a, args.join(' '), dir]); return { code: 0, stdout: '{"loggedIn":true,"email":"a@b.c"}', stderr: '' }; } });
+  const H = accounts.HANDLERS;
+  const { id } = await H['task.acct.add']({ agent: 'claude', label: '회사' });
+  const dir = accounts._internals.acctDir('claude', id);
+  assert.ok(fs.lstatSync(path.join(dir, 'settings.json')).isSymbolicLink());
+  assert.ok(fs.lstatSync(path.join(dir, 'projects')).isSymbolicLink());
+  assert.ok(!fs.existsSync(path.join(dir, '.credentials.json')));
+  assert.deepEqual(accounts.envFor('claude', {}), {});
+  await H['task.acct.select']({ agent: 'claude', id });
+  assert.deepEqual(accounts.envFor('claude', {}), { CLAUDE_CONFIG_DIR: dir });
+  assert.deepEqual(accounts.envFor('claude', { CLAUDE_CONFIG_DIR: '/x' }), {});
+  assert.equal(fs.readFileSync(accounts.dirFile('claude'), 'utf8').trim(), dir);
+  assert.equal(accounts.canonical(path.join(dir, 'projects', 'p', 's.jsonl')), path.join(tmp, '.claude', 'projects', 'p', 's.jsonl'));
+  assert.equal(accounts.usageBelongs('claude', 0, id), true);
+  assert.equal(accounts.usageBelongs('claude', Date.now(), 'default'), false);
+  await assert.rejects(() => H['task.acct.remove']({ agent: 'claude', id }), { code: 'CONFIRM_REQUIRED' });
+  fs.writeFileSync(path.join(tmp, '.claude', 'projects', 'keep'), '1');
+  await H['task.acct.remove']({ agent: 'claude', id, confirm: true });
+  assert.ok(calls.some((c) => c[1] === 'auth logout' && c[2] === dir));
+  assert.ok(!fs.existsSync(dir) && fs.existsSync(path.join(tmp, '.claude', 'projects', 'keep')) && fs.existsSync(path.join(tmp, '.claude', '.credentials.json')));
+  assert.ok(!fs.existsSync(accounts.dirFile('claude')));
+});
+
+test('통계: claude 는 같은 응답을 한 번만, codex 는 누계의 차이만', async () => {
+  const f = path.join(tmp, 'c.jsonl');
+  const l = (u) => JSON.stringify({ type: 'assistant', timestamp: '2026-11-30T03:00:00Z', requestId: 'r', cwd: '/p', message: { id: 'm', model: 'claude-opus-5-5', usage: u } });
+  fs.writeFileSync(f, [l({ input_tokens: 1, output_tokens: 1 }), l({ input_tokens: 1000000, output_tokens: 10, cache_read_input_tokens: 5 })].join('\n'));
+  const a = await w.readClaude(f);
+  assert.equal(a.length, 1); assert.deepEqual(a[0].slice(4, 8), [1000000, 10, 5, 0]);
+  assert.equal(w.costOf('claude', 'claude-opus-5-5', 1e6, 0, 0, 0), 4); assert.equal(w.costOf('claude', 'nope', 1, 1, 1, 1), null);
+  const g = path.join(tmp, 'x.jsonl');
+  const tc = (t, i, c, o) => JSON.stringify({ timestamp: t, type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: i, cached_input_tokens: c, output_tokens: o, total_tokens: i + o } } } });
+  fs.writeFileSync(g, [JSON.stringify({ type: 'session_meta', payload: { cwd: '/q' } }), tc('2026-11-30T03:00:00Z', 100, 40, 10), tc('2026-11-30T03:00:01Z', 100, 40, 10), tc('2026-11-30T03:01:00Z', 150, 60, 30)].join('\n'));
+  const x = await w.readCodex(g);
+  assert.equal(x.length, 2); assert.deepEqual(x[1].slice(4, 7), [30, 20, 20]);
+  const s = usage.summarize([{ a: 'claude', d: usage.dayOf(Date.now()), m: 'm', p: '/p', s: 's', i: 1, o: 2, r: 3, w: 4, n: 1, t: 1, c: null }], { days: 7 });
+  assert.equal(s.totals.total, 10); assert.equal(s.totals.unpriced, 10); assert.equal(s.streak, 1);
+});
+
+test('정리: 저장 안 한 변경은 force 없이는 남고, force 면 복구 참조를 남기고 지운다', async () => {
+  const g = (dir, ...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const repo = path.join(tmp, 'repo'); fs.mkdirSync(repo);
+  g(repo, 'init', '-q', '-b', 'main'); g(repo, 'config', 'user.email', 'a@b.c'); g(repo, 'config', 'user.name', 'a');
+  fs.writeFileSync(path.join(repo, 'a'), '1'); g(repo, 'add', '.'); g(repo, 'commit', '-qm', 'a');
+  const wt = path.join(tmp, 'wt'); g(repo, 'worktree', 'add', '-q', '-b', 'feat', wt);
+  cleanup.configure({ panes: async () => [] });
+  let rows = await cleanup._internals.collect(['repo']);
+  assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'linked'); assert.equal(rows[0].dirty, 0); assert.equal(rows[0].unpushed, 0);
+  assert.equal(rows[0].tier, 'review'); // 방금 만들어 최근에 씀
+  fs.writeFileSync(path.join(wt, 'b'), 'new');
+  rows = await cleanup._internals.collect(['repo']);
+  assert.ok(rows[0].needsForce);
+  assert.equal((await cleanup._internals.removeOne(rows[0], { fp: 'old' })).code, 'CHANGED');
+  assert.equal((await cleanup._internals.removeOne(rows[0], { fp: rows[0].fp })).code, 'NEEDS_FORCE');
+  cleanup.configure({ panes: async () => [{ session: 'cpt-x', cmd: 'node', cwd: wt }] });
+  assert.equal((await cleanup._internals.removeOne(rows[0], { fp: rows[0].fp, force: true })).code, 'AGENT_BUSY');
+  cleanup.configure({ panes: async () => [] });
+  const out = await cleanup._internals.removeOne(rows[0], { fp: rows[0].fp, force: true });
+  assert.ok(out.ok && out.recovery && !fs.existsSync(wt));
+  assert.equal(g(repo, 'show', `${out.recovery}:b`), 'new');
+  assert.equal(g(repo, 'rev-parse', '--verify', 'feat').length, 40);
+  await assert.rejects(() => cleanup.HANDLERS['task.clean.remove']({ items: [{ key: 'x' }] }), { code: 'CONFIRM_REQUIRED' });
+  await assert.rejects(() => cleanup.HANDLERS['task.clean.store']({ id: 'attachments', confirm: true }), { code: 'BAD_PARAMS' });
+});

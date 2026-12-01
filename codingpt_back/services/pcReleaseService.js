@@ -56,6 +56,25 @@ async function updateManifest(target, arch, currentVersion) {
   };
 }
 
+async function readHistory() {
+  try {
+    const data = await s3Service.s3InternalClient.send(new GetObjectCommand({ Bucket: BUCKET, Key: `${PREFIX}history.json` }));
+    const j = JSON.parse(await data.Body.transformToString());
+    return Array.isArray(j.builds) ? j.builds : [];
+  } catch (_) { return []; }
+}
+const platOf = (b, target, arch) => { const p = b && b.platforms && b.platforms[`${target}-${arch}`]; return p && p.url && p.signature ? p : null; };
+/** 바꿀 수 있는 버전(최근 것부터 10개) — 서명은 싣지 않는다. */
+async function builds(target, arch) {
+  return (await readHistory()).filter((b) => platOf(b, target, arch)).sort((a, b) => cmpVersion(b.version, a.version)).slice(0, 10)
+    .map((b) => ({ version: b.version, date: b.pub_date || null, notes: b.notes || '' }));
+}
+async function buildManifest(target, arch, version) {
+  const b = (await readHistory()).find((x) => x.version === version);
+  const p = platOf(b, target, arch);
+  return p ? { version: b.version, pub_date: b.pub_date, url: p.url, signature: p.signature, notes: b.notes || '' } : null;
+}
+
 /** 배포물 스트림 — rel 은 pc-releases/ 이하 경로(화이트리스트 검증은 컨트롤러). */
 async function streamFile(rel) {
   const cmd = new GetObjectCommand({ Bucket: BUCKET, Key: PREFIX + rel });
@@ -67,4 +86,4 @@ async function streamFile(rel) {
   };
 }
 
-module.exports = { updateManifest, streamFile, readLatest, cmpVersion };
+module.exports = { builds, buildManifest, updateManifest, streamFile, readLatest, cmpVersion };

@@ -8,6 +8,7 @@
 //  붙여넣기 경로가 필요해서 이번 라운드 작업 선택지에서 뺐다).
 //  칩 목록: 이 PC 면 agents-view.loadAgents()(로컬 데몬), 다른 PC 면 tasks-api.agentsRemote(hid) — api.agentsLocal 은
 //  로컬 데몬만 본다(agents-view.js:46).
+import { TASK_AGENT_IDS, taskAgentsOf } from "./manage-model.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";
@@ -19,7 +20,7 @@ import * as i18n from "./i18n/index.js";
 import { tt, errText } from "./text/tasks.js";
 import { openTasksDashboard, agentName } from "./tasks-view.js";
 
-export const TASK_AGENTS = ["claude", "codex", "gemini"];
+export const TASK_AGENTS = TASK_AGENT_IDS;
 export const PROMPT_MAX_BYTES = 30000;
 export const MAX_RUNS = 4;
 
@@ -203,7 +204,7 @@ export function openNewTaskSheet(prefill) {
     try {
       const r = isLocalHostId(state, host) ? await loadAgents(false) : await agentsRemote(host);
       if (my !== agentSeq || host !== st.host) return;
-      st.agentList = (r.agents || []).filter((a) => TASK_AGENTS.includes(a.id));
+      st.agentList = taskAgentsOf(r.agents).filter((a) => a.installed || !a.more);
       // 기본 선택: 설치된 첫 에이전트 ×1(보통 claude).
       if (!Object.keys(st.agents).length) {
         const first = st.agentList.find((a) => a.installed);

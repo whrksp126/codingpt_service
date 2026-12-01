@@ -1,4 +1,5 @@
 // state.js — 앱 중앙 상태 + 구독 + 영속화. 뷰 모듈이 이 상태를 읽어 렌더한다.
+import { notifKind } from "./manage-model.js";
 import { api } from "./api.js";
 import * as T from "./tiling.js";
 import { getPane, isTermTab } from "./pane.js";
@@ -560,13 +561,16 @@ let _lastOsNotify = 0;
 // alertForMe = 서버가 이 기기를 present(지금 보고 있는 기기)로 지정했는지 — 아니면 소리/배너 없이 뱃지만.
 export function maybeOsNotify(n, alertForMe = true) {
   if (!n || n.read || !alertForMe) return;
+  let prefs = {};
+  try { prefs = JSON.parse(localStorage.getItem("cpt.notifKinds.v1") || "{}") || {}; } catch (_) { prefs = {}; }
+  if (prefs[notifKind(n)] === false) return; // 종류별 끄기(설정 > 알림)
   let hidden = false;
   try {
     hidden = !document.hasFocus() || document.visibilityState !== "visible";
   } catch (_) {
     hidden = true;
   }
-  if (!hidden) return;
+  if (!hidden && prefs.quiet !== false) return;
   const now = Date.now();
   if (now - _lastOsNotify < 400) return;
   _lastOsNotify = now;

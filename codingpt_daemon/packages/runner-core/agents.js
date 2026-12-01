@@ -113,7 +113,7 @@ const CATALOG = [
     bin: 'cursor-agent',
     tier: 'launch',
     docs: 'https://cursor.com/docs/cli',
-    promptArg: null,
+    promptArg: { positional: true },
     resumeArgs: null,
     install: [
       { label: '공식 설치 스크립트', cmd: 'curl https://cursor.com/install -fsS | bash' },
@@ -125,14 +125,185 @@ const CATALOG = [
     bin: 'opencode',
     tier: 'launch',
     docs: 'https://opencode.ai',
-    promptArg: null,
-    resumeArgs: null,
+    promptArg: { flag: '--prompt' },
+    resumeArgs: ['--continue'],
     install: [
       { label: 'npm', cmd: 'npm install -g opencode-ai' },
     ],
   },
+  // ── 아래는 2026-12-01 에 npm 레지스트리·Homebrew·HTTP 200 으로 설치 명령을 확인한 것(bin·프롬프트 방식은 Orca tui-agent-config.ts).
+  //  promptArg 가 null 이면 화면이 준비된 뒤 붙여 넣는다.
+  {
+    id: 'copilot', name: 'GitHub Copilot', bin: 'copilot', tier: 'launch',
+    docs: 'https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli',
+    promptArg: { flag: '-i' },
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @github/copilot' },
+      { label: 'Homebrew', cmd: 'brew install --cask copilot-cli' },
+    ],
+  },
+  {
+    id: 'amp', name: 'Amp', bin: 'amp', tier: 'launch',
+    docs: 'https://ampcode.com/manual#install',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @sourcegraph/amp' },
+    ],
+  },
+  {
+    id: 'droid', name: 'Droid', bin: 'droid', tier: 'launch',
+    docs: 'https://docs.factory.ai/cli',
+    promptArg: { positional: true },
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -fsSL https://app.factory.ai/cli | sh' },
+      { label: 'npm', cmd: 'npm install -g @factory/cli' },
+      { label: 'Homebrew', cmd: 'brew install --cask droid' },
+    ],
+  },
+  {
+    id: 'grok', name: 'Grok', bin: 'grok', tier: 'launch',
+    docs: 'https://x.ai/cli',
+    promptArg: { positional: true },
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -fsSL https://x.ai/cli/install.sh | bash' },
+    ],
+  },
+  {
+    id: 'antigravity', name: 'Antigravity', bin: 'agy', tier: 'launch',
+    docs: 'https://antigravity.google/cli',
+    promptArg: { flag: '-i' },
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+    ],
+  },
+  {
+    id: 'kimi', name: 'Kimi', bin: 'kimi', tier: 'launch',
+    docs: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @moonshot-ai/kimi-code' },
+    ],
+  },
+  {
+    id: 'qwen-code', name: 'Qwen Code', bin: 'qwen', tier: 'launch',
+    docs: 'https://github.com/QwenLM/qwen-code',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @qwen-code/qwen-code' },
+    ],
+  },
+  {
+    id: 'kiro', name: 'Kiro', bin: 'kiro-cli', tier: 'launch', cmd: 'kiro-cli chat --tui',
+    docs: 'https://kiro.dev/docs/cli/',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -fsSL https://cli.kiro.dev/install | bash' },
+      { label: 'Homebrew', cmd: 'brew install --cask kiro-cli' },
+    ],
+  },
+  {
+    id: 'pi', name: 'Pi', bin: 'pi', tier: 'launch',
+    docs: 'https://github.com/earendil-works/pi',
+    promptArg: { positional: true },
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @earendil-works/pi-coding-agent' },
+    ],
+  },
+  {
+    id: 'goose', name: 'Goose', bin: 'goose', tier: 'launch',
+    docs: 'https://block.github.io/goose/docs/quickstart/',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'Homebrew', cmd: 'brew install block-goose-cli' },
+    ],
+  },
+  {
+    id: 'aider', name: 'Aider', bin: 'aider', tier: 'launch',
+    docs: 'https://aider.chat/docs/install.html',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -LsSf https://aider.chat/install.sh | sh' },
+      { label: 'Homebrew', cmd: 'brew install aider' },
+    ],
+  },
+  {
+    id: 'crush', name: 'Crush', bin: 'crush', tier: 'launch',
+    docs: 'https://github.com/charmbracelet/crush',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @charmland/crush' },
+    ],
+  },
+  {
+    id: 'cline', name: 'Cline', bin: 'cline', tier: 'launch',
+    docs: 'https://docs.cline.bot',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g cline' },
+    ],
+  },
+  {
+    id: 'kilo', name: 'Kilo Code', bin: 'kilo', tier: 'launch',
+    docs: 'https://kilo.ai/docs/cli',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @kilocode/cli' },
+    ],
+  },
+  {
+    id: 'auggie', name: 'Auggie', bin: 'auggie', tier: 'launch',
+    docs: 'https://docs.augmentcode.com/cli/overview',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @augmentcode/auggie' },
+    ],
+  },
+  {
+    id: 'continue', name: 'Continue', bin: 'cn', tier: 'launch',
+    docs: 'https://docs.continue.dev/guides/cli',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g @continuedev/cli' },
+    ],
+  },
+  {
+    id: 'codebuff', name: 'Codebuff', bin: 'codebuff', tier: 'launch',
+    docs: 'https://www.codebuff.com',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: 'npm', cmd: 'npm install -g codebuff' },
+    ],
+  },
+  {
+    id: 'mistral-vibe', name: 'Mistral Vibe', bin: 'vibe', tier: 'launch',
+    docs: 'https://github.com/mistralai/mistral-vibe',
+    promptArg: null,
+    resumeArgs: null,
+    install: [
+      { label: '공식 설치 스크립트', cmd: 'curl -LsSf https://mistral.ai/vibe/install.sh | bash' },
+    ],
+  },
 ];
 
+/** 화면 앞쪽에 늘 보이는 것(나머지는 설치돼 있을 때만 앞에, 아니면 '더 보기'). */
+const FIRST = new Set(['claude', 'codex', 'gemini', 'cursor-agent', 'opencode', 'copilot']);
 const byId = new Map(CATALOG.map((a) => [a.id, a]));
 
 /** 배선(훅 주입)이 **구조적으로** 가능한 등급인가. 'launch' 는 아무리 켜도 되는 게 없다. */
@@ -447,6 +618,8 @@ async function list(opt) {
       name: a.name,
       bin: a.bin,
       tier: a.tier,
+      more: !FIRST.has(a.id),
+      promptArg: !!a.promptArg,
       docs: a.docs,
       install: a.install,
       installed: !!found,
@@ -489,6 +662,7 @@ function execQuiet(bin, args, { timeout = 4000 } = {}) {
   if (loginExec) return loginExec(bin, args, { timeout });
   return new Promise((resolve) => {
     const env = { ...process.env, PATH: searchDirs(loginPathCache || []).join(path.delimiter) };
+    Object.assign(env, require('./accounts').envAll(env)); // 고른 계정의 로그인 상태를 묻는다
     delete env.TMUX;
     execFile(bin, args, { timeout, encoding: 'utf8', env, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout) => {
       const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;
@@ -521,7 +695,7 @@ async function loginStatus(id, { refresh = false } = {}) {
 /** 터미널에서 실행할 명령 — 지금은 바이너리 이름 그대로다(런치 인자 미도입, 사용자 확정 2026-07-27). */
 function launchCommand(id) {
   const a = byId.get(id);
-  return a ? a.bin : null;
+  return a ? a.cmd || a.bin : null;
 }
 
 module.exports = {
@@ -552,6 +726,7 @@ module.exports = {
     winPathext,
     probeVersion,
     resetCache: () => { cache = { at: 0, items: null }; versionCache.clear(); loginPathCache = null; loginCache.clear(); },
+    resetLogin: () => loginCache.clear(),
     setLoginExec: (fn) => { loginExec = fn || null; loginCache.clear(); },
     setLoginPath: (dirs) => { loginPathCache = dirs; },
     // 테스트에서만 쓴다: null 로 되돌리면 실제 PATH 탐색으로 복귀.

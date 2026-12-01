@@ -217,6 +217,7 @@ async fn update_check(app: AppHandle) -> Result<serde_json::Value, String> {
             "available": true,
             "version": u.version,
             "notes": u.body.clone().unwrap_or_default(),
+            "date": u.raw_json.get("pub_date").cloned().unwrap_or(serde_json::Value::Null),
         })),
         Ok(None) => Ok(serde_json::json!({ "available": false })),
         Err(e) => Ok(serde_json::json!({ "available": false, "error": e.to_string() })),
@@ -324,6 +325,11 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
             (v, bytes, update)
         }
     };
+    finish_update(app, version, bytes, update)
+}
+
+/// 받은 바이트를 설치하고 다시 시작한다(업데이트·버전 바꾸기 공용).
+fn finish_update(app: AppHandle, version: String, bytes: Vec<u8>, update: tauri_plugin_updater::Update) -> Result<(), String> {
     authorize_app_update(&version);
     update.install(bytes).map_err(|e| {
         if let Some(fingerprint) = current_install_fingerprint() {
@@ -340,6 +346,46 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
         kill_daemon_tree(&state);
     }
     app.restart();
+}
+
+// 바꿀 수 있는 버전 목록(최근 것부터) — 서버 /api/pc/builds.
+#[tauri::command(async)]
+fn update_builds() -> Result<serde_json::Value, String> {
+    let url = format!("{}/api/pc/builds/{}/{}", UPDATE_BASE, update_target(), std::env::consts::ARCH);
+    ureq::get(&url)
+        .timeout(std::time::Duration::from_secs(12))
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_json::<serde_json::Value>()
+        .map_err(|e| e.to_string())
+        .map(|v| v.get("builds").cloned().unwrap_or(serde_json::Value::Array(vec![])))
+}
+const UPDATE_BASE: &str = "https://codingpt-back.ghmate.com";
+fn update_target() -> &'static str { if cfg!(target_os = "macos") { "darwin" } else if cfg!(windows) { "windows" } else { "linux" } }
+
+// 고른 버전으로 바꾼다(되돌리기 포함). 서명 검증은 일반 업데이트와 같은 열쇠로 한다.
+#[tauri::command]
+async fn update_switch(app: AppHandle, version: String) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') || version.is_empty() {
+        return Err("버전이 올바르지 않습니다.".into());
+    }
+    let url = format!("{}/api/pc/build/{}/{}/{}", UPDATE_BASE, update_target(), std::env::consts::ARCH, version);
+    let url: tauri::Url = url.parse().map_err(|_| "주소가 올바르지 않습니다.".to_string())?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| e.to_string())?
+        .version_comparator(|current, remote| current != remote.version)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?.ok_or("그 버전을 찾을 수 없습니다.")?;
+    if update.version != version {
+        return Err("그 버전을 찾을 수 없습니다.".into());
+    }
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let v = update.version.to_string();
+    finish_update(app, v, bytes, update)
 }
 
 // 가드 다이얼로그에서 "종료" 확정 — app.exit(0)=code Some 이라 ExitRequested 가드를 통과한다.
@@ -1047,6 +1093,8 @@ pub fn run() {
             update_download,
             update_staged,
             update_install,
+            update_builds,
+            update_switch,
             consume_install_onboarding_reset,
             // 서버 동기화 알림 + UI 실시간 채널
             bridge::notif_list,

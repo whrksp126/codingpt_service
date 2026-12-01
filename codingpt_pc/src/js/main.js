@@ -25,6 +25,7 @@ import { startVisits } from "./visits.js";
 import { initTabSwitcher } from "./tab-extra.js";
 import { openPalette, isPaletteOpen } from "./palette.js";
 import { initPrefix } from "./prefix.js";
+import { mayStage, updatePolicy } from "./update-switch.js";
 import { mountSettings, updateSettings, deepLinkPair, openSettingsSection } from "./settings.js";
 import {
   hideSetupUpdate,
@@ -352,6 +353,7 @@ async function maybeInstallSetupUpdate() {
     return;
   }
   if (!result?.available) return;
+  if (updatePolicy().mode === "ask" || !mayStage(result)) return; // 켤 때 자동으로 바꾸지 않는다(설정 > 앱 정보)
   setBootstrap(i18n.t("CodingPT {version} 다운로드 중", { version: result.version }), 22);
   showSetupUpdate(result.version);
   let unlisten = null;
