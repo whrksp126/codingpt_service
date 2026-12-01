@@ -12,6 +12,7 @@ import { refreshHostCaps, onCapsChanged } from "./tasks-api.js";
 import { el, esc, ask, askText, toast, sendToAgent } from "./git-dialogs.js";
 import { openDiffStage, closeDiffStage, diffStageInfo, refreshDiffStage, onStageChange } from "./git-diff-view.js";
 import { renderVault } from "./conv-vault-view.js";
+import { renderNotes } from "./notes-view.js";
 import { renderChecks, checksTick, checksBadge } from "./git-checks.js";
 
 const t = (s, v) => i18n.t(s, v || undefined);
@@ -304,26 +305,29 @@ function build() {
   ui.tabChanges = mkTab("changes", icons.gitBranch({ size: 14 }), t("변경"));
   ui.tabChecks = mkTab("checks", icons.listTodo({ size: 14 }), t("체크"));
   ui.tabVault = mkTab("vault", icons.history({ size: 14 }), t("보관함"));
+  ui.tabNotes = mkTab("notes", icons.edit({ size: 14 }), t("메모"));
   tabs.append(el("span", "git-grow"), ui.refresh = iconBtn(icons.refresh({ size: 14 }), t("새로고침"), () => { void refresh(true); if (gitPanelTab() === "checks") void checksTick(cur, () => paint(), true); }), iconBtn(icons.x({ size: 14 }), t("닫기"), () => toggleGitPanel()));
-  ui.changes = el("div", "git-changes"); ui.checks = el("div", "git-checks"); ui.vault = el("div", "cv-root");
+  ui.changes = el("div", "git-changes"); ui.checks = el("div", "git-checks"); ui.vault = el("div", "cv-root"); ui.wsNotes = el("div", "nt-root");
   ui.tools = el("div", "git-tools"); ui.branchRow = el("div", "git-branchrow"); ui.notes = el("div", "git-notes");
   ui.scroll = el("div", "git-scroll"); ui.cards = el("div"); ui.commit = el("div", "git-commit"); ui.lists = el("div", "git-lists"); ui.notice = el("div", "git-notice");
   ui.hist = el("div", "git-hist"); ui.bulk = el("div", "git-bulk");
   ui.scroll.append(ui.cards, ui.commit, ui.notice, ui.lists);
   ui.changes.append(ui.tools, ui.branchRow, ui.notes, ui.scroll, ui.hist, ui.bulk);
-  bodyEl.append(tabs, ui.changes, ui.checks, ui.vault);
+  bodyEl.append(tabs, ui.changes, ui.checks, ui.vault, ui.wsNotes);
   buildCommit(); paintTools();
 }
 function syncTab() {
   if (!ui || !cur) return;
   const tab = gitPanelTab();
-  ui.tabChanges.classList.toggle("on", tab === "changes"); ui.tabVault.classList.toggle("on", tab === "vault"); ui.tabChecks.classList.toggle("on", tab === "checks");
+  ui.tabChanges.classList.toggle("on", tab === "changes"); ui.tabVault.classList.toggle("on", tab === "vault"); ui.tabNotes.classList.toggle("on", tab === "notes"); ui.tabChecks.classList.toggle("on", tab === "checks");
   const n = cur.st && cur.st.entries ? new Set(cur.st.entries.map((e) => e.path)).size : 0;
   ui.tabChanges.querySelector(".git-tab-n").textContent = n ? String(n) : "";
   const badge = checksBadge(cur);
   ui.tabChecks.querySelector(".git-tab-n").innerHTML = badge ? `<i class="tv-dot ${badge}"></i>` : "";
   ui.vault.style.display = tab === "vault" ? "" : "none";
-  ui.refresh.style.display = tab === "vault" ? "none" : "";
+  ui.wsNotes.style.display = tab === "notes" ? "" : "none";
+  ui.refresh.style.display = tab === "vault" || tab === "notes" ? "none" : "";
+  if (tab === "notes") { ui.changes.style.display = "none"; ui.checks.style.display = "none"; renderNotes(ui.wsNotes, cur.ws); return; }
   if (tab === "vault") { ui.changes.style.display = "none"; ui.checks.style.display = "none"; renderVault(ui.vault, cur.ws); return; }
   const gate = gateView();
   ui.changes.style.display = tab === "checks" ? "none" : ""; ui.checks.style.display = tab === "checks" ? "" : "none";

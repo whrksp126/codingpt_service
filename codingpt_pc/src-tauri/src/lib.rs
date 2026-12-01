@@ -1072,6 +1072,7 @@ pub fn run() {
             bridge::open_external,
             bridge::open_path,
             bridge::clipboard_paths,
+            bridge::clipboard_text,
             bridge::start_dictation,
             stt::stt_start,
             stt::stt_stop,

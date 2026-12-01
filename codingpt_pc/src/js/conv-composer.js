@@ -13,6 +13,7 @@
 //  · 전송 버튼이 셋 중 하나다: 글자가 있으면 전송, 없고 작업 중이면 중단, 둘 다 아니면 비활성.
 //  · Esc 는 채팅을 "나가는" 키가 아니라(나갈 TUI 가 없다) 작업 중단이다.
 //  · 초안 저장은 모아서 한다 — 저장은 레이아웃 영속(화면 전체 재렌더)을 부르므로 글자마다 하지 않는다.
+import { dictationAllowed, ensureDictationConsent, cancel as cancelDictation } from "./dictation.js";
 import { api } from "./api.js";
 import { icons } from "./icons.js";
 import { escapeHtml } from "./chat-md.js";
@@ -334,6 +335,8 @@ export class ConvComposer {
   //  캐럿 자리에 둔 한 칸(span)을 갈아 끼운다. 끝나면 그 칸을 보통 글자로 푼다(직렬화·초안은 원래도 글자만 본다).
   async _toggleMic() {
     if (this._stt) { this._sttStop(); return; }
+    if (!dictationAllowed()) { if (await ensureDictationConsent()) void this._toggleMic(); return; }   // 허락을 받은 뒤에만 켠다
+    cancelDictation();                                                                                // 다른 곳을 듣고 있었으면 그것부터 끈다
     this.closePopovers();
     // 입력칸에 캐럿이 있었으면 그 자리에, 아니면(다른 곳을 보다가 눌렀다) 글 끝에 넣는다.
     const had = document.activeElement === this.inputEl;

@@ -29,9 +29,6 @@
 | # | 기능 | 지금 → 목표 | Orca | 우리 | 크기 |
 |---|---|---|---|---|---|
 | 12 | 이슈 연동 | (로컬+GitHub+Linear 는 D 에서 끝) GitLab·Jira, Linear 새 이슈 만들기·프로젝트·커스텀 뷰 | O:task-page, M:linear, M:gitlab, M:jira | D:issues.js | M×3 |
-| 16 | 플로팅 터미널 | 없음 | O:floating-terminal | P:pane.js 재사용 | M |
-| 18 | 메모 | 없음 → 작업공간 메모를 에이전트에게 | O:notes, O:right-sidebar/source-control/notes | 신규 | S |
-| 19 | Dictation | 채팅 입력만 → 전역 단축키·터미널 | O:dictation, M:speech | P:conv-composer.js | M |
 | 20 | 원격 | PC 앱 설치 기기만 → SSH 호스트·헤드리스 서버 | M:ssh, M:server | 데몬 단독 실행 | L |
 | 21 | 봇 양방향 | 웹훅 수신 → Slack·GitHub·Linear 에서 부르고 답장. Orca 커넥터는 비공개 서버라 우리 방식으로 | O:bots, M:bots, M:webhooks | B:services/bot*.js | L |
 | 22 | 아티팩트 공유 | 없음 → 결과물 링크 | O:artifacts | objectstore | M |
@@ -40,11 +37,6 @@
 
 | # | 영역 | 볼 것 | Orca | 우리 |
 |---|---|---|---|---|
-| 26 | 터미널 | 검색·링크·붙여넣기·복구 | O:terminal-pane, O:terminal | P:pane.js, terminal-stream-v3.js |
-| 28 | 브라우저·Design Mode | 주소창·기록·요소 선택·주석·devtools 도크 | O:browser-pane | P:pane.js, design-pick.js |
-| 29 | 에뮬레이터 | 기기 선택·설치 안내·입력 | O:emulator-pane | P:emulator-view.js |
-| 31 | 봇 | 할 일·홈 채팅·Connectors·Files | O:bots | P:channels-view.js, A:workspace/channels |
-| 36 | CLI·스킬 | 명령 이름·`--json`·안내서 | skills, skill-guides | cpt-cli |
 | 37 | **폰 나머지** | (홈·호스트 화면·검색 이동은 A, 세션 머리·탭 메뉴는 C, 새 작업은 D 에서 끝) 설정(F)을 Orca 폰 구조로. 폰 사이드바(드로어)는 아직 "PC 를 먼저 고르는" 옛 구조. 폰에서 전체 워크스페이스를 여는 우리 강점은 유지 | Mo:home, host-screen, session, new-workspace, settings, mobile/app | A: 전체 |
 
 ## 5. 플러그인 설계 방향
@@ -75,7 +67,7 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - [x] **E 자동화·Computer Use** 8, 9 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/automation-computer-design.md`
 - [x] **F 설정·계정·정리** 32, 33, 13, 17, 14 — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [x] **G 에디터·플러그인** 11, 35, 10 — 2026-12-01 코드·자동 테스트·배포까지(§8). 보안 설계 = `codingpt_daemon/docs/plugin-design.md`
-- [ ] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19
+- [x] **H 표면 다듬기** 26, 28, 29, 31, 36, 16, 18, 19 — 2026-12-01 코드·자동 테스트·배포까지(§8)
 - [ ] **I 확장** 20, 21, 22
 
 묶음이 크면 앞 항목부터 끝내고 나눠 닫는다. 끝낸 항목은 표에서 지우고 묶음에 체크한다.
@@ -159,4 +151,18 @@ Orca 는 Monaco(0.55). 우리는 PC·폰 모두 CodeMirror 5(구세대). Monaco 
 - Orca 와 다르게 한 것: 화면 플러그인은 별도 프로세스가 아니라 격리 iframe(그래서 카탈로그 것만, 연 지 15초 안에 앱이 죽으면 다음에 쉰다) · git 주소·폴더 설치 없음 · Monaco 안에 git 줄 표시 없음 · 줄 단위가 아닌 Monaco 기본 되돌리기 묶음.
 - **확인하지 못한 것**: 화면·실기 전부 — 특히 Tauri WebKit 에서 Monaco 의 한글 조합·붙여넣기·워커 로딩, 큰 파일, 시작 시간·메모리, 폰 CM6 의 삼성 키보드 조합과 특수키, pdf.js·mermaid 의 실제 그림, 화면 플러그인의 실제 동작과 격리(CSP·이동 차단은 코드로만), 문법 워커. 확인한 것: 자동 테스트, 카탈로그 실제 내려받기·해시·검사, 모듈 로딩 순서(happy-dom).
 - 안 한 것: 5MB 파일(읽기 상한 2MB 그대로) · 노트북 실행·셀 편집 · CSV 칸 편집·열 폭 · PC PDF 의 찾기·쪽 이동(WebKit 기본 보기) · 검색 패널의 정규식·바꾸기 · 격리 여러 파일 편집기(Excalidraw·SQLite)·새 파일·worker·글꼴·배경 · 폰의 문법·아이콘·화면 플러그인 · 리뷰(`cpt review`) 화면의 구문 색 · Windows 확인.
+- 새 문구는 한국어만 있다.
+### H (2026-12-01)
+- Orca 자료: `_ref/orca` 는 4cd30883(11-09)이라 **봇 소스가 없다**. 봇은 `/tmp/orca-src/repo`(8ea596dc, 재부팅하면 사라질 수 있다 — 다시 얕은 클론).
+- 26 터미널: PC `P:term-extra.js`(붙여넣기 안전·검색 막대·오른쪽 클릭 메뉴), `term-links.js` 는 줄바꿈으로 이어진 줄까지 본다. 붙여넣기는 `pane._pasteText` 한 곳(묶음 표식 제거·16KB 조각·16MB 상한). '화면 지우기' 는 셸에 ⌃L(이 xterm 만 지우면 데몬 VT 와 어긋난다), '화면 다시 그리기' 는 채널 재연결. 폰 `TermSearchBar`·`__term_find`(버퍼를 직접 훑는다, 애드온 없음)·경로 탭 → 파일. 줄 번호로 열기는 PC 만.
+- 28 브라우저: 순수 판정 `P:browser-model.js` = 앱 `browser/browserModel.ts`(자동 복사본 — `sync-git-model.mjs` 끝의 목록에 더한다). PC `browser-extra.js`(찾기·확대·화면 크기·방문 기록·주석 모음·그리기)·`markup.js`, 앱 `browser/BrowserExtras.tsx`. 막대는 주소창 아래 흐름 안의 줄(웹뷰 위에 겹치지 않는다). 주석은 메모리에만. 확대는 개발자 도구의 기기 화면이 켜져 있으면 그쪽이 우선.
+- 29 에뮬레이터: 실물 키보드·휠(PC `emulator-view.bindKeyboard`), 폰 글 넣기 줄. 데몬 `ios-keys.js`(HID, Orca MIT)·`scrcpy encodePaste`(한글은 기기 클립보드 + 붙여넣기 — **그 기기 클립보드를 덮는다**), iOS 한글은 `simctl pbcopy` + ⌘V. 구 데몬은 한글·iOS 글이 예전처럼 안 될 수 있다(휠은 된다). 설치 안내는 링크만.
+- 31 봇: 할 일 직접 추가(back `POST /channels/:id/items`, start=true 면 바로 맡김)·다음 예정·파일 탭(읽기만, 기존 fs.* 사용).
+- 36 CLI: `--json` 실패도 `{ok:false,error}`·종료 코드 2/3·`help <명령>`·별칭·오타 제안·`--version`·`skills installed`. `--json` 이 뒤의 명령을 값으로 먹던 버그를 고쳤다. 설정 > 스킬(PC·폰): 보기·치우기(`~/.codingpt/skill-trash` 30일, 링크는 링크만).
+- 18 메모: 데몬 `notes.js`(능력 **notes.v1**, `task.notes.*`·`task.skill.*` 6개 — 네 곳 규칙) → `~/.codingpt/ws-notes.json`. PC 오른쪽 패널 네 번째 탭 `notes-view.js`, 앱 `notes/NotesSheet.tsx`, `cpt note list|add|done`(지우기는 사용자만).
+- 16 플로팅 터미널: PC `float-term.js`(⌥⌘A·상태바 단추) — 홈 풀("")만 쓴다. 폰 `FloatTerminal.tsx`(⋯ 메뉴, 같은 홈 풀). 홈 폴더를 작업공간으로 쓰면 그쪽에도 같은 터미널이 보인다. 떠 있는 동안 브라우저 pane 은 클릭을 받지 않는다(기존 실드 — 창 전체 단위).
+- 19 받아쓰기: PC `dictation.js`(⌥⌘V, 허락 `cpt.dictation.v1`, 알약, Esc 취소, 60초 침묵·5분·창 가림이면 끔) — 채팅이면 입력칸의 마이크로 넘긴다. 앱 `utils/dictationConsent.ts`(`NativeSttProvider.requestPermission` 에서 먼저 묻는다 — 채팅·보조키 패널 공통)·`DictateSheet`. 예전부터 마이크를 쓰던 사용자도 한 번 다시 묻는다.
+- Orca 와 다르게 한 것: 브라우저 프로필·쿠키 가져오기·암호 저장·확장은 만들지 않았다(자격증명을 옮기지 않는다) · 메모는 diff 메모(B)와 따로인 작업공간 메모 · 스킬 설치·공유는 없음(보기·정리만) · 받아쓰기 엔진은 내려받는 모델이 아니라 OS 음성 인식.
+- **확인하지 못한 것**: 화면·실기 전부. 특히 WebKit 의 CSS Highlight 찾기, pageZoom 과 화면 크기의 실제 배율, 에뮬레이터 글 입력(serve-sim HID·scrcpy 클립보드), 플로팅 터미널의 크기 주장·한글·복원, 받아쓰기 권한과 실제 인식, 오른쪽 클릭 붙여넣기(Rust `clipboard_text` 는 컴파일만).
+- 안 한 것: 터미널 검색의 전체 탭 찾기 · 재우기(sleeping) 덮개(자동 재우기가 없다) · 터미널 안 이미지/핸들 링크 · 브라우저 다운로드 목록·자동 재시도·새 탭 화면·화면 오른쪽 클릭 메뉴 · 폰 브라우저 화면 크기 · 봇 묶음 대화·아바타 생성·공유 · 에뮬레이터 핀치·기기 틀 그림 · 받아쓰기 대기열 전송·누르고 말하기·마이크 고르기 · Windows 받아쓰기 · 플로팅 작업공간의 메모/브라우저 탭.
 - 새 문구는 한국어만 있다.

@@ -106,3 +106,7 @@ export async function googleSuggest(q, limit = 5) {
     return (Array.isArray(arr) ? arr : []).filter((t) => t && t !== s).slice(0, limit);
   } catch (_) { return []; }
 }
+
+/** 방문 기록 창(browser-extra.js) — 전체 목록과 통째 바꾸기(지우기). */
+export async function listHistory(ctx) { try { return (await load(ctx)).slice(); } catch (_) { return []; } }
+export async function replaceHistory(ctx, entries) { await save(ctx, entries); }

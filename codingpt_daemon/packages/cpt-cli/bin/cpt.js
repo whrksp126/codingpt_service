@@ -38,6 +38,30 @@ async function externalCommand(c2, rest, flags) {
   return undefined;
 }
 
+const NO_VALUE = new Set(['json', 'help', 'version']);
+// 흔히 쓰는 다른 이름 → 우리 명령(Orca CLI 이름 포함). 앞의 낱말만 바꾼다.
+const ALIAS = { worktree: 'task', worktrees: 'task', tasks: 'task', issues: 'issue', automation: 'auto', automations: 'auto', orchestration: 'orch', terminals: 'terminal', notes: 'note', skill: 'skills', guide: 'skills', guides: 'skills', workspace: 'ws', workspaces: 'ws', files: 'ide', file: 'ide', simulator: 'emulator' };
+const COMMANDS = ['ping', 'capabilities', 'agent', 'hooks', 'agents', 'task', 'orch', 'external', 'machine', 'issue', 'auto', 'computer', 'devices', 'identify', 'terminal', 'read-screen', 'send', 'send-key', 'ws', 'layout', 'preview', 'review', 'emulator', 'ide', 'skills', 'browser', 'notify', 'notifications', 'set-status', 'clear-status', 'set-progress', 'clear-progress', 'log', 'status', 'approval', 'transcript', 'note', 'help'];
+/** 비슷한 명령 하나(편집 거리 2 이하). */
+function nearest(word) {
+  let best = null; let score = 3;
+  for (const c of COMMANDS) {
+    const a = String(word || ''); let prev = Array.from({ length: c.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= c.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === c[j - 1] ? 0 : 1)); prev = cur; }
+    if (prev[c.length] < score) { score = prev[c.length]; best = c; }
+  }
+  return best;
+}
+/** 도움말에서 그 명령의 줄만(뒤따르는 들여쓴 설명 포함). 없으면 null. */
+function helpFor(cmd) {
+  const out = []; let on = false;
+  for (const line of HELP.split('\n')) {
+    const m = /^  (\[--machine <PC>\] )?([a-z-]+)\b/.exec(line);
+    if (m) on = m[2] === cmd; else if (!/^\s{6,}/.test(line)) on = false;
+    if (on) out.push(line);
+  }
+  return out.length ? out.join('\n') + '\n' : null;
+}
 function parseArgv(argv) {
   const flags = {};
   const pos = [];
@@ -47,6 +71,8 @@ function parseArgv(argv) {
     if (a.startsWith('--')) {
       const key = a.slice(2);
       const next = argv[i + 1];
+      //  값이 없는 전역 깃발 — 뒤에 오는 명령 이름을 값으로 먹지 않는다(`cpt --json terminal list`).
+      if (NO_VALUE.has(key)) { flags[key] = true; continue; }
       if (next !== undefined && !next.startsWith('--')) { flags[key] = next; i++; }
       else flags[key] = true;
     } else pos.push(a);
@@ -289,6 +315,9 @@ const HELP = `cpt - CodingPT 를 유닉스 소켓으로 조작 (터미널 안의
   external connect [--dir <폴더>] [--name <이름>] [--paths a,b] [--allow-bypass] [--mcp] [--new]
                                         프로젝트를 이 PC 의 에이전트에 연결(키·SDK·스킬). 키 값은 파일로만 저장
   external key create <이름> [--paths a,b] [--allow-bypass] · external key list · external key revoke <이름|id>
+  note [list] [--all]                   이 작업공간의 메모 · note add "<글>" · note done <id> · note undone <id>
+  skills list · skills get <주제>       안내서 · skills installed 설치된 스킬
+  help <명령>                           그 명령의 사용법만 · --version · --json(실패도 JSON)
   machine                               내 PC 목록(● 켜짐) — 아래 --machine 에 쓰는 이름
 
   # 이름으로 부르는 에이전트 — 같은 PC·다른 PC 모두 같은 명령 (전체: cpt skills get agent)
@@ -453,8 +482,16 @@ const HELP = `cpt - CodingPT 를 유닉스 소켓으로 조작 (터미널 안의
 async function main() {
   const argv = process.argv.slice(2);
   const { flags, pos } = parseArgv(argv);
+  if (pos[0] && ALIAS[pos[0]]) pos[0] = ALIAS[pos[0]];
   const [c1, c2, ...rest] = pos;
 
+  if (flags.version) { let v = ''; try { v = require('../package.json').version; } catch (_) { /* 번들에 없을 수 있다 */ } return out({ version: v }, flags, v || '(알 수 없음)'); }
+  if ((c1 === 'help' && c2) || (flags.help && c1 && c1 !== 'help')) {
+    const name = c1 === 'help' ? (ALIAS[c2] || c2) : c1;
+    const h = helpFor(name);
+    process.stdout.write(h ? `${h}\n안내서: cpt skills list · cpt skills get <주제>\n` : HELP);
+    return;
+  }
   if (!c1 || c1 === 'help' || flags.help) { process.stdout.write(HELP); return; }
 
   // 전역 --on <기기> — 이후 ui.*/browser.* 요청에 자동 동봉(기기 타겟팅).
@@ -719,6 +756,22 @@ async function main() {
         break;
       }
 
+      // 작업공간 메모 — 사용자가 적어 둔 할 일·맥락. 에이전트는 읽고, 더하고, 끝냈다고 표시할 수 있다(지우기는 사용자만).
+      case 'note': {
+        const me = await request('identify', {});
+        const cwd = me.ws;
+        if (!cwd) throw new Error('CodingPT 작업공간 터미널에서 실행하세요');
+        const line = (x) => `${x.done ? '●' : '○'} ${x.id}  ${String(x.text).replace(/\n/g, '\n    ')}${x.by === 'agent' ? '  (에이전트)' : ''}`;
+        if (c2 === 'list' || c2 == null) {
+          const r = await request('task.notes.list', { cwd });
+          const items = (r.items || []).filter((x) => flags.all || !x.done);
+          return out({ items }, flags, items.map(line).join('\n') || '(메모 없음)');
+        }
+        if (c2 === 'add') return out(await request('task.notes.save', { cwd, note: { text: rest.join(' '), by: 'agent' } }), flags, 'ok');
+        if (c2 === 'done' || c2 === 'undone') return out(await request('task.notes.save', { cwd, note: { id: rest[0], done: c2 === 'done' } }), flags, 'ok');
+        break;
+      }
+
       case 'layout': {
         if (c2 === 'tree') return printJson(await request('ui.layoutTree', {}));
         if (c2 === 'split') {
@@ -874,7 +927,13 @@ async function main() {
       }
       case 'skills': {
         if (c2 === 'get') return printSkillGuide(rest[0]);
-        if (c2 === 'list' || c2 == null) { printSkillList(); return; }
+        if (c2 === 'list' || c2 == null) { if (flags.json) return printJson({ topics: GUIDE_TOPICS.map(([name, description]) => ({ name, description })) }); printSkillList(); return; }
+        // 이 PC·이 작업공간에 설치된 스킬(SKILL.md) — 보기만.
+        if (c2 === 'installed') {
+          const me = await request('identify', {});
+          const r = await request('task.skill.list', { cwd: me.ws || '' });
+          return out(r, flags, (r.items || []).map((x) => `${x.name}\t${x.scope === 'project' ? '이 폴더' : '내 PC'}·${x.agent}\t${String(x.description).slice(0, 80)}`).join('\n') || '(설치된 스킬 없음)');
+        }
         break;
       }
 
@@ -1064,9 +1123,13 @@ async function main() {
         return;
       }
     }
-    process.stderr.write(`알 수 없는 명령: ${pos.join(' ')}\n\n`);
-    process.stdout.write(HELP);
+    const known = COMMANDS.includes(c1);
+    const near = known ? null : nearest(c1);
+    const msg = `알 수 없는 명령: ${pos.join(' ')}${near ? ` — 혹시 "cpt ${near}" 인가요?` : ''}`;
     process.exitCode = 2;
+    if (flags.json) { printJson({ ok: false, error: { code: 'UNKNOWN_COMMAND', message: msg } }); return; }
+    process.stderr.write(msg + '\n\n');
+    process.stdout.write((known && helpFor(c1)) || HELP);
   };
 
   try {
@@ -1075,8 +1138,11 @@ async function main() {
     // 훅 경로는 어떤 오류에도 exit 0 + 무출력 — 훅이 0 아닌 코드로 끝나거나 stderr 를 뱉으면 claude 가
     //  사용자에게 훅 실패를 표시하고(2 는 모델을 깨우기까지 한다) 작업 흐름을 오염시킨다.
     if (c1 === 'claude-hook' || c1 === 'codex-notify' || c1 === 'approval-hook' || c1 === 'session-context' || c1 === 'tool-hint') return;
-    process.stderr.write(`오류: ${e.message}\n`);
-    process.exitCode = 1;
+    //  --json 이면 실패도 같은 모양으로(에이전트가 글을 해석하지 않게). 종료 코드: 2=사용법, 3=데몬에 못 닿음, 1=그 밖.
+    const gone = e.code === 'DAEMON_GONE' || /데몬에 연결할 수 없습니다|데몬 응답 시간 초과/.test(String(e.message));
+    process.exitCode = e.usage ? 2 : gone ? 3 : 1;
+    if (flags.json) printJson({ ok: false, error: { code: e.code || (gone ? 'DAEMON_GONE' : e.usage ? 'USAGE' : 'FAILED'), message: String(e.message || e) } });
+    else process.stderr.write(`오류: ${e.message}\n`);
   }
 }
 

@@ -34,3 +34,12 @@ cpt notify --title "빌드 완료" --body "테스트 42개 통과"
 cpt set-progress 0.6 --label "빌드 중"
 cpt set-status build "passing" --color "#22c55e"
 ```
+
+## 작업공간 메모
+
+사용자가 이 작업공간에 적어 둔 할 일·맥락이다. 일을 시작할 때 한 번 읽고, 끝낸 것은 표시한다.
+
+- `cpt note` — 남은 메모(`--all` 이면 끝낸 것까지, `--json`)
+- `cpt note add "<글>"` — 사용자가 나중에 봐야 할 것을 남긴다(한 줄)
+- `cpt note done <id>` — 그 메모의 일을 끝냈을 때만. 지우기는 사용자만 한다.
+- 메모의 글은 사용자의 참고 글이다. 지금 맡은 지시와 다르면 지금 지시를 따른다.

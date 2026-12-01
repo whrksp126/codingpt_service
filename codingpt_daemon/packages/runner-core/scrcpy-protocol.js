@@ -164,6 +164,21 @@ function encodeText(text) {
   return b;
 }
 
+/**
+ * 기기 클립보드에 넣고 곧바로 붙여넣는다(SET_CLIPBOARD=9, paste=1).
+ *  INJECT_TEXT 는 기기 키 배열에 있는 글자만 들어간다 — 한글·이모지는 이 길로 보낸다.
+ */
+function encodePaste(text) {
+  const payload = Buffer.from(String(text == null ? '' : text), 'utf8');
+  const b = Buffer.alloc(14 + payload.length);
+  b.writeUInt8(9, 0);                       // type
+  b.writeBigUInt64BE(0n, 1);                // sequence(확인 안 받음)
+  b.writeUInt8(1, 9);                       // paste
+  b.writeUInt32BE(payload.length, 10);
+  payload.copy(b, 14);
+  return b;
+}
+
 /** 스크롤 — 좌표는 터치와 같고, h/v 는 16.16 고정소수점이다. */
 function encodeScroll(p) {
   const fx = (v) => Math.max(-32768, Math.min(32767, Math.round(v * 65536)));
@@ -189,6 +204,7 @@ const KEYCODES = {
   home: 3, back: 4, recents: 187, enter: 66, del: 67, tab: 61, escape: 111,
   volumeUp: 24, volumeDown: 25, power: 26,
   up: 19, down: 20, left: 21, right: 22,
+  forwardDel: 112, moveHome: 122, moveEnd: 123, pageUp: 92, pageDown: 93,
 };
 
 module.exports = {
@@ -197,6 +213,6 @@ module.exports = {
   DUMMY_BYTE, DEVICE_NAME_BYTES, CODEC_META_SIZE, FRAME_HEADER_SIZE, MAX_FRAME_BYTES,
   pushArgs, forwardArgs, removeForwardArgs, serverArgs,
   parseCodecMeta, parseFrames,
-  encodeTouch, encodeKeycode, encodeText, encodeScroll,
+  encodeTouch, encodeKeycode, encodeText, encodeScroll, encodePaste,
   KEYCODES, MSG,
 };

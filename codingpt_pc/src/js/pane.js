@@ -13,6 +13,7 @@ import lan from "./lan.js";
 import { termFontPx, onScaleChange } from "./display-scale.js";
 import { termTheme, monoFontStack, cmThemeName, onAppearanceChange, termMinContrast, getThemeMode } from "./theme.js";
 import { toggleChiiDevtools, dtPageSlot, dtActive, dtOnPageLoaded, dtDispose, dtAttachHost } from "./devtools.js";
+import { makeBrowserExtra } from "./browser-extra.js";
 import { recordVisit, queryHistory, googleSuggest } from "./preview-history.js";
 import { ChatView } from "./chat-view.js";
 import { ConvView, adoptErrorText } from "./conv-view.js";
@@ -21,6 +22,7 @@ import { resolveAgentPresence, resolveToggleVisible, resolveChatReady, resolveAg
 import { paneApprovalCount } from "./approvals.js";
 import { orchTabRole, tabSession, GLYPH_TEXT } from "./orch-roles.js";
 import { attachTermLinks, splitPathLine } from "./term-links.js";
+import { pasteChunks, pasteTooLarge, openTermSearch, termMenuItems } from "./term-extra.js";
 import { opensInBrowserPane, termPathCandidates } from "./conv-model.js";
 import { agentGlyphHtml } from "./agent-glyph.js";
 import { workerGlyph } from "./orch-model.js";
@@ -351,6 +353,7 @@ function makePreviewBar({ getId, getHost, getCtx, initialUrl, initialTheme, onNa
   bar.append(back, fwd, reload, input, more);
 
   const st = { url: initialUrl || "", theme: initialTheme || "", disposed: false, meta: { title: "", favicon: "" } };
+  const extra = makeBrowserExtra({ getId, getHost: () => getHost?.(), getCtx: () => getCtx?.(), getUrl: () => st.rawUrl || st.url, bar, navigate: (u) => navTo(u) });
   const setNavState = (b, f) => { back.disabled = !b; fwd.disabled = !f; };
   setNavState(false, false);
   back.addEventListener("click", () => api.previewControl(getId(), "back").catch(() => {}));
@@ -466,6 +469,22 @@ function makePreviewBar({ getId, getHost, getCtx, initialUrl, initialTheme, onNa
           .catch(() => {});
       },
     });
+    row(icons.messageSquare, i18n.t('주석 더하기'), { onClick: () => void extra.annotate() });
+    row(icons.edit, i18n.t('화면에 그리기'), { onClick: () => void extra.markup() });
+    row(icons.camera, i18n.t('화면 복사'), { onClick: () => void extra.copyShot() });
+    row(icons.search, i18n.t('페이지에서 찾기'), { onClick: () => extra.openFind() });
+    row(icons.smartphone, i18n.t('화면 크기') + (extra.viewport().w ? ` · ${extra.viewport().w} × ${extra.viewport().h}` : ""), { onClick: () => extra.pickViewport(more) });
+    {
+      const r = document.createElement("div");
+      r.className = "pv-menu-item pv-menu-seg";
+      r.innerHTML = `<span class="pvm-ic">${icons.fitScreen({ size: 15 })}</span><span class="pvm-label">${i18n.t('확대/축소')}</span><span class="scale-seg"><button class="scale-opt" data-v="out" aria-label="${i18n.t('축소')}">−</button><button class="scale-opt" data-v="reset" title="${i18n.t('원래 크기')}"></button><button class="scale-opt" data-v="in" aria-label="${i18n.t('확대')}">+</button></span>`;
+      const paintZ = () => { r.querySelector('[data-v="reset"]').textContent = Math.round(extra.zoom() * 100) + "%"; };
+      r.addEventListener("click", (e) => { const v = e.target.closest(".scale-opt")?.dataset.v; if (v === "in") extra.zoomIn(); else if (v === "out") extra.zoomOut(); else if (v === "reset") extra.zoomReset(); paintZ(); });
+      paintZ();
+      menu.appendChild(r);
+    }
+    row(icons.history, i18n.t('방문 기록'), { onClick: () => extra.openHistory() });
+    row(icons.copy, i18n.t('주소 복사'), { onClick: () => void extra.copyUrl() });
     row(icons.handoffOut, i18n.t('스냅샷 등록'), { onClick: doSave });
     row(icons.external, i18n.t('외부 열기'), { onClick: doExt });
     const r = more.getBoundingClientRect();
@@ -615,9 +634,11 @@ function makePreviewBar({ getId, getHost, getCtx, initialUrl, initialTheme, onNa
   };
   const ctl = {
     el: bar,
+    extra,
     get url() { return st.url; },
     onLoaded(u) {
       if (st.disposed) return;
+      extra.loaded();
       if (u) {
         st.rawUrl = u;
         const disp = displayPreviewUrl(u);
@@ -629,7 +650,7 @@ function makePreviewBar({ getId, getHost, getCtx, initialUrl, initialTheme, onNa
       setTimeout(refreshInfo, 250);
     },
     refreshInfo,
-    dispose() { st.disposed = true; stopAppearance(); previewBars.delete(getId()); },
+    dispose() { extra.dispose(); st.disposed = true; stopAppearance(); previewBars.delete(getId()); },
   };
   previewBars.set(getId(), ctl);
   return ctl;
@@ -1040,6 +1061,7 @@ export class PaneView {
       } catch (_) {}
     }
     this.term.onData((d) => this._write(d));
+    this.termEl?.addEventListener("contextmenu", (e) => this._openTermMenu(e));
     // 탭 제목의 원천 = 풀 window 이름("터미널 N", 전 기기 공유) — xterm 타이틀 이벤트로 덮지 않는다.
     this._registerOsc(9, (data) => this.ctx.onNotify?.(this.id, this._streamWin(), "", data));
     this._registerOsc(777, (data) => {
@@ -1311,7 +1333,7 @@ export class PaneView {
     try { if (!this.ctx.onOpenUrl(u)) ext(); } catch (_) { ext(); }
   }
   /** 터미널에서 누른 경로 — IDE 로(홈 안의 파일). 홈 밖이고 이 PC 의 파일이면 시스템 기본 앱. 없는 파일이면 조용히 무시. */
-  async _openTermPath(pth, _line, _e) {
+  async _openTermPath(pth, line, _e) {
     if (!pth || !this.ctx) return;
     const local = this.ctx.hostDeviceId == null || (appState.daemon && appState.daemon.deviceId === this.ctx.hostDeviceId);
     let home = "";
@@ -1326,7 +1348,7 @@ export class PaneView {
     let rel = null;
     for (const c of cands) { if (await exists(c)) { rel = c; break; } }
     if (!rel) rel = cands[0] || null;   // 못 찾아도 연다 — 파일 pane 이 "열 수 없어요" 와 파일 트리로 안내한다
-    if (rel) { this.ctx.onOpenIde?.(rel); return; }
+    if (rel) { this.ctx.onOpenIde?.(rel, line); return; }
     if (local) api.openPath(pth).catch(() => {});
   }
 
@@ -1636,10 +1658,10 @@ export class PaneView {
    *  **이미 있는 IDE 를 먼저 쓴다** — 파일 하나 열 때마다 IDE 를 새로 만들면 화면이 순식간에
    *  IDE 로 뒤덮인다(cmux 를 쓰는 사람이 가장 싫어하는 결과).
    */
-  openFileHere(rel) {
+  openFileHere(rel, line) {
     if (!rel) return false;
     if (this.node.kind === "ide" && this.ide) {
-      try { this.ide.openFile(rel)?.catch?.(() => {}); } catch (_) { /* noop */ }
+      try { this.ide.openFile(rel, line || undefined)?.catch?.(() => {}); } catch (_) { /* noop */ }
       return true;
     }
     const i = (this.node.tabs || []).findIndex((t) => t.kind === "ide");
@@ -1648,7 +1670,7 @@ export class PaneView {
     tab.openPath = rel;                       // 아직 본문이 없으면 mount 때 이 경로로 연다
     const after = () => {
       const m = this._mixed.get(tab.tid);
-      if (m && m.ide) { try { m.ide.openFile(rel)?.catch?.(() => {}); } catch (_) { /* noop */ } }
+      if (m && m.ide) { try { m.ide.openFile(rel, line || undefined)?.catch?.(() => {}); } catch (_) { /* noop */ } }
     };
     if (this.node.active !== i) this.switchTab(i).then(after, after);
     else after();
@@ -2397,9 +2419,7 @@ export class PaneView {
         }
         if (paths.length) { this.insertText(paths.map(shqp).join(" ") + " "); return; }
         if (!text) return;
-        let t = text.replace(/\r?\n/g, "\r");                       // xterm 규칙: 개행 → CR
-        if (this.term?.modes?.bracketedPasteMode) t = "\x1b[200~" + t + "\x1b[201~"; // 앱이 bracketed paste 지원 시 감쌈
-        this._write(t);
+        this._pasteText(text);
         resetBuf();                                                 // textarea 미변경 → 미러(_sentBuf) 동기 유지
       })();
     };
@@ -2483,9 +2503,7 @@ export class PaneView {
         }
         if (paths.length) { this.insertText(paths.map((p) => shellQuote(p)).join(" ") + " "); return; }
         if (!text) return;
-        let t = text.replace(/\r?\n/g, "\r");                       // xterm 규칙: 개행 → CR
-        if (this.term?.modes?.bracketedPasteMode) t = "\x1b[200~" + t + "\x1b[201~";
-        this._write(t);
+        this._pasteText(text);
       })();
     };
     document.addEventListener("paste", onPaste, true);
@@ -2547,13 +2565,71 @@ export class PaneView {
       this.termEl?.removeEventListener("wheel", onWheel, { capture: true });
     };
   }
+  /** 붙여넣기 한 곳 — 안전 처리·조각 내기는 term-extra.js. */
+  _pasteText(text) {
+    if (!text) return;
+    if (pasteTooLarge(text)) { this._toast(i18n.t('16MB 보다 큰 글은 붙여넣을 수 없어요')); return; }
+    const parts = pasteChunks(text, !!this.term?.modes?.bracketedPasteMode);
+    // 구 로컬 경로(win32)는 호출이 비동기라 조각 순서가 보장되지 않는다 → 한 번에.
+    if (this.ctx.isLocal && !localTmuxBackend()) { this._write(parts.join("")); return; }
+    for (const p of parts) this._write(p);
+  }
+  _toast(msg) { import("./workspace-view.js").then((m) => m.wvToast(msg)).catch(() => {}); }
+  async _pasteClipboard() {
+    let paths = [];
+    try { paths = await api.clipboardPaths(); } catch (_) { /* noop */ }
+    if (!Array.isArray(paths) || !paths.length) { let img = null; try { img = await api.clipboardImagePng(); } catch (_) { /* noop */ } paths = img ? [img] : []; }
+    let text = "";
+    if (paths.length) text = paths.map((p) => shellQuote(p)).join(" ") + " ";
+    else { try { text = await api.clipboardText(); } catch (_) { try { text = await navigator.clipboard.readText(); } catch (_e) { text = ""; } } }
+    if (text) this.insertText(text);
+    this.term?.focus();
+  }
+  /** 화면이 깨졌을 때 — 채널을 다시 열면 데몬이 화면 전체를 다시 준다(프로세스는 그대로). */
+  _redraw() {
+    const tab = this.node.tabs?.[this.node.active];
+    if (!tab || typeof tab.win !== "number") return;
+    try { this.term?.clearTextureAtlas?.(); } catch (_) { /* noop */ }
+    this._openChannel(tab.win, true);
+  }
+  _openTermMenu(e) {
+    if (this._chatActive()) return;
+    const tab = this.node.tabs?.[this.node.active];
+    if (!tab || !isTermTab(tab)) return;
+    e.preventDefault(); e.stopPropagation();
+    const x = e.clientX; const y = e.clientY;
+    const sel = String(this.term?.getSelection?.() || "");
+    const tid = typeof tab.win === "number" ? tab.win : null;
+    const b = bindings();
+    const key = (id) => (b[id] ? formatCombo(b[id], IS_APPLE) : "");
+    const mod = (c) => formatCombo("Mod+" + c, IS_APPLE);
+    const ws = appState.workspaces.find((w) => w.id === this.ctx.wsId);
+    const run = (id) => import("./command-run.js").then((m) => { this.ctx.onFocus?.(this.id); m.runCommand(id); }).catch(() => {});
+    const items = termMenuItems({
+      selection: sel,
+      alt: this.term?.buffer?.active?.type === "alternate",
+      keys: { copy: mod("C"), paste: mod("V"), selectAll: mod("A"), splitRight: key("pane.splitRight"), splitDown: key("pane.splitDown"), find: key("find.open"), close: key("pane.close") },
+      copy: () => { navigator.clipboard?.writeText(sel).catch(() => {}); this.term?.focus(); },
+      quote: !ws ? null : () => import("./git-dialogs.js").then((m) => m.sendToAgent(ws, { title: i18n.t('에이전트에게 보내기'), text: "```\n" + sel.replace(/\s+$/gm, "") + "\n```\n" })).catch(() => {}),
+      selectAll: () => this.term?.selectAll(),
+      paste: () => void this._pasteClipboard(),
+      quick: ws ? () => import("./quick-commands.js").then((m) => m.openQuickMenu({ x, y }, ws, tid)).catch(() => {}) : null,
+      adopt: tid != null && this._agentOn(tab) && this.ctx.convGate?.() === true ? () => void this._adoptToChat(tab) : null,
+      splitRight: ws ? () => run("pane.splitRight") : null, splitDown: () => run("pane.splitDown"),
+      find: () => this.openSearch(),
+      rename: () => this._renameTab(tab),
+      copyId: () => navigator.clipboard?.writeText(String(tid ?? "")).catch(() => {}),
+      clear: () => { this._write("\x0c"); this.term?.focus(); },
+      redraw: () => this._redraw(),
+      close: tabPref(this.ctx.wsId, this.node, tab)?.pin ? null : () => void this._askCloseTab(tab),
+    });
+    import("./sidebar.js").then((m) => m.showPopupMenu(x, y, items)).catch(() => {});
+  }
   // 프로그램적 텍스트 삽입(OS 파일 드롭 등) — 붙여넣기(onPaste)와 동일 규칙:
   //  개행→CR, bracketed paste 지원 시 감쌈, textarea 미변경이므로 미러(_sentBuf) 리셋으로 동기 유지.
   insertText(text) {
     if (this.node.kind !== "terminal" || !text) return;
-    let t = String(text).replace(/\r?\n/g, "\r");
-    if (this.term?.modes?.bracketedPasteMode) t = "\x1b[200~" + t + "\x1b[201~";
-    this._write(t);
+    this._pasteText(text);
     this._sentBuf = "";
     try { const ta = this.term?.textarea; if (ta) ta.value = ""; } catch (_) {}
   }
@@ -2734,6 +2810,7 @@ export class PaneView {
   // ── 활성 영역 검색(⌘F/Ctrl+F) — 터미널은 스크롤백, IDE 는 열린 파일 내부 ──
   openSearch() {
     if (this.node.kind === "ide") { this.ide?.openSearch(); return; }
+    if (this.node.kind === "preview") { this.previewBar?.extra?.openFind(); return; }
     // 채팅 v2 탭(독립 pane·혼합 탭 모두) — 대화 안 검색. 가려진 터미널을 검색하지 않는다.
     const conv = this.activeConv();
     if (conv) { conv.openSearch?.(); return; }
@@ -2741,7 +2818,7 @@ export class PaneView {
       // 혼합 탭: 활성 탭이 IDE/프리뷰면 그쪽으로 — IDE 는 파일 내 찾기(VS Code 동작).
       const at = this.node.tabs?.[this.node.active];
       if (at && at.kind === "ide") { this._mixed.get(at.tid)?.ide?.openSearch(); return; }
-      if (at && at.kind === "preview") return; // 프리뷰는 페이지 검색 미지원
+      if (at && at.kind === "preview") { this._mixed.get(at.tid)?.preview?.bar?.extra?.openFind(); return; }
       // Chat 모드에서 터미널 검색을 열면 "보이지도 않는 스크롤백"을 검색하게 된다(혼란).
       //  채팅 내 검색은 v1 범위 제외(§6-8) → 아무 것도 하지 않는다.
       if (this._chatActive()) return;
@@ -2756,64 +2833,10 @@ export class PaneView {
   }
   _openTermSearch() {
     if (!this._activeSearchAddon()) return;
-    if (this._searchBar) { this._searchInput.focus(); this._searchInput.select(); return; }
-    const bar = document.createElement("div");
-    bar.className = "pane-search";
-    bar.innerHTML = `
-      <span class="pane-search-ic">${icons.search({ size: 13 })}</span>
-      <input class="pane-search-input" type="text" placeholder="${i18n.t('터미널 검색')}" />
-      <span class="pane-search-count">0/0</span>
-      <button class="pane-search-btn" data-a="prev" title="${i18n.t('이전 (⇧Enter)')}">${icons.chevronUp({ size: 14 })}</button>
-      <button class="pane-search-btn" data-a="next" title="${i18n.t('다음 (Enter)')}">${icons.chevronDown({ size: 14 })}</button>
-      <button class="pane-search-btn" data-a="close" title="${i18n.t('닫기 (Esc)')}">${icons.x({ size: 14 })}</button>`;
-    this.body.appendChild(bar);
-    // 검색 위젯(top:8/right:14/z-index:40)과 모드 토글(top:6/right:12/z-index:36)은 좌표가 겹친다.
-    //  z-index 를 40 위로 올리면 검색 입력을 가리므로, 검색이 열려 있는 동안 토글을 비활성 은닉한다.
-    this.body.classList.add("search-open");
-    this._searchBar = bar;
-    const input = bar.querySelector(".pane-search-input");
-    const count = bar.querySelector(".pane-search-count");
-    this._searchInput = input;
-    const deco = {
-      matchBackground: "#4d3b12",
-      activeMatchBackground: "#c78b1e",
-      matchOverviewRuler: "#c78b1e",
-      activeMatchColorOverviewRuler: "#c78b1e",
-    };
-    const opts = () => ({ decorations: deco, caseSensitive: false });
-    const addon = this._activeSearchAddon();
-    if (!this._searchResDisposer && addon.onDidChangeResults) {
-      this._searchResDisposer = addon.onDidChangeResults((r) => {
-        if (!r || !r.resultCount) count.textContent = "0/0";
-        else count.textContent = `${(r.resultIndex ?? -1) + 1}/${r.resultCount}`;
-      });
-    }
-    const doFind = (back) => {
-      const q = input.value;
-      const a = this._activeSearchAddon();
-      if (!a) return;
-      if (!q) { try { a.clearDecorations?.(); } catch (_) {} count.textContent = "0/0"; return; }
-      try { back ? a.findPrevious(q, opts()) : a.findNext(q, opts()); } catch (_) {}
-    };
-    input.addEventListener("input", () => doFind(false));
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); doFind(e.shiftKey); }
-      else if (e.key === "Escape") { e.preventDefault(); this._closeSearch(); }
-    });
-    bar.querySelector('[data-a="prev"]').addEventListener("click", () => { doFind(true); input.focus(); });
-    bar.querySelector('[data-a="next"]').addEventListener("click", () => { doFind(false); input.focus(); });
-    bar.querySelector('[data-a="close"]').addEventListener("click", () => this._closeSearch());
-    setTimeout(() => { input.focus(); input.select(); }, 0);
+    if (this._search) { this._search.focus(); return; }
+    this._search = openTermSearch(this, () => { this._search = null; this.term?.focus(); });
   }
-
-  _closeSearch() {
-    try { this.searchAddon?.clearDecorations?.(); } catch (_) {}
-    this._searchBar?.remove();
-    this._searchBar = null;
-    this._searchInput = null;
-    this.body?.classList.remove("search-open");
-    this.term?.focus();
-  }
+  _closeSearch() { this._search?.close(); }
   refit() {
     if (this.term) this._fitNow();
     this.ide?.refresh();
@@ -2840,7 +2863,7 @@ export class PaneView {
     try { this.conv?.dispose(); } catch (_) {}
     this.conv = null;
     try { this._inputDispose?.(); } catch (_) {}
-    try { this._searchResDisposer?.dispose?.(); } catch (_) {}
+    try { this._search?.close(); } catch (_) {}
     try {
       this.ro?.disconnect();
     } catch (_) {}

@@ -418,6 +418,8 @@ class ServeSimSession {
     if (!o || !o.button) return false;
     return this._sendControl(WS_TAG.BUTTON, o);
   }
+  /** 키보드 HID 프레임 { type:'down'|'up', usage }. */
+  key(frame) { return this._sendControl(WS_TAG.KEY, frame); }
   rotate(orientation) {
     const ok = this._sendControl(WS_TAG.ROTATE, { orientation });
     if (ok) this.orientationKnown = true;      // 우리가 돌렸으니 이제 안다

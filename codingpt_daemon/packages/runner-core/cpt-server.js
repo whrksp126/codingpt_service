@@ -496,6 +496,11 @@ function handleTaskRpc(method, params, meta) {
     if (!pl) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
     return pl.handle(method, params || {});
   }
+  if (/^task\.(notes|skill)\./.test(method)) {
+    const nt = lazyMod('./notes');
+    if (!nt) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    return nt.handle(method, params || {});
+  }
   if (/^task\.(acct|usage|clean|res)\./.test(method)) {
     const man = lazyMod('./manage');
     if (!man) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));

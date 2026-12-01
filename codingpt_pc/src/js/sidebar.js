@@ -1404,6 +1404,7 @@ function buildCtxEl(items, onAfter) {
     }
     const b = document.createElement("button");
     b.className = "ctx-item" + (it.danger ? " danger" : "");
+    if (it.disabled) { b.disabled = true; b.style.opacity = "0.4"; }
     b.innerHTML = `<span class="ctx-ic">${it.icon || ""}</span><span class="ctx-label">${escapeHtml(it.label)}</span>`;
     tag(b, it.onClick);
     menu.appendChild(b);

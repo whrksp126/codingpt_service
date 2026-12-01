@@ -580,6 +580,55 @@ export class EmulatorView {
     } catch (e) { this.err = e && e.message ? e.message : String(e); this.paintError(); return false; }
   }
 
+  /** 글·키는 순서가 어긋나면 안 된다 — 앞 것이 간 뒤에 다음 것을 보낸다. */
+  sendOrdered(body) { this._kq = (this._kq || Promise.resolve()).then(() => this.send(body)).catch(() => {}); return this._kq; }
+  /**
+   * 실물 키보드·휠(Orca use-emulator-screen-keyboard). 화면을 누르면 보이지 않는 입력칸이 초점을 받고 테두리가 선다.
+   *  한글은 조합이 끝난 글자만 보낸다. ⌘V 는 글을 한 번에 넣는다. 다른 곳을 누르면 멈춘다.
+   */
+  bindKeyboard(stage) {
+    const ta = document.createElement("textarea");
+    ta.className = "emu-kbd"; ta.setAttribute("autocorrect", "off"); ta.setAttribute("autocapitalize", "off"); ta.spellcheck = false; ta.tabIndex = -1;
+    ta.setAttribute("aria-label", i18n.t('기기 키보드 입력'));
+    stage.appendChild(ta);
+    let composing = false;
+    const NAMED = { Enter: "enter", Backspace: "del", Delete: "forwardDel", Tab: "tab", Escape: "escape", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Home: "moveHome", End: "moveEnd", PageUp: "pageUp", PageDown: "pageDown" };
+    const flush = () => { const v = ta.value; ta.value = ""; if (v) this.sendOrdered({ type: "text", text: v }); };
+    ta.addEventListener("compositionstart", () => { composing = true; });
+    ta.addEventListener("compositionend", () => { composing = false; setTimeout(flush, 0); });
+    ta.addEventListener("input", (e) => { if (!composing && !e.isComposing) flush(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.isComposing || composing || e.keyCode === 229) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;            // 앱 단축키·붙여넣기는 그대로
+      const k = NAMED[e.key];
+      if (!k) return;
+      e.preventDefault(); e.stopPropagation();
+      this.sendOrdered({ type: "key", key: k });
+    });
+    ta.addEventListener("focus", () => stage.classList.add("kbd"));
+    ta.addEventListener("blur", () => { stage.classList.remove("kbd"); composing = false; ta.value = ""; });
+    stage.addEventListener("mouseup", () => setTimeout(() => ta.focus({ preventScroll: true }), 0));
+    // 휠 = 그 자리에서 손가락으로 민다(begin → move… → 잠잠해지면 end).
+    let w = null;
+    const end = () => { if (!w) return; const p = w; w = null; this.sendOrdered({ type: "touch", phase: "end", x: p.x, y: p.y }); };
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (this.touchStreamOff) return;
+      const r = this.ratioOf(e); const box = stage.getBoundingClientRect();
+      if (!r && !w) return;
+      if (!w) { w = { x: r.x, y: r.y, busy: false, timer: 0 }; this.sendOrdered({ type: "touch", phase: "begin", x: w.x, y: w.y }); }
+      const unit = e.deltaMode === 1 ? 24 : 1;
+      w.x = Math.max(0.02, Math.min(0.98, w.x - (e.deltaX * unit) / Math.max(200, box.width)));
+      w.y = Math.max(0.02, Math.min(0.98, w.y - (e.deltaY * unit) / Math.max(200, box.height)));
+      const cur = w;
+      if (!cur.busy) { cur.busy = true; this.sendOrdered({ type: "touch", phase: "move", x: cur.x, y: cur.y }).then(() => { cur.busy = false; }); }
+      clearTimeout(cur.timer);
+      // 끝에 닿으면 손을 떼고 다음 휠에서 다시 잡는다.
+      if (cur.y <= 0.02 || cur.y >= 0.98 || cur.x <= 0.02 || cur.x >= 0.98) { end(); return; }
+      cur.timer = setTimeout(end, 140);
+    }, { passive: false });
+  }
+
   /**
    * 세로 ↔ 가로. **우리 그림을 먼저 돌리고** 기기에도 회전을 요청한다.
    *
@@ -810,6 +859,23 @@ export class EmulatorView {
         }
       }
       wrap.appendChild(list);
+      // 설치 안내 — 없는 도구만. 여는 곳은 시스템 브라우저(설치는 사용자가 한다).
+      if (this.tools) {
+        const need = [];
+        if (!this.tools.adb) need.push([i18n.t('안드로이드'), i18n.t('Android Studio 를 설치하고 Device Manager 에서 가상 기기를 하나 만드세요.'), "https://developer.android.com/studio"]);
+        else if (!this.tools.emulator) need.push([i18n.t('안드로이드 에뮬레이터'), i18n.t('SDK Manager > SDK Tools 에서 Android Emulator 를 켜세요. 휴대폰은 USB 디버깅을 켜면 보입니다.'), "https://developer.android.com/studio/run/emulator"]);
+        if (!this.tools.simctl && document.documentElement.dataset.os !== "windows") need.push([i18n.t('아이폰 시뮬레이터'), i18n.t('Xcode 를 설치해 한 번 실행한 뒤 Settings > Components 에서 iOS 를 받으세요.'), "https://developer.apple.com/xcode/"]);
+        if (need.length) {
+          const g = document.createElement("div"); g.className = "emu-guide";
+          for (const [h, d, u] of need) {
+            const r = document.createElement("div"); r.className = "emu-guide-r";
+            const b = document.createElement("b"); b.textContent = h; const s = document.createElement("span"); s.textContent = d;
+            const a = document.createElement("button"); a.className = "btn small"; a.textContent = i18n.t('설치 안내'); a.onclick = () => api.openExternal(u).catch(() => {});
+            r.append(b, s, a); g.append(r);
+          }
+          wrap.appendChild(g);
+        }
+      }
       const again = document.createElement("button");
       again.className = "emu-again";
       again.innerHTML = `${icons.refresh({ size: 13 })}<span>${i18n.t('다시 찾기')}</span>`;
@@ -958,6 +1024,7 @@ export class EmulatorView {
         stream("move", r);
       });
       stage.addEventListener("mouseup", finish);
+      this.bindKeyboard(stage);
       //  화면 밖으로 나가도 **뗀 것으로** 마무리한다 — 안 그러면 기기가 계속 눌린 줄 안다.
       stage.addEventListener("mouseleave", finish);
     } else if (!booted) {

@@ -21,6 +21,7 @@ router.post('/:id/requests/:requestId', c.respond);
 router.post('/:id/interrupt', c.interrupt);
 // 봇 — 할 일 · 자동화
 router.get('/:id/items', c.items);
+router.post('/:id/items', c.itemAdd);
 router.post('/:id/items/:n/answer', c.itemAnswer);
 router.get('/:id/automations', c.automations);
 router.post('/:id/automations', c.automationCreate);

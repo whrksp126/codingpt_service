@@ -33,6 +33,8 @@ import { renderPowerCard } from "./power-settings.js";
 import { renderExternalKeys } from "./external-keys.js";
 import { at } from "./text/automations.js";
 import { searchSettings, GUIDE_STEPS } from "./manage-model.js";
+import { renderDictation } from "./dictation.js";
+import { renderSkills } from "./skills-view.js";
 import { renderPlugins } from "./plugins/plugins-view.js";
 import { renderAccounts, renderUsage, renderCleanup, renderResources, renderGuide, renderRepo, hostBar, scopeHost, guideFacts, guideLast } from "./manage-view.js";
 import { agentsRemote, isLocalHostId } from "./tasks-api.js";
@@ -64,10 +66,12 @@ const NAV = [
   { key: "agents", label: "에이전트", group: "에이전트", icon: "terminal", keywords: "AI CLI Claude Codex Gemini Copilot Cursor OpenCode 설치 연결" },
   { key: "accounts", label: "AI 계정", group: "에이전트", icon: "user", keywords: "로그인 전환 account switch 구독 회사 개인" },
   { key: "usage", label: "사용 통계", group: "에이전트", icon: "layers", keywords: "토큰 비용 token usage cost 모델 한도" },
+  { key: "skills", label: "스킬", group: "에이전트", icon: "list", keywords: "skill SKILL.md 스킬 안내" },
   { key: "computer", label: "Computer Use", group: "에이전트", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
   { key: "appearance", label: "모양", group: "화면", icon: "palette", keywords: "테마 다크 라이트 글꼴 폰트 터미널 스타일 언어 language locale 다국어 영어 english 日本語 中文 화면 편집" },
   { key: "plugins", label: "플러그인", group: "화면", icon: "layers", keywords: "plugin 테마 theme 문법 syntax 아이콘 편집기 확장 extension" },
   { key: "shortcuts", label: "단축키", group: "화면", icon: "keyboard", keywords: "키보드 keyboard shortcut 키 조합 팔레트 command palette 재바인딩 rebind" },
+  { key: "dictation", label: "받아쓰기", group: "화면", icon: "mic", keywords: "음성 마이크 dictation voice speech 말하기" },
   { key: "notifications", label: "알림", group: "화면", icon: "bell", keywords: "완료 승인 요청 데스크톱 권한 알림음" },
   { key: "connection", label: "계정", group: "계정 및 기기", icon: "verified", keywords: "프로필 닉네임 로그인 암호화 PC 기기 로그아웃 탈퇴" },
   { key: "mobile", label: "연결", group: "계정 및 기기", icon: "smartphone", keywords: "휴대폰 태블릿 모바일 Android iOS QR 인증 코드" },
@@ -85,6 +89,8 @@ const ENTRIES = {
   accounts: [["계정 더하기", "회사·개인 계정을 나눠 써요"]],
   usage: [["하루 사용량", "날마다 쓴 토큰"], ["모델", "모델별 토큰"], ["토큰 구성", "입력·출력·캐시"]],
   appearance: [["언어", "앱에 표시되는 언어예요."], ["테마", "시스템 설정을 따르거나 라이트·다크"], ["인터페이스 글꼴", ""], ["코드·터미널 글꼴", ""], ["터미널 스타일", ""], ["새 편집기", "Monaco 이전 편집기 CodeMirror"], ["긴 줄 바꿈", "word wrap"], ["미니맵", "minimap"]],
+  dictation: [["받아쓰기", "말한 글을 초점이 있는 곳에"]],
+  skills: [["스킬", "에이전트가 읽는 SKILL.md"]],
   plugins: [["색과 아이콘", "설치한 테마 고르기"], ["플러그인 찾기", "목록에서 설치"]],
   notifications: [["알림 권한", ""], ["알림음", ""], ["일이 끝났을 때", ""], ["답이나 승인이 필요할 때", ""], ["터미널 알림", "벨 · 프로그램이 보낸 알림"], ["보고 있을 때는 알리지 않기", ""]],
   cleanup: [["CodingPT 가 쓰는 공간", "첨부·색인·예전 파일"]],
@@ -157,7 +163,7 @@ export function updateSettings() {
   root.classList.toggle("hidden", !show);
   if (!show) {
     opened = false;
-    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide", "plugins"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
+    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "dictation"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
     stopWebLogin();
     closeAgentPanels();   // 설치 패널의 xterm/PTY 스트림 정리(닫힌 화면이 스트림을 붙들지 않게)
     // 단축키 화면이 keydown 을 물고 있으면 설정을 닫아도 앱이 먹통이다.
@@ -284,11 +290,13 @@ function renderSection(force) {
       ensureAccountCard(); // 프로필 지연 로드 반영(닉네임 재바인딩 포함)
       renderE2ee();        // 기기 목록 + 암호화 상태(한 섹션 — 2026-07-27 통합)
     }
-  } else if (["plugins", "accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
+  } else if (["dictation", "skills", "plugins", "accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
     contentEl.innerHTML = "<div></div>";
     const box = contentEl.firstChild;
     const ws = repoOf(section);
-    if (section === "plugins") renderPlugins(box);
+    if (section === "dictation") renderDictation(box);
+    else if (section === "skills") renderSkills(box);
+    else if (section === "plugins") renderPlugins(box);
     else if (section === "accounts") renderAccounts(box);
     else if (section === "usage") renderUsage(box);
     else if (section === "cleanup") renderCleanup(box);

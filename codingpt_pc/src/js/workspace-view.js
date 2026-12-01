@@ -335,7 +335,7 @@ function paneCtx(ws) {
     agentStateOf: (cwd, win) => S.agentStateOf(cwd, win),
     // Chat 의 tool 카드 "열기" → IDE 탭/분할(활성 pane 기준 자동 배치).
     //  이미 있는 IDE 를 먼저 쓴다(openFileSmart) — 파일을 누를 때마다 IDE 가 하나씩 늘지 않게.
-    onOpenIde: (relPath) => { if (relPath) openFileSmart(relPath); },
+    onOpenIde: (relPath, line) => { if (relPath) openFileSmart(relPath, line); },
     onOpenFileFailed: () => showFileTree(),
     // 대화 속 링크 → 브라우저 pane(같은 주소가 이미 열려 있으면 그 탭을 앞으로).
     onOpenUrl: (url) => !!openUrlSmart(url),
@@ -1203,16 +1203,19 @@ export function activateSurface(paneId, index) {
 }
 
 /** 파일 열기 — 이미 있는 IDE 를 먼저 쓰고, 없을 때만 새로 만든다. */
-export function openFileSmart(rel) {
+export function openFileSmart(rel, line) {
   const rt = wsRuntime(state.activeWsId);
   if (!rel || !rt || !rt.layout) return null;
   const focusId = rt.focusId || T.firstLeafId(rt.layout);
-  if (focusId && panes.get(focusId)?.openFileHere?.(rel)) { S.focusPane(focusId); return focusId; }
+  if (focusId && panes.get(focusId)?.openFileHere?.(rel, line)) { S.focusPane(focusId); return focusId; }
   for (const id of T.leafIds(rt.layout)) {
     if (id === focusId) continue;
-    if (panes.get(id)?.openFileHere?.(rel)) { S.focusPane(id); return id; }
+    if (panes.get(id)?.openFileHere?.(rel, line)) { S.focusPane(id); return id; }
   }
-  return smartAdd("ide", { openPath: rel });
+  const made = smartAdd("ide", { openPath: rel });
+  // 새 파일 영역은 본문이 뜬 뒤에 줄로 간다.
+  if (line) setTimeout(() => { for (const p of panes.values()) if (p.node && p.node.kind === "ide" && p.node.openPath === rel) { p.openFileHere?.(rel, line); break; } }, 600);
+  return made;
 }
 
 /** 주소 열기 — 같은 주소의 브라우저가 이미 있으면 그리로 가고, 없으면 새 브라우저 pane 을 더한다. */

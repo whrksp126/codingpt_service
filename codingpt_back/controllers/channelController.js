@@ -98,6 +98,7 @@ const keySend = wrap(async (req, b) => {
 // ── 봇(할 일·자동화·템플릿·MCP 카탈로그) ──────────────────────────────────────
 const bot = require('../services/botService');
 const items = wrap(async (req) => ({ items: await bot.listItems(uid(req), req.params.id, { all: req.query.all === '1' }) }));
+const itemAdd = wrap(async (req, b) => ({ item: await bot.addItem(uid(req), req.params.id, { title: b.title, description: b.description, start: b.start === true }) }));
 const itemAnswer = wrap(async (req, b) => ({ item: await bot.answerItem(uid(req), req.params.id, req.params.n, { text: b.text, status: b.status }) }));
 const automations = wrap(async (req) => ({ automations: await bot.listAutomations(uid(req), req.params.id) }));
 const automationCreate = wrap(async (req, b) => ({ automation: await bot.createAutomation(uid(req), req.params.id, b) }));
@@ -107,7 +108,7 @@ const automationRun = wrap(async (req) => bot.runNow(uid(req), req.params.id, re
 const botTemplates = wrap(async () => ({ templates: bot.templates(), mcp: bot.mcpCatalog() }));
 
 module.exports = {
-  items, itemAnswer, automations, automationCreate, automationUpdate, automationRemove, automationRun, botTemplates,
+  items, itemAdd, itemAnswer, automations, automationCreate, automationUpdate, automationRemove, automationRun, botTemplates,
   list, create, get, update, remove, rotate, read, messages, send, newConversation, respond, interrupt, test,
   hookPost, hookInfo, resolveHook, keyList, keyEnsure, keySend,
 };

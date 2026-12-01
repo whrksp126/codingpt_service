@@ -258,7 +258,7 @@ export function mountChannelsView(container) {
     if (e.key === "Escape" && !modal) { if (st.itemOpen != null) { st.itemOpen = null; draw(); } else closeChannels(); }
     if (e.target.classList?.contains("bc-input") && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); }
     if (e.target.classList?.contains("bp-reply-input") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-      e.preventDefault(); const v = e.target.value.trim(); if (v) void itemAnswer(e.target.dataset.n, { text: v });
+      e.preventDefault(); const v = e.target.value.trim(); if (!v) return; if (e.target.dataset.n === "new") void addItem(v, !e.altKey); else void itemAnswer(e.target.dataset.n, { text: v });
     }
   });
   el.addEventListener("input", (e) => {
@@ -304,6 +304,7 @@ function draw(scrollEnd) {
   const nb = el.querySelector(".bc-msgs");
   if (nb && (atBottom || scrollEnd)) nb.scrollTop = nb.scrollHeight;
   if (st.panel === "connect") void paintMcp(false);
+  if (st.panel === "files") paintFiles();
 }
 
 function emptyHtml() {
@@ -396,11 +397,12 @@ function msgHtml(ch, m, head) {
 // ── 오른쪽 패널 ──
 function panelHtml(ch) {
   const n = needsYou(ch.id);
-  const tabs = `<div class="bp-tabs">${[["home", icons.house({ size: 13 }), t("홈"), n], ["auto", icons.calendarClock({ size: 13 }), t("자동화"), 0], ["connect", icons.plug({ size: 13 }), t("연결"), 0]]
+  const tabs = `<div class="bp-tabs">${[["home", icons.house({ size: 13 }), t("홈"), n], ["auto", icons.calendarClock({ size: 13 }), t("자동화"), 0], ["files", icons.folder({ size: 13 }), t("파일"), 0], ["connect", icons.plug({ size: 13 }), t("연결"), 0]]
     .map(([k, ic, l, c]) => `<button class="bp-tab${st.panel === k ? " on" : ""}" data-act="panel" data-tab="${k}">${ic}<span>${esc(l)}</span>${c ? `<i class="bp-count">${c}</i>` : ""}</button>`).join("")}` +
     `<span class="is-grow"></span><button class="ic-btn" data-act="settings" title="${esc(t("봇 설정"))}">${icons.ellipsis({ size: 15 })}</button></div>`;
   let body = "";
   if (st.panel === "auto") body = autosHtml(ch);
+  else if (st.panel === "files") body = `<div data-bfiles></div>`;
   else if (st.panel === "connect") body = connectHtml(ch);
   else if (st.itemOpen != null) body = itemDetailHtml(ch, st.itemOpen);
   else body = homeHtml(ch);
@@ -411,11 +413,12 @@ function homeHtml(ch) {
   const list = st.items.get(ch.id);
   const head = `<div class="bp-bot">${botAvatarHtml(ch, 40)}<div class="bp-bot-main"><b>${esc(ch.name)}</b>${ch.description ? `<span>${esc(ch.description)}</span>` : ""}</div></div>` +
     `<button class="bp-runs" data-act="settings">${icons.monitor({ size: 12 })}<span>${esc(runsOnText(ch))}</span></button>`;
+  const addRow = `<div class="bp-reply standalone bp-additem">${icons.plus({ size: 12 })}<input class="bp-reply-input" data-n="new" maxlength="200" placeholder="${esc(t("할 일 추가 — Enter 로 맡기기, ⌥Enter 로 나중에"))}"></div>`;
   if (!list) return head + `<div class="bc-loading">${icons.loader({ size: 16 })}</div>`;
   const row = (it) => `<button class="bp-row${it.status === "needs_you" ? " needs" : ""}" data-act="item" data-n="${it.number}">` +
     `<span class="bp-row-ic">${it.status === "needs_you" ? '<i class="bc-dot needs"></i>' : it.status === "in_progress" ? `<span class="bc-spin">${icons.loader({ size: 12 })}</span>` : it.status === "done" ? icons.circleCheck({ size: 13 }) : icons.circleDashed({ size: 13 })}</span>` +
     `<span class="bp-row-t">${esc(it.title)}</span><span class="bp-row-n">#${it.number}</span></button>`;
-  let html = head;
+  let html = head + addRow;
   let any = false;
   for (const [s, label] of SECTIONS) {
     const items = list.filter((x) => x.status === s).sort((a, b) => b.number - a.number);
@@ -426,6 +429,8 @@ function homeHtml(ch) {
       : `<div class="bp-sec"><div class="bp-sec-h">${esc(t(label))}</div>${items.map(row).join("")}</div>`;
   }
   const closed = list.filter((x) => !OPEN.includes(x.status));
+  const next = (st.automations.get(ch.id) || []).filter((a) => a.enabled && a.kind === "schedule" && a.nextRunAt).sort((a, b) => Date.parse(a.nextRunAt) - Date.parse(b.nextRunAt)).slice(0, 3);
+  if (next.length) html += `<div class="bp-sec"><div class="bp-sec-h">${esc(t("다음 예정"))}</div>${next.map((a) => `<button class="bp-row" data-act="auto-edit" data-id="${a.id}"><span class="bp-row-ic">${icons.calendarClock({ size: 12 })}</span><span class="bp-row-t">${esc(a.name)}</span><span class="bp-row-n">${esc(clock(a.nextRunAt))}</span></button>`).join("")}</div>`;
   if (!any) html += `<div class="bp-none">${esc(t("열린 할 일이 없어요. 봇이 맡은 일과 결정이 필요한 일이 여기에 쌓여요."))}</div>`;
   if (closed.length) html += `<div class="bp-sec"><button class="bp-sec-h fold" data-act="closed">${st.showClosed ? icons.chevronDown({ size: 12 }) : icons.chevronRight({ size: 12 })}${esc(t("끝난 일"))}<i class="bp-count">${closed.length}</i></button>${st.showClosed ? closed.map(row).join("") : ""}</div>`;
   return html;
@@ -537,6 +542,56 @@ async function loadOlder() {
     draw();
   } catch (e) { toast(errText(e)); }
 }
+async function addItem(title, start) {
+  const ch = sel();
+  if (!ch || !title) return;
+  if (start && (!ch.deviceId || !ch.cwd)) { toast(t("봇이 일할 PC·폴더를 먼저 정해 주세요")); return; }
+  try {
+    const r = await call("POST", `/${ch.id}/items`, { title, start }, 40);
+    if (r.item) putItem(r.item);
+    st.itemDrafts.delete("new");
+    toast(start ? t("봇에게 맡겼어요") : t("다음에 할 일에 넣었어요"));
+  } catch (e) { toast(errText(e)); void loadItems(ch.id); }
+  draw(); S.emit();
+}
+
+// ── 파일 — 봇이 일하는 폴더를 본다(읽기만) ──
+const homeRel = (c) => String(c || "").replace(/^~\/?/, "").replace(/^\/(?:Users|home)\/[^/]+\/?/, "").replace(/\/+$/, "");
+const bf = { chId: null, dir: "", cache: new Map(), err: "" };
+async function paintFiles() {
+  const ch = sel(); const host = el?.querySelector("[data-bfiles]");
+  if (!ch || !host) return;
+  if (!ch.deviceId || !ch.cwd) { host.innerHTML = `<p class="bp-p warn">${esc(t("봇이 일할 PC·폴더를 먼저 정해 주세요"))}</p>`; return; }
+  if (bf.chId !== ch.id) { bf.chId = ch.id; bf.dir = ""; bf.cache.clear(); bf.err = ""; }
+  const root = homeRel(ch.cwd);
+  const key = bf.dir;
+  if (!bf.cache.has("*")) {
+    host.innerHTML = `<div class="bc-loading">${icons.loader({ size: 16 })}</div>`;
+    try {
+      const { makeRemoteFs } = await import("./remote-fs.js");
+      const mine = state.daemon && Number(state.daemon.deviceId) === Number(ch.deviceId);
+      bf.fs = mine ? api : makeRemoteFs(ch.deviceId);
+      bf.cache.set("*", await bf.fs.fsTree(root, 6));
+    } catch (e) { if (bf.chId === ch.id) host.innerHTML = `<p class="bp-p warn">${esc(errText(e))}</p><button class="btn ghost small" data-act="files-reload">${esc(t("다시 확인"))}</button>`; return; }
+    if (bf.chId !== ch.id || !el?.querySelector("[data-bfiles]")) return;
+  }
+  let nodes = bf.cache.get("*") || [];
+  for (const part of key ? key.split("/") : []) { const n = nodes.find((x) => x.name === part && x.dir); nodes = (n && n.children) || []; }
+  const rows = nodes.slice().sort((a, b) => (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || String(a.name).localeCompare(b.name)).slice(0, 500);
+  const h2 = el.querySelector("[data-bfiles]");
+  h2.innerHTML = `<div class="bp-sec-h"><button class="bp-back" data-act="files-dir" data-d="" style="margin:0">${esc(root.split("/").pop() || "~")}</button>${key.split("/").filter(Boolean).map((p, i, a) => ` / <button class="bp-back" style="margin:0" data-act="files-dir" data-d="${esc(a.slice(0, i + 1).join("/"))}">${esc(p)}</button>`).join("")}<span class="is-grow"></span><button class="ic-btn" data-act="files-reload" title="${esc(t("다시 확인"))}">${icons.refresh({ size: 12 })}</button></div>` +
+    (rows.length ? rows.map((n) => `<button class="bp-row" data-act="${n.dir ? "files-dir" : "files-open"}" data-d="${esc(key ? key + "/" + n.name : n.name)}"><span class="bp-row-ic">${(n.dir ? icons.folder : icons.file)({ size: 13 })}</span><span class="bp-row-t">${esc(n.name)}</span></button>`).join("") : `<div class="bp-none">${esc(t("빈 폴더예요"))}</div>`);
+}
+async function openBotFile(rel) {
+  const ch = sel(); if (!ch || !bf.fs) return;
+  const { openDialog, btn } = await import("./git-dialogs.js");
+  const d = openDialog({ title: rel, wide: true });
+  const pre = document.createElement("pre"); pre.className = "bp-file"; pre.textContent = t("여는 중…"); d.body.append(pre);
+  d.foot.append(btn(t("닫기"), "", d.close));
+  try { const s = String(await bf.fs.fsRead(`${homeRel(ch.cwd)}/${rel}`)); pre.textContent = s.length > 200000 ? s.slice(0, 200000) + "\n…" : s; }
+  catch (e) { pre.textContent = String((e && e.message) || e); }
+}
+
 async function itemAnswer(n, body) {
   const ch = sel();
   if (!ch) return;
@@ -636,6 +691,9 @@ function onClick(e) {
       el.querySelector(".bc-send")?.classList.toggle("on", !!st.draft.trim());
       break;
     }
+    case "files-dir": bf.dir = b.dataset.d || ""; void paintFiles(); break;
+    case "files-open": void openBotFile(b.dataset.d); break;
+    case "files-reload": bf.cache.clear(); void paintFiles(); break;
     case "panel": st.panel = b.dataset.tab; st.itemOpen = null; draw(); break;
     case "panel-chat": el.querySelector(".bc-input")?.focus(); break;
     case "item": st.panel = "home"; st.itemOpen = Number(b.dataset.n); draw(); break;

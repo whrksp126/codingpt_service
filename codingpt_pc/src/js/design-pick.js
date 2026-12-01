@@ -213,12 +213,12 @@ function syncPickFlag() {
 }
 
 // 선택 모드 시작(1회성) — 픽커 주입(멱등)+start 후 폴링. 이미 켜져 있으면 재시작.
-export async function startDesignPick({ pvId, localPath }) {
+export async function startDesignPick({ pvId, localPath, onPicked }) {
   if (_busy) { toast(i18n.t('이전 선택을 처리하는 중이에요')); return false; }
   if (_mode) await cancelDesignPick();
   await api.previewEval(pvId, PICKER_JS);
   await api.previewEval(pvId, "JSON.stringify((function(){try{return !!window.__cptPick.start();}catch(e){return false;}})())");
-  const mode = { pvId, localPath: localPath || "", stopped: false, startedAt: Date.now() };
+  const mode = { pvId, localPath: localPath || "", stopped: false, startedAt: Date.now(), onPicked: onPicked || null };
   _mode = mode;
   syncPickFlag();
   _poll(mode); // 백그라운드 폴링(대기하지 않음 — 선택은 비동기)
@@ -292,6 +292,11 @@ async function _finish(mode, payload) {
   // 3) 저장 — ~/.codingpt/attachments/design-<yyyymmdd-hhmmss>-<rand4>.jpg (절대경로 회수)
   const rel = ".codingpt/attachments/" + attachName("design-", "jpg");
   const absPath = await api.fsWriteB64(rel, b64);
+  // 주석 모음이 부른 것이면 여기서 끝 — 넣는 것은 모아서 사용자가 보낸다.
+  if (mode.onPicked) {
+    mode.onPicked({ selector: payload.selector || payload.tag || "", text: payload.text || "", rect: payload.rect, src: payload.src && payload.src.file ? { file: normSrcFile(payload.src.file, mode.localPath), line: payload.src.line || 0 } : null, image: absPath });
+    return;
+  }
   // 4) 삽입 — **사용자가 그 터미널을 보고 있는 방식**에 맞게(TUI 한 줄 / 채팅 칩). 판단은 attach-insert 한 곳.
   const where = insertAttachment({
     text: designText(mode.localPath, payload),

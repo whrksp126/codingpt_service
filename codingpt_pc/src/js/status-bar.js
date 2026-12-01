@@ -34,6 +34,7 @@ export function mountStatusBar(root) {
     const a = b.dataset.a;
     if (a === "computer-stop") return void stopComputer(host());
     if (a === "computer") return void import("./settings.js").then((m) => m.openSettingsSection("computer"));
+    if (a === "float") return void import("./float-term.js").then((m) => m.toggleFloatTerm());
     if (a === "refresh") void load(true);
     else if (a === "tasks") openTasksDashboard();
     else { e.stopPropagation(); togglePop(b, a); }
@@ -116,6 +117,7 @@ function draw(force) {
       ${computerChip(h)}
       ${counts.needs_input ? `<button type="button" class="stb-btn" data-a="tasks" title="${escapeHtml(t('입력 대기 {n}', { n: counts.needs_input }))}"><span class="stb-dot"></span><span class="stb-tx">${escapeHtml(t('입력 대기'))}</span><b>${counts.needs_input}</b></button>` : ""}
       ${counts.working ? `<button type="button" class="stb-btn" data-a="tasks" title="${escapeHtml(t('작업 중 {n}', { n: counts.working }))}">${icons.terminal({ size: 12 })}<span class="stb-tx">${escapeHtml(t('작업 중'))}</span><b>${counts.working}</b></button>` : ""}
+      <button type="button" class="stb-btn" data-a="float" title="${escapeHtml(t('플로팅 터미널'))}">${icons.terminal({ size: 12 })}</button>
       ${show("ports") ? `<button type="button" class="stb-btn" data-a="ports" title="${escapeHtml(t('열린 포트 {n}개', { n: nPorts }))}">${icons.globe({ size: 12 })}<span class="stb-tx">${escapeHtml(t('포트'))}</span>${nPorts ? `<b>${nPorts}</b>` : ""}</button>` : ""}
       ${show("pcs") && devs.length ? `<button type="button" class="stb-btn" data-a="pcs" title="${escapeHtml(t('PC {a}대 중 {n}대 켜짐', { a: devs.length, n: on }))}">${icons.monitor({ size: 12 })}<span class="stb-tx stb-dev">${escapeHtml(dev ? dev.name || t('PC') : t('PC'))}</span>${devs.length > 1 ? `<b>${on}/${devs.length}</b>` : ""}</button>` : ""}
     </div>`;

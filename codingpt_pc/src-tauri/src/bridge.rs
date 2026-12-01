@@ -1040,6 +1040,26 @@ unsafe fn nsdata_bytes(d: *mut objc2::runtime::AnyObject) -> Option<Vec<u8>> {
     Some(std::slice::from_raw_parts(ptr, len).to_vec())
 }
 
+/// 클립보드의 글 — 오른쪽 클릭 '붙여넣기' 용(웹뷰의 readText 는 매번 확인 풍선을 띄운다).
+#[tauri::command]
+pub fn clipboard_text() -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        use objc2_foundation::NSString;
+        let pb: *mut AnyObject = msg_send![objc2::class!(NSPasteboard), generalPasteboard];
+        if pb.is_null() {
+            return Ok(String::new());
+        }
+        let t = NSString::from_str("public.utf8-plain-text");
+        let s: *mut NSString = msg_send![pb, stringForType: &*t];
+        Ok(if s.is_null() { String::new() } else { (*s).to_string() })
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("unsupported".into())
+}
+
 // 클립보드의 파일 참조(Finder ⌘C/⌘X 등) → 절대경로 목록. 파일 참조가 없으면 빈 배열.
 //  실측(2026-07-30): Finder 파일 복사는 NSPasteboard 에 public.file-url + NSFilenamesPboardType
 //  (경로 NSArray)로 실린다 — 웹뷰 clipboardData 로는 경로가 안 나와 네이티브로 읽는다.

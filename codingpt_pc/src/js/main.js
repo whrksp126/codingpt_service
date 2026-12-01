@@ -18,6 +18,8 @@ import {
   openWebviewMenu,
   closePaneAsked, openSurfaces, activateSurface, reopenClosedTab
 } from "./workspace-view.js";
+import { toggleFloatTerm, floatCommand } from "./float-term.js";
+import { toggleDictation } from "./dictation.js";
 import { registerCommands, runCommand } from "./command-run.js";
 import { commandForCombo, commandById } from "./commands.js";
 import { bindings, comboOf, IS_WINDOWS } from "./shortcuts.js";
@@ -248,6 +250,9 @@ registerCommands({
   "conv.vault": () => import("./git-panel.js").then((m) => m.toggleGitPanel("vault")),
   "git.checks": () => import("./git-panel.js").then((m) => m.toggleGitPanel("checks")),
 
+  "term.float": () => { void toggleFloatTerm(); },
+  "voice.dictate": () => { void toggleDictation(); },
+  "ws.notes": () => import("./git-panel.js").then((m) => m.toggleGitPanel("notes")),
   "tab.reopen": () => reopenClosedTab(),
   "pane.splitRight": () => S.splitFocused("h", "terminal"),
   "pane.splitDown": () => S.splitFocused("v", "terminal"),
@@ -298,6 +303,7 @@ window.addEventListener("keydown", (e) => {
   if ((state.view === "tasks" || state.view === "issues" || state.view === "automations" || state.view === "channels") && commandById(id)?.scope !== "global") return;
   // 처리할 수 있을 때만 기본 동작을 막는다. 못 쓰는 상황에서 preventDefault 만 하면
   //  "브라우저 기본 동작도 안 되고 우리 동작도 안 되는" 죽은 키가 된다.
+  if (floatCommand(id)) { e.preventDefault(); return; }
   if (runCommand(id)) e.preventDefault();
 });
 
@@ -313,7 +319,7 @@ function startPreviewShieldWatch() {
   //  클릭이 뒤의 프리뷰로 내려가 "허용 버튼이 안 눌리는" 사고가 난다(punch-through 규율).
   // .ag-sheet — 에이전트 설치 시트(설정 밖, 온보딩에서도 뜬다). 안에 실제 터미널이 있어 클릭·키
   //  입력이 뒤의 프리뷰로 새면 명령이 엉뚱한 곳에 들어간다.
-  const SEL = ".bootstrap-gate, .settings-modal:not(.hidden), .ag-sheet, .pv-menu, .pv-suggest, .wv-sheet-overlay, .notif-panel:not(.hidden), .ctx-menu, .fd-menu:not(.hidden), .login-gate:not(.hidden), .quit-guard-backdrop, .drag-overlay, .approval-card, .chat-lightbox, .conv-pop, .cp-overlay, .tsw, .stb-pop, .tasks-view:not([hidden]), .issues-view:not([hidden]), .channels-view:not([hidden]), .ch-modal-bd, body.tab-dragging, body.resizing-col, body.resizing-row, body.os-dragging";
+  const SEL = ".bootstrap-gate, .settings-modal:not(.hidden), .ag-sheet, .pv-menu, .pv-suggest, .wv-sheet-overlay, .notif-panel:not(.hidden), .ctx-menu, .fd-menu:not(.hidden), .login-gate:not(.hidden), .quit-guard-backdrop, .drag-overlay, .approval-card, .float-term:not(.hidden), .dict-pill, .chat-lightbox, .conv-pop, .cp-overlay, .tsw, .stb-pop, .tasks-view:not([hidden]), .issues-view:not([hidden]), .channels-view:not([hidden]), .ch-modal-bd, body.tab-dragging, body.resizing-col, body.resizing-row, body.os-dragging";
   let cur = null;
   const check = () => {
     const hit = document.querySelector(SEL);

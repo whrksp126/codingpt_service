@@ -231,6 +231,25 @@ async function listItems(userId, botId, { all } = {}) {
 }
 
 /** 사람이 할 일에 답하거나(Needs you 선택지/자유 답) 의견을 단다 → 기록하고 봇에게 전한다. */
+/** 주인이 직접 만드는 할 일. start=true 면 곧바로 봇에게 맡기고(대화에 남는다), 아니면 '다음에 할 일' 로 둔다. */
+async function addItem(userId, botId, { title, description, start } = {}) {
+  const bot = await ch().get(userId, botId);
+  const name = oneLine(title || '', 200);
+  if (!name) throw coded('BAD_REQUEST', '할 일을 적어 주세요', 400);
+  const it = await createItem(bot, { title: name, description: description ? String(description) : null, status: start ? 'in_progress' : 'planned' }, 'owner');
+  if (start) {
+    try {
+      await ch().sendToAgent(userId, bot.id, { text: `[할 일 #${it.number}] ${name}${description ? `\n${clip(String(description), 8000)}` : ''}`, auto: { kind: 'item', number: it.number } });
+    } catch (e) {
+      // 봇에게 못 전했으면 '진행 중' 이라고 말하지 않는다.
+      await it.update({ status: 'planned', updated_at: new Date() });
+      emitItem(bot, it);
+      throw e;
+    }
+  }
+  return itemView(it);
+}
+
 async function answerItem(userId, botId, n, { text, status } = {}) {
   const bot = await ch().get(userId, botId);
   const it = await itemByNumber(bot.id, n);
@@ -439,7 +458,7 @@ async function applyTemplate(bot, templateId, { tz } = {}) {
 
 module.exports = {
   preamble, parseMarks, applyMarks, itemView, automationView,
-  listItems, answerItem, listAutomations, createAutomation, updateAutomation, removeAutomation, runNow,
+  listItems, addItem, answerItem, listAutomations, createAutomation, updateAutomation, removeAutomation, runNow,
   onEvent, start, tick, applyTemplate, nextRun,
   templates: () => templates.TEMPLATES.map(templates.templateView),
   mcpCatalog: () => templates.MCP_CATALOG,

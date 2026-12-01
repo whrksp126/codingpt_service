@@ -21,6 +21,7 @@
 //   "부팅 계약을 확인하는 테스트가 진짜 에뮬레이터를 띄우는" 사고가 났다(2026-08-05).
 const cp = require('child_process');
 const { execFile } = cp;
+const iosKeys = require('./ios-keys');
 const zlib = require('zlib');
 const fs = require('fs');
 const os = require('os');
@@ -637,7 +638,19 @@ const ANDROID_KEYS = {
   volumeUp: 'KEYCODE_VOLUME_UP', volumeDown: 'KEYCODE_VOLUME_DOWN',
   lock: 'KEYCODE_POWER', power: 'KEYCODE_POWER',
   up: 'KEYCODE_DPAD_UP', down: 'KEYCODE_DPAD_DOWN', left: 'KEYCODE_DPAD_LEFT', right: 'KEYCODE_DPAD_RIGHT',
+  forwardDel: 'KEYCODE_FORWARD_DEL', moveHome: 'KEYCODE_MOVE_HOME', moveEnd: 'KEYCODE_MOVE_END', pageUp: 'KEYCODE_PAGE_UP', pageDown: 'KEYCODE_PAGE_DOWN',
 };
+const TEXT_MAX = 8000;                 // 한 번에 보내는 글(붙여넣기 포함)
+/** 시뮬레이터 클립보드에 글을 넣는다(stdin — 글이 명령줄에 남지 않는다). */
+function simPbcopy(xcrun, udid, text) {
+  return new Promise((resolve, reject) => {
+    const c = cp.spawn(xcrun, ['simctl', 'pbcopy', udid], { stdio: ['pipe', 'ignore', 'ignore'], timeout: 8000 });
+    c.on('error', reject);
+    c.on('close', (code) => (code === 0 ? resolve() : reject(new Error('시뮬레이터 클립보드에 넣지 못했어요'))));
+    c.stdin.on('error', () => {});
+    c.stdin.end(text, 'utf8');
+  });
+}
 //  ★ `appSwitch: 'APPLE_PAY'` 라는 옛 항목은 **거짓말**이었다 — APPLE_PAY 는 앱 전환이 아니라
 //   측면 버튼 두 번(페이) 이다. iOS 시뮬레이터에는 앱 전환 버튼 자체가 없다.
 const IOS_BUTTONS = { home: 'HOME', lock: 'LOCK', siri: 'SIRI', sideButton: 'SIDE_BUTTON', applePay: 'APPLE_PAY' };
@@ -790,7 +803,9 @@ async function inputViaScrcpy(a, p) {
   }
   if (type === 'text') {
     //  ★ 컨트롤 소켓은 UTF-8 을 그대로 받는다 — `adb shell input text` 가 못 넣던 한글·기호도 들어간다.
-    if (!sess.send(S.encodeText(String(a.text || '')))) return null;
+    const text = String(a.text || '').slice(0, TEXT_MAX);
+    const plain = /^[\x20-\x7e]*$/.test(text);
+    if (!sess.send(plain ? S.encodeText(text) : S.encodePaste(text))) return null;
     return { ok: true, via: 'scrcpy' };
   }
   return null;
@@ -869,12 +884,21 @@ async function inputViaServeSim(a, p) {
       if (!sess.rotate(next)) return null;
       return { ok: true, via: 'serve-sim', orientation: next };
     }
+    const hid = iosKeys.framesForKey(key);
+    if (hid) { for (const f of hid) if (!sess.key(f)) return null; return { ok: true, via: 'serve-sim' }; }
     const btn = IOS_SS_BUTTONS[key];
     if (!btn) return null;                 // 우리가 여는 버튼이 아니다 — 아래 검증에 맡긴다
     if (!sess.button(btn)) return null;
     return { ok: true, via: 'serve-sim' };
   }
-  //  글자 입력은 아직 HID 태그로 옮기지 않았다(usage 코드 표가 필요하다) → idb 로 보낸다.
+  //  글자 — 키 배열에 있는 것은 HID 로, 나머지(한글·이모지)는 시뮬레이터 클립보드 + ⌘V.
+  if (type === 'text') {
+    const text = String(a.text || '').slice(0, TEXT_MAX);
+    let frames = text.length <= 200 ? iosKeys.framesForText(text) : null;
+    if (!frames) { await simPbcopy(tools().xcrun, p.value, text); frames = iosKeys.pasteFrames(); }
+    for (const f of frames) if (!sess.key(f)) return null;
+    return { ok: true, via: 'serve-sim' };
+  }
   return null;
 }
 

@@ -52,21 +52,29 @@ export function attachTermLinks(term, open) {
   if (!term || typeof term.registerLinkProvider !== "function") return null;
   return term.registerLinkProvider({
     provideLinks(y, cb) {
-      let line = null;
-      try { line = term.buffer.active.getLine(y - 1); } catch (_) { line = null; }
-      if (!line) { cb(undefined); return; }
-      let text = ""; const colOf = [];   // colOf[문자열 인덱스] = 셀 열(0부터)
-      for (let x = 0; x < line.length; x++) {
-        const cell = line.getCell(x);
-        if (!cell || cell.getWidth() === 0) continue;   // 2칸 글자의 뒤 칸
-        const ch = cell.getChars() || " ";
-        for (let i = 0; i < ch.length; i++) colOf.push(x);
-        text += ch;
-      }
+      // 줄바꿈으로 이어진 줄(isWrapped)을 한 글로 이어서 찾는다 — 긴 주소의 뒷줄을 눌러도 전체가 열린다.
+      const buf = term.buffer.active;
+      let text = ""; const at = [];       // at[문자열 인덱스] = { x(셀 열, 0부터), y(1부터) }
+      try {
+        let top = y; let bot = y;
+        while (top > 1 && y - top < 12 && buf.getLine(top - 1)?.isWrapped) top -= 1;
+        while (bot - y < 12 && buf.getLine(bot)?.isWrapped) bot += 1;
+        for (let ln = top; ln <= bot; ln++) {
+          const line = buf.getLine(ln - 1);
+          if (!line) break;
+          for (let x = 0; x < line.length; x++) {
+            const cell = line.getCell(x);
+            if (!cell || cell.getWidth() === 0) continue;   // 2칸 글자의 뒤 칸
+            const ch = cell.getChars() || " ";
+            for (let i = 0; i < ch.length; i++) at.push({ x, y: ln });
+            text += ch;
+          }
+        }
+      } catch (_) { cb(undefined); return; }
       const found = findLinks(text.replace(/\s+$/, ""));
       if (!found.length) { cb(undefined); return; }
       cb(found.map((f) => ({
-        range: { start: { x: colOf[f.start] + 1, y }, end: { x: colOf[f.end - 1] + 1, y } },
+        range: { start: { x: at[f.start].x + 1, y: at[f.start].y }, end: { x: at[f.end - 1].x + 1, y: at[f.end - 1].y } },
         text: f.text,
         decorations: { underline: true, pointerCursor: true },
         activate: (e, t) => {

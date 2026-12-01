@@ -150,6 +150,7 @@ export const api = {
   openExternal: (url) => invoke("open_external", { url }),
   openPath: (path) => invoke("open_path", { path }),
   clipboardPaths: () => invoke("clipboard_paths"),
+  clipboardText: () => invoke("clipboard_text"),
   clipboardImagePng: () => invoke("clipboard_image_png"),
   startDictation: () => invoke("start_dictation"), // macOS 시스템 받아쓰기를 포커스된 입력칸에서 시작(음성 엔진이 없는 빌드의 폴백)
   // 채팅 음성 입력(번들 cpt-stt) — 시작하면 그 실행의 id, 진행은 `cpt-stt` 이벤트({id,t:ready|text|level|error|end|exit}).

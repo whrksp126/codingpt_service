@@ -36,6 +36,11 @@ export const COMMANDS = [
   // 세션 보관함 — 이 PC 의 모든 대화(여러 에이전트)를 찾는다.
   { id: "conv.vault", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
 
+  { id: "ws.notes", key: null, scope: "workspace", group: "open", pc: true, app: true, palette: true },
+  // 플로팅 터미널·받아쓰기 — 폰은 터미널 ⋯ 메뉴·보조키 패널에 있다.
+  { id: "term.float", key: "Mod+Alt+A", scope: "global", group: "open", pc: true, app: false, palette: true },
+  { id: "voice.dictate", key: "Mod+Alt+V", scope: "global", group: "open", pc: true, app: false, palette: true },
+
   // ── 워크스페이스에 추가 ──
   { id: "ws.addTerminal", key: "Mod+T", scope: "workspace", group: "add", pc: true, app: true, palette: true },
   { id: "ws.addIde", key: "Mod+E", scope: "workspace", group: "add", pc: true, app: true, palette: true },
