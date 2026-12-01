@@ -77,7 +77,7 @@ export const isMoveKey = (e) => MOVE_KEYS.has(e.key);
  */
 export function attachInputUndo(root) {
   const hist = new WeakMap();
-  const isField = (n) => !!n && !n.closest?.(".monaco-editor") && (n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|email|tel|)$/.test(n.getAttribute("type") || "")));
+  const isField = (n) => !!n && !n.closest?.(".monaco-editor, .CodeMirror, .xterm, [data-own-undo]") && (n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|email|tel|)$/.test(n.getAttribute("type") || "")));
   const snap = (n) => ({ v: n.value, s: n.selectionStart, e: n.selectionEnd });
   const histOf = (n) => { let h = hist.get(n); if (!h) { h = createHistory(snap(n)); hist.set(n, h); } return h; };
   let replaying = false;
@@ -100,11 +100,13 @@ export function attachInputUndo(root) {
   root.addEventListener("keydown", (e) => {
     const n = e.target;
     if (!isField(n)) return;
+    if (e.defaultPrevented) return;   // 안쪽에서 이미 되돌렸다(화면마다 건 것 + 문서 전체)
     const k = undoKeyOf(e);
     if (!k) { if (isMoveKey(e)) histOf(n).seal(); return; }
     e.preventDefault(); e.stopPropagation();
     //  마지막 음절이 조합 중이면 확정시키고(포커스를 뗐다 붙인다) 그 글까지 적은 뒤 되돌린다 — 안 그러면 첫 ⌘Z 가 먹지 않는다.
     if (composing || e.isComposing) { keepFocus = n; n.blur(); composing = false; n.focus(); keepFocus = null; record(n, { kind: "type", boundary: false }); }
+    record(n, { kind: "", boundary: true });   // 코드로 바뀐 값이 있으면 그것도 한 단계
     const st = k === "undo" ? histOf(n).undo() : histOf(n).redo();
     if (!st) return;
     n.value = st.v; last.set(n, st.v);
@@ -115,4 +117,95 @@ export function attachInputUndo(root) {
   //  값을 코드로 바꾼 뒤(초기화·되돌리기) 그 칸의 기록을 새로 시작하게 한다.
   //  holding(n) — 조합을 확정시키려고 잠깐 포커스를 뗀 칸인가(그 blur 로 편집을 끝내면 안 되는 쪽이 묻는다).
   return { reset(n) { if (n) { hist.delete(n); last.delete(n); } }, holding: (n) => keepFocus === n };
+}
+
+// ── 글상자(contenteditable) — 채팅 입력칸 두 곳(conv-composer·chat-view)이 쓴다 ──
+//  상태 = 안쪽 마크업 + 캐럿 자리(자식 순번 길). 마크업은 이 글상자에서 방금 읽은 것을 그대로 되돌릴 뿐이다.
+
+const pathOf = (root, node, off) => {
+  const path = [off];
+  for (let n = node; n && n !== root; n = n.parentNode) { if (!n.parentNode) return null; path.unshift([...n.parentNode.childNodes].indexOf(n)); }
+  return path;
+};
+const placeAt = (root, path) => {
+  let n = root;
+  for (let i = 0; i < path.length - 1; i++) { const c = n.childNodes[path[i]]; if (!c) return null; n = c; }
+  const max = n.nodeType === 3 ? n.length : n.childNodes.length;
+  return { n, o: Math.max(0, Math.min(path[path.length - 1], max)) };
+};
+
+/** 캐럿이 보이게 글상자를 굴린다. 캐럿을 코드로 옮기면 웹뷰가 화면을 따라오게 하지 않는다. */
+export function revealCaret(el) {
+  const sel = window.getSelection();
+  if (!el || !sel || !sel.focusNode || !el.contains(sel.focusNode) || el.scrollHeight <= el.clientHeight + 1) return;
+  const n = sel.focusNode;
+  const o = sel.focusOffset;
+  const r = document.createRange();
+  const rectOf = (a, b) => { try { r.setStart(n, a); r.setEnd(n, b); const l = r.getClientRects(); return l.length ? l[l.length - 1] : null; } catch (_) { return null; } };
+  const len = n.nodeType === 3 ? n.length : n.childNodes.length;
+  let box = rectOf(o, o);
+  if ((!box || !box.height) && o < len) box = n.nodeType === 3 ? rectOf(o, o + 1) : n.childNodes[o].getBoundingClientRect?.() || rectOf(o, o + 1);
+  if ((!box || !box.height) && o > 0) box = n.nodeType === 3 ? rectOf(o - 1, o) : n.childNodes[o - 1].getBoundingClientRect?.() || rectOf(o - 1, o);
+  if ((!box || !box.height) && n !== el && n.nodeType === 1) box = n.getBoundingClientRect();
+  if (!box || !box.height) return;
+  const view = el.getBoundingClientRect();
+  //  화면 확대(transform)가 걸려 있으면 화면 좌표와 스크롤 단위가 다르다.
+  const k = el.offsetHeight ? view.height / el.offsetHeight : 1;
+  const pad = 4 * k;
+  if (box.top < view.top + pad) el.scrollTop -= (view.top + pad - box.top) / (k || 1);
+  else if (box.bottom > view.bottom - pad) el.scrollTop += (box.bottom - view.bottom + pad) / (k || 1);
+}
+
+/**
+ * 글상자에 실행 취소를 건다. onApply = 되돌린 뒤 부르는 쪽이 제 상태(초안·버튼·칩)를 맞추는 곳. busy = 지금은 되돌리지 않는다.
+ *  코드로 바꾼 글(되부르기·명령 고르기·칩 넣기)은 다음 입력이나 ⌘Z 때 한 단계로 적는다.
+ */
+export function attachEditableUndo(el, { onApply, busy } = {}) {
+  const snap = () => {
+    const sel = window.getSelection();
+    const inside = sel && sel.focusNode && el.contains(sel.focusNode);
+    return { h: el.innerHTML, p: inside ? pathOf(el, sel.focusNode, sel.focusOffset) : null };
+  };
+  let hist = createHistory(snap());
+  let last = el.innerHTML;
+  let composing = false;
+  let replaying = false;
+  const record = (o) => { const st = snap(); if (st.h === last) return; last = st.h; hist.record(st, o); };
+  el.addEventListener("compositionstart", () => { composing = true; });
+  el.addEventListener("compositionend", () => { composing = false; setTimeout(() => { if (!composing && !busy?.()) record({ kind: "type", boundary: false }); }, 0); });
+  el.addEventListener("input", (e) => {
+    if (replaying || busy?.()) return;
+    const c = classifyInput(e);
+    if (composing || c.composition) return;
+    record(c);
+  });
+  el.addEventListener("mousedown", () => hist.seal());
+  el.addEventListener("paste", () => { if (!busy?.()) { record({ kind: "", boundary: true }); hist.seal(); } }, true);
+  el.addEventListener("keydown", (e) => {
+    const k = undoKeyOf(e);
+    if (!k) { if (isMoveKey(e)) hist.seal(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (busy?.()) return;
+    if (composing || e.isComposing) { el.blur(); composing = false; el.focus(); }
+    record({ kind: "", boundary: true });
+    const st = k === "undo" ? hist.undo() : hist.redo();
+    if (!st) return;
+    replaying = true;
+    try {
+      el.innerHTML = st.h; last = el.innerHTML;
+      const at = st.p && placeAt(el, st.p);
+      const sel = window.getSelection();
+      const r = document.createRange();
+      if (at) r.setStart(at.n, at.o); else { r.selectNodeContents(el); r.collapse(false); }
+      r.collapse(true);
+      sel.removeAllRanges(); sel.addRange(r);
+      onApply?.();
+      revealCaret(el);
+    } finally { replaying = false; }
+  }, true);
+  return {
+    seal: () => hist.seal(),
+    /** 보내고 비운 뒤 — 기록을 새로 시작한다. */
+    reset: () => { last = el.innerHTML; hist = createHistory(snap()); },
+  };
 }

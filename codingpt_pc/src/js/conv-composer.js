@@ -23,6 +23,7 @@ import {
 import { ATTACH_MAX, attachInfo } from "./conv-model.js";
 import { IS_WINDOWS, shellQuote, basename } from "./path-utils.js";
 import { atQuery } from './conv-extra.js';
+import { attachEditableUndo, revealCaret } from "./undo-history.js";
 import * as i18n from './i18n/index.js';
 
 // 조합 경로·방향키로 새어 드는 제어문자와 맥 기능키 전용 문자(PUA). 본문에 남으면 □ 로 보인다.
@@ -151,6 +152,19 @@ export class ConvComposer {
     this.inputEl.addEventListener("compositionstart", () => { this._composing = true; });
     this.inputEl.addEventListener("compositionend", () => { this._composing = false; });
 
+    //  실행 취소 — 앱 메뉴에 없어 웹뷰가 해 주지 않는다(undo-history.js). _onKeydown 보다 먼저 건다.
+    {
+      //  좁으면 도구줄을 두 줄로(styles.css .narrow). 컨테이너 쿼리는 떠 있는 메뉴의 겹침 순서를 바꿔 쓰지 않는다.
+      const box = this.inputEl.closest(".chat-composer");
+      if (box && typeof ResizeObserver !== "undefined") {
+        this._narrowRo = new ResizeObserver((es) => { const w = es[0]?.contentRect?.width || 0; if (w) box.classList.toggle("narrow", w < 430); });
+        this._narrowRo.observe(box);
+      }
+    }
+    this._undo = attachEditableUndo(this.inputEl, {
+      busy: () => !!this._stt,
+      onApply: () => { this._recallIdx = null; this._syncSlash(); this.sync(); this._queueDraft(); },
+    });
     this.inputEl.addEventListener("keydown", (e) => this._onKeydown(e));
     // macOS 한글 IME + WKWebView 에서 방향키가 기능키 전용 문자를 글자로 흘린다(v1 에서 2회 신고) —
     //  넣기 전에 막고(beforeinput), 그래도 샌 것은 넣은 뒤에 걷는다(input). win32(Chromium)에는 없는 버그.
@@ -244,7 +258,7 @@ export class ConvComposer {
       const dir = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "backward" : "forward";
       const gran = e.key === "ArrowUp" || e.key === "ArrowDown" ? "line"
         : e.metaKey ? "lineboundary" : e.altKey ? "word" : "character";
-      try { sel.modify(e.shiftKey ? "extend" : "move", dir, gran); } catch (_) { /* noop */ }
+      try { sel.modify(e.shiftKey ? "extend" : "move", dir, gran); revealCaret(this.inputEl); } catch (_) { /* noop */ }
     }
   }
 
@@ -267,6 +281,7 @@ export class ConvComposer {
 
   clear() {
     if (this.inputEl) this.inputEl.innerHTML = "";
+    this._undo?.reset();
     this._closeCmds();
     this.sync();
   }
@@ -282,7 +297,7 @@ export class ConvComposer {
   /** 커서 자리에 글자를 넣는다. execCommand 는 WebKit 에서 **실행취소 스택을 지키는 유일한 삽입**이다. */
   insertText(t) {
     if (!this.inputEl || !t) return;
-    try { this.inputEl.focus(); document.execCommand("insertText", false, String(t)); } catch (_) { /* noop */ }
+    try { this.inputEl.focus(); this._undo?.seal(); document.execCommand("insertText", false, String(t)); this._undo?.seal(); revealCaret(this.inputEl); } catch (_) { /* noop */ }
     this.sync();
     this._queueDraft();
   }
@@ -600,6 +615,7 @@ export class ConvComposer {
     r.collapse(false);
     sel.removeAllRanges();
     sel.addRange(r);
+    revealCaret(this.inputEl);
   }
 
   // ── `+` 메뉴 — 파일 또는 사진 추가(2026-10-02: Claude 앱 도구줄과 같은 모양, 항목은 일단 이것 하나) ──
@@ -881,6 +897,7 @@ export class ConvComposer {
   }
 
   dispose() {
+    this._narrowRo?.disconnect();
     this._flushDraft();
     this._disposed = true;
     clearTimeout(this._draftTimer);

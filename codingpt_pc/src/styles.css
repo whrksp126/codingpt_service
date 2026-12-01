@@ -1042,7 +1042,7 @@ li.CodeMirror-hint-active { background: var(--selected); color: var(--text); }
 .settings-modal.hidden { display: none; }
 .sm-backdrop { position: absolute; inset: 0; }
 .sm-card { position: relative; z-index: 1; display: flex; width: 100vw; height: 100vh; overflow: hidden; border: 0; border-radius: 0; box-shadow: none; background: var(--base); }
-.sm-nav { flex: none; width: 280px; min-height: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 0 12px 12px; display: flex; flex-direction: column; overflow: hidden; }
+.sm-nav { flex: none; width: clamp(170px, 26vw, 280px); min-height: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 0 12px 12px; display: flex; flex-direction: column; overflow: hidden; }
 .sm-search { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 11px; margin-bottom: 12px; background: var(--elevated2); border: 1px solid var(--border-ctrl); border-radius: var(--r-md); transition: border-color var(--dur-1) var(--ease-out); }
 .sm-search:focus-within { border-color: var(--border-strong); }
 .sm-search-ic { display: inline-flex; color: var(--dim); flex: none; }
@@ -1064,7 +1064,7 @@ li.CodeMirror-hint-active { background: var(--selected); color: var(--text); }
 .sm-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; background: transparent; color: var(--text3); border-radius: var(--r-sm); }
 .sm-close:hover { background: var(--hover); color: var(--text); }
 .sm-close:active { background: var(--pressed); }
-.sm-main { --sm-gutter: max(32px, calc((100% - 680px) / 2)); }
+.sm-main { --sm-gutter: max(clamp(14px, 3vw, 32px), calc((100% - 680px) / 2)); }
 /* 본문 = 가운데 한 줄 칼럼(최대 680) — 창이 넓어져도 줄이 늘어나 읽기 어려워지지 않는다. 스크롤바는 칼럼이 아니라 창 가장자리에 붙는다. */
 .sm-content { flex: 1; min-height: 0; overflow-y: auto; padding: 4px var(--sm-gutter) 48px; }
 .sm-section-title { margin: 0 0 4px; color: var(--text2); font-size: 13px; font-weight: 600; }
@@ -1655,7 +1655,8 @@ select.sett-select { min-width: 160px; max-width: 240px; height: 32px; padding-l
 /* 마크다운 — **채팅과 같은 렌더러**를 쓰므로 마크업도 채팅 클래스(.chat-h1/.chat-p/…)로 나온다.
    ⚠ 그래서 여기서 h1/p 태그를 겨냥하면 규칙이 통째로 죽는다(실측으로 잡은 함정).
    기존 채팅 스타일을 그대로 물려받고, 문서로 읽을 때 필요한 것만 키운다. */
-.ide-pv-md { max-width: 820px; color: var(--text2); font-size: 13px; line-height: 1.75; }
+/* 글 폭을 상자 자체에 걸지 않는다 — 스크롤 막대가 pane 가운데에 서고 오른쪽이 비었다(2026-12-02 실기). */
+.ide-pv-md { color: var(--text2); font-size: 13px; line-height: 1.75; }
 .ide-pv-md .chat-h1 { font-size: 20px; margin: 20px 0 10px; }
 .ide-pv-md .chat-h2 { font-size: 17px; margin: 18px 0 8px; }
 .ide-pv-md .chat-h3 { font-size: 15px; margin: 16px 0 6px; }
@@ -2926,7 +2927,7 @@ img.emu-img:not([src]) { visibility: hidden; }   /* canvas(라이브 영상)에�
 .tv-back:active { opacity: 1; }
 .tv-body { flex: 1; min-height: 0; display: flex; }
 .tv-list { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 10px 24px; }
-.tasks-view.tv-wide .tv-list { flex: none; width: 360px; border-right: 1px solid var(--border); }
+.tasks-view.tv-wide .tv-list { flex: none; width: clamp(220px, 38%, 360px); border-right: 1px solid var(--border); }
 .tv-detail { flex: 1; min-width: 0; overflow-y: auto; }
 /* 빈 상태 단일 패턴(.empty, §0.6 — 상단 1/3 지점) */
 .tv-detail-empty { padding: 18vh 16px 16px; text-align: center; color: var(--text2); font-size: 13px; font-weight: 500; }
@@ -3033,7 +3034,7 @@ img.emu-img:not([src]) { visibility: hidden; }   /* canvas(라이브 영상)에�
 .mono { font-family: var(--mono); }
 
 /* 시트(커밋·PR·머지·새 작업) — .wv-sheet 위에 폼만 얹는다 */
-.wv-sheet.tk-sheet { min-width: 420px; max-width: 560px; width: min(560px, calc(100vw - 48px)); padding: 20px 22px 18px; }
+.wv-sheet.tk-sheet { min-width: min(420px, calc(100vw - 48px)); max-width: 560px; width: min(560px, calc(100vw - 48px)); padding: 20px 22px 18px; }
 .tk-sheet .wv-sheet-title { padding: 0 0 16px; font-size: 15px; }
 .tk-form { display: flex; flex-direction: column; gap: 16px; padding: 0; }
 .tk-field { display: flex; flex-direction: column; gap: 7px; }
@@ -3084,7 +3085,7 @@ textarea.tk-input { resize: vertical; line-height: 1.5; padding: 10px 12px; }
 .wsg-child.pc-vm.active { background: var(--selected); color: var(--text); }
 .automations-view { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--base); outline: none; }
 .automations-view[hidden] { display: none; }
-.automations-view.tv-wide .tv-list { flex: none; width: 360px; border-right: 1px solid var(--border); }
+.automations-view.tv-wide .tv-list { flex: none; width: clamp(220px, 38%, 360px); border-right: 1px solid var(--border); }
 .au-awake, .pc-row .pc-awake { display: inline-flex; flex: none; color: var(--dim); margin-left: 6px; }
 .pc-row .pc-awake { margin-left: 0; }
 .au-pauseall { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text3); white-space: nowrap; margin-right: 4px; }
@@ -3386,7 +3387,7 @@ button.au-chip, .au-chip { border: none; font-family: inherit; flex: none; }
 .chat-mode-badge { margin-left: 8px; padding: 1px 6px; border-radius: var(--r-xs); background: var(--elevated2); color: var(--text3); font-size: 11px; font-weight: 400; }
 .chat-mode-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 .conv-plus-menu { min-width: 250px; }
-.conv-usage-pop { min-width: 300px; padding-bottom: 8px; }
+.conv-usage-pop { min-width: min(300px, calc(100% - 16px)); padding-bottom: 8px; }
 .conv-usage-pop .chat-status-row { padding: 4px 10px; }
 /* 추론 강도 슬라이더 */
 .conv-eff-pop { min-width: 280px; padding: 12px 14px 10px; gap: 8px; }
@@ -3563,7 +3564,7 @@ body.is-card-dragging, body.is-card-dragging * { cursor: grabbing !important; }
 /* ── 알림 채널 장소(channels-view.js) — 폰 ChannelsHost 와 같은 것. 심각도 색만 상태 신호로 쓴다. ── */
 .channels-view[hidden] { display: none; }
 .ch-body { flex: 1; min-height: 0; display: flex; }
-.ch-list { flex: none; width: 300px; overflow-y: auto; padding: 6px; border-right: 1px solid var(--border); }
+.ch-list { flex: none; width: clamp(180px, 34%, 300px); overflow-y: auto; padding: 6px; border-right: 1px solid var(--border); }
 .ch-narrow .ch-list { flex: 1; width: auto; border-right: none; }
 .ch-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: var(--r-md); background: transparent; color: var(--text); text-align: left; cursor: default; transition: background var(--dur-1) var(--ease-out); }
 .ch-row:hover { background: var(--hover); }
@@ -3862,8 +3863,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .channels-view.bots-view { flex: 1; display: flex; flex-direction: row; min-width: 0; min-height: 0; background: var(--base); outline: none; }
 .channels-view.bots-view[hidden] { display: none; }
 .bots-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.bots-panel { width: 340px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface); min-height: 0; }
-@media (max-width: 980px) { .bots-panel { width: 300px; } }
+.bots-panel { width: clamp(220px, 36%, 340px); flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface); min-height: 0; }
 .bots-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; color: var(--text3); }
 .bots-empty h2 { margin: 6px 0 0; font-size: 18px; color: var(--text); font-weight: 600; }
 .bots-empty p { margin: 0; max-width: 420px; font-size: 13px; line-height: 1.6; }
@@ -4036,13 +4036,12 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .bm-name::placeholder { color: var(--dim); }
 .bm-name.invalid { box-shadow: inset 0 -1px 0 var(--error); }
 .bm-purpose { resize: vertical; min-height: 54px; }
-.bm-pics { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--base); }
+.bm-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); justify-items: center; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--base); }
 .bm-pics button { padding: 2px; border: 2px solid transparent; border-radius: 50%; background: transparent; cursor: pointer; }
 .bm-pics button.on, .bm-pics button:hover { border-color: var(--text3); }
 .bm-pics .bav { --s: 36px !important; }
 .bm-lbl { display: block; margin-bottom: 5px; font-size: 11.5px; font-weight: 600; color: var(--text3); }
-.bm-runs-row { display: grid; grid-template-columns: 1.1fr 1.1fr .9fr; gap: 6px; }
-.bm-runs-row.two { grid-template-columns: 1fr 1fr; }
+.bm-runs-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px; }
 .bm-tpl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
 .bm-tpl em { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 8px; background: var(--elevated2); color: var(--text3); }
 .bm-more summary { cursor: pointer; font-size: 12px; color: var(--text3); margin-bottom: 6px; }
@@ -4496,7 +4495,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .au-ed-main { flex: 1; min-height: 0; display: flex; }
 .au-ed-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px; gap: 10px; } .au-ed-doc > textarea { flex: 1; resize: none; font-size: 13px; line-height: 1.6; padding: 12px; }
 .au-ed-tpls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.au-ed-side { width: 320px; flex: none; overflow: auto; border-left: 1px solid var(--border); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.au-ed-side { width: clamp(220px, 34%, 320px); flex: none; overflow: auto; border-left: 1px solid var(--border); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
 .au-next { font-size: 11.5px; color: var(--text3); margin-top: -8px; } .au-next.err, .au-err { color: var(--error); font-size: 12px; }
 .au-ed-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
 .cu-ic { flex: none; color: var(--text3); display: inline-flex; } .cu-badge { font-style: normal; font-size: 10.5px; padding: 1px 7px; margin-left: 6px; border-radius: 99px; border: 1px solid var(--border-ctrl); color: var(--text3); } .cu-badge.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
@@ -4561,7 +4560,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .mg-step { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--border); } .mg-step .sett-copy { flex: 1; } .mg-step.done .sett-label { color: var(--text3); }
 .mg-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: var(--base); } .mg-step.done .mg-check { background: var(--text2); border-color: var(--text2); }
 .upd-notes { white-space: pre-wrap; } .upd-notes:empty { display: none; }
-@media (max-width: 760px) { .sm-nav { width: 220px; } .mg-tr { grid-template-columns: 1fr 64px 64px 90px; } }
+@media (max-width: 760px) { .sm-nav { width: 220px; } .mg-tr { grid-template-columns: minmax(0, 1fr) 64px 64px 90px; } }
 
 /* ── 편집기(Monaco) ── */
 .ide-editor { position: relative; }
@@ -4709,3 +4708,74 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .ss-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .ss-detail, .ss-log { margin: 4px 0; padding: 8px; border-radius: var(--r-sm); background: var(--elevated2); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ss-log { max-height: 320px; overflow: auto; }
+
+/* ── 스크롤바(scrollbars.js) — 자리를 차지하지 않는다. 생기고 사라져도 안쪽 배치가 그대로다. ──
+   CodeMirror 5 는 네이티브 막대의 폭을 재서 쓰므로 뺀다. */
+*:not(.CodeMirror-vscrollbar):not(.CodeMirror-hscrollbar):not(.CodeMirror-scroll)::-webkit-scrollbar { width: 0; height: 0; }
+.sb-thumb {
+  position: fixed; z-index: 2147483000; border-radius: 999px; opacity: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--text) 34%, transparent); background-clip: padding-box; border: 1.5px solid transparent;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.sb-thumb.on { opacity: 1; }
+.sb-thumb.near, .sb-thumb.drag { pointer-events: auto; }
+.sb-thumb.near:hover, .sb-thumb.drag { background: color-mix(in srgb, var(--text) 55%, transparent); background-clip: padding-box; }
+
+/* ── 좁은 자리(반응형, 2026-12-02) ──
+   한글은 낱말 안에서 끊지 않는다("변/경" 처럼 한 글자씩 세로로 서던 것). 긴 주소·경로는 넘칠 때만 끊는다. */
+body { word-break: keep-all; overflow-wrap: break-word; }
+button svg { flex: none; }
+/* 문서 미리보기 — 오른쪽 위 단추(링크·원문) 자리를 첫 줄이 비켜 간다 */
+.ide-pv-body.ide-pv-md { padding: 14px 20px 28px; overflow-wrap: anywhere; }
+.ide-pv-body.ide-pv-md::before { content: ""; float: right; width: 72px; height: 28px; }
+.ide-pv-md pre { max-width: 100%; overflow-x: auto; }
+.ide-pv-md img { max-width: 100%; }
+/* 채팅 입력칸 도구줄 — 알약이 줄어들고, 더 좁으면 두 줄 */
+.chat-ctl { min-width: 0; }
+.chat-ctl > .chat-plus, .chat-ctl > .chat-send, .chat-ctl > .conv-mic { flex: none; }
+.conv-ctl-left, .conv-ctl-right, .conv-ctl-pills { flex: 0 1 auto; min-width: 0; }
+.conv-ctl-right { justify-content: flex-end; }
+.chat-ctl .chat-mode { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
+.chat-mode-label { min-width: 0; }
+.chat-mode-caret { flex: none; }
+.chat-ctl .conv-tool { flex: 0 1 auto; min-width: 26px; overflow: hidden; }
+.chat-ctl .conv-t-ring { flex: none; }
+.chat-ctl .conv-t-label { min-width: 0; }
+.chat-composer.narrow .chat-ctl:has(> .conv-ctl-left) { flex-wrap: wrap; row-gap: 6px; column-gap: 6px; }
+.chat-composer.narrow .conv-ctl-left { order: -2; flex: 1 1 calc(45% - 6px); }
+.chat-composer.narrow .conv-ctl-right { order: -1; flex: 1 1 calc(55% - 6px); margin-right: 0; }
+.chat-composer.narrow .conv-tool { padding: 0 5px; }
+.chat-mode-menu, .chat-pick, .chat-cmds, .conv-pop { max-width: calc(100% - 16px); }
+.chat-mode-row-label, .chat-mode-row-desc { white-space: normal; }
+.conv-plus-menu { min-width: min(250px, calc(100% - 16px)); }
+.conv-pick-menu.right { min-width: min(240px, calc(100% - 16px)); }
+/* 오른쪽 패널·봇 패널 탭 — 좁으면 고른 탭만 이름을 보인다(나머지는 아이콘 + 툴팁) */
+.git-tabs, .bp-tabs { container-type: inline-size; }
+.git-tab, .bp-tab { flex: none; white-space: nowrap; }
+.git-tab span { white-space: nowrap; }
+@container (max-width: 350px) {
+  .git-tab { padding: 0 7px; }
+  .git-tab:not(.on) > span:not(.git-tab-n) { display: none; }
+  .bp-tab { padding: 0 6px; }
+}
+.git-prlink { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-tools .git-ib, .git-prlink { flex-shrink: 1; } .git-tools .git-ib { flex: none; }
+.git-sec-t { min-width: 0; white-space: nowrap; overflow: hidden; } .git-sec-h { min-width: 0; }
+.cv-sel { flex: 0 1 auto; text-overflow: ellipsis; }
+.nt-foot { flex-wrap: wrap; } .nt-foot > * { min-width: 0; }
+/* 봇 */
+.bc-head { min-width: 0; } .bc-head > * { flex: none; } .bc-head b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-status, .bc-composer { width: calc(100% - clamp(16px, 5%, 40px)); }
+.bots-main { min-width: 0; overflow: hidden; }
+.bm-head > * { min-width: 0; }
+/* 창·시트·메뉴는 화면을 넘지 않는다 */
+.login-gate .lg-inner.wide, .quit-guard { max-width: calc(100vw - 32px); }
+.notif-panel { max-width: calc(100vw - 16px); }
+.ctx-menu { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+/* 설정 줄 — 단추가 많거나 좁으면 아래 줄로 */
+.sett-row, .ss-row, .pl-card, .ou-row { flex-wrap: wrap; row-gap: 8px; }
+.sett-row > .sett-copy, .pl-card .sett-copy { flex: 1 1 200px; min-width: 0; }
+.ss-main { flex: 1 1 180px; } .ss-acts { flex: 0 1 auto; }
+.ss-bar { align-items: center; flex-wrap: wrap; margin-top: 12px; } .ss-bar .tk-input { flex: 1 1 180px; min-width: 0; }
+.mg-bar { flex-wrap: wrap; } .mg-q { flex: 1 1 160px; }
+.mg-tr > *, .mg-mix > * { min-width: 0; }

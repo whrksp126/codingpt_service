@@ -136,6 +136,15 @@ async function sync() {
 function noteKnown(wsId, sid, item) { knownFor(wsId).set(sid, keyOf(item)); }
 function forgetKnown(wsId, sid) { knownFor(wsId).delete(sid); }
 
+// 파일 표면의 경로 — 공유 기록은 홈 기준이다(PC 의 표기). 예전 폰 앱은 작업 폴더 기준으로 올렸다 — 그대로 열면
+//  홈에서 찾다가 못 찾는다(2026-12-02 실기: 폰에서 연 파일이 PC 에서, PC 에서 연 파일이 폰에서 안 보임).
+export function idePathIn(root, p) {
+  const r = String(root || "").replace(/^\/+|\/+$/g, "");
+  const v = String(p || "");
+  if (!v || !r || v.startsWith("/") || /^[A-Za-z]:/.test(v) || v.startsWith(r + "/")) return v || null;
+  return r + "/" + v;
+}
+
 function tabFor(item) {
   const base = { kind: item.kind, tid: T.newPaneId(), sid: item.id };
   if (item.kind === "preview") return { ...base, url: item.url || null };
@@ -151,6 +160,7 @@ function tabFor(item) {
 export function reconcile(meta, w, items) {
   const touched = new Set();
   if (!w || !w.layout || !Array.isArray(items)) return touched;
+  items = items.map((s) => (s.kind === "ide" && s.openPath ? { ...s, openPath: idePathIn(meta && meta.localPath, s.openPath) } : s));
   const remote = new Map(items.map((s) => [s.id, s]));
   const local = surfacesOf(w.layout);
   const seen = new Set();
@@ -168,7 +178,13 @@ export function reconcile(meta, w, items) {
     //  더블링 방지 — 같은 sid 둘째는 유예 없이 닫는다(먼저 만난 것만 남긴다).
     const dup = localSeen.has(e.sid);
     if (!dup) localSeen.add(e.sid);
-    if (!dup && remote.has(e.sid)) { seen.add(e.sid); if (e.tab) delete e.tab.miss; else { const l = T.findLeaf(w.layout, e.leafId); if (l) delete l.miss; } continue; }
+    if (!dup && remote.has(e.sid)) {
+      seen.add(e.sid);
+      //  고치기 전에 잘못된 기준으로 저장된 탭 — 같은 파일을 가리키면 바른 경로로 바꾼다.
+      if (e.kind === "ide" && e.openPath && e.openPath !== remote.get(e.sid).openPath && idePathIn(meta && meta.localPath, e.openPath) === remote.get(e.sid).openPath) {
+        const h = e.tab || T.findLeaf(w.layout, e.leafId);
+        if (h) { h.openPath = remote.get(e.sid).openPath; touched.add(e.leafId); getPane(e.leafId)?.openFileHere?.(h.openPath); }
+      } if (e.tab) delete e.tab.miss; else { const l = T.findLeaf(w.layout, e.leafId); if (l) delete l.miss; } continue; }
     const holder = e.tab || T.findLeaf(w.layout, e.leafId);
     if (!holder) continue;
     if (!dup) {

@@ -271,33 +271,61 @@ async function remove(params) {
 }
 
 // ── 파일 감시(watch) ──
-// 앱이 현재 보고 있는 워크스페이스 루트 하나를 감시(단일 watcher). 새 watch 오면 이전 것 close.
-//  claude/터미널/다른 기기 IDE 등 어떤 경로로든 파일이 바뀌면 이벤트를 push → 앱이 목록/에디터 즉시 갱신.
-let watcher = null;
-let watchedRel = null;
+// 루트마다 감시자 하나. 같은 루트를 다시 등록하면 살아 있는 감시자를 그대로 쓴다 — 예전에는 파일 탭마다, 또
+//  60초마다 닫고 다시 열어서 그 사이에 바뀐 파일을 놓쳤고, 다른 루트를 등록하면 앞의 감시가 꺼졌다.
+//  앱은 60초마다 다시 등록하므로 3분 동안 등록이 없는 것은 닫는다. 최대 4개(오래된 것부터 닫는다).
+const WATCH_MAX = 4;
+const WATCH_TTL_MS = 180000;
+const watchers = new Map();   // 절대경로 → { w, rel, at, sink }
+let watchSweep = null;
+
+function closeWatch(abs) {
+  const e = watchers.get(abs);
+  if (!e) return;
+  watchers.delete(abs);
+  try { e.w.close(); } catch (_) { /* noop */ }
+}
 
 function startWatch(rel, onEvent) {
   const abs = safeResolve(rel || '');
-  stopWatch();
-  watchedRel = rel || '';
+  const had = watchers.get(abs);
+  if (had) { had.at = Date.now(); had.sink = onEvent; return { watched: had.rel }; }
+  while (watchers.size >= WATCH_MAX) {
+    let old = null;
+    for (const [k, e] of watchers) if (!old || e.at < old.at) old = { k, at: e.at };
+    closeWatch(old.k);
+  }
+  const entry = { w: null, rel: rel || '', at: Date.now(), sink: onEvent };
   // 루트 재귀(depth 12) — IDE 라이브 동기화: 하위 폴더의 열린 파일 변경도 잡는다.
   //  node_modules 등 무거운 디렉토리는 ignore 로 걸러 감시 비용을 제한.
-  watcher = chokidar.watch(abs, {
+  const heavy = /(^|[/\\])(node_modules|\.git|\.next|dist|build|out|coverage|\.cache|\.venv|venv|__pycache__|\.DS_Store)([/\\]|$)/;
+  entry.w = chokidar.watch(abs, {
     depth: 12,
     ignoreInitial: true,
     ignorePermissionErrors: true,
-    ignored: /(^|[/\\])(node_modules|\.git|\.next|dist|build|out|coverage|\.cache|\.venv|venv|__pycache__|\.DS_Store)([/\\]|$)/,
+    // 루트 아래만 본다 — 루트 자신의 경로에 build·out 이 들어 있으면 전부 걸러지던 것.
+    ignored: (p) => { const r = path.relative(abs, p); return !!r && heavy.test(r); },
     awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 50 },
   });
-  const emit = (event) => (p) => { try { onEvent({ event, path: relOf(p) }); } catch (_) { /* noop */ } };
-  watcher
+  const emit = (event) => (p) => { try { entry.sink({ event, path: relOf(p) }); } catch (_) { /* noop */ } };
+  entry.w
     .on('add', emit('add')).on('change', emit('change')).on('unlink', emit('unlink'))
-    .on('addDir', emit('addDir')).on('unlinkDir', emit('unlinkDir'));
-  return { watched: watchedRel };
+    .on('addDir', emit('addDir')).on('unlinkDir', emit('unlinkDir'))
+    .on('error', () => { /* 감시 실패 — 앱이 주기로 다시 읽는다 */ });
+  watchers.set(abs, entry);
+  if (!watchSweep) {
+    watchSweep = setInterval(() => {
+      const now = Date.now();
+      for (const [k, e] of [...watchers]) if (now - e.at > WATCH_TTL_MS) closeWatch(k);
+      if (!watchers.size) { clearInterval(watchSweep); watchSweep = null; }
+    }, 60000);
+    if (watchSweep.unref) watchSweep.unref();
+  }
+  return { watched: entry.rel };
 }
 
 function stopWatch() {
-  if (watcher) { try { watcher.close(); } catch (_) { /* noop */ } watcher = null; watchedRel = null; }
+  for (const k of [...watchers.keys()]) closeWatch(k);
 }
 
 /**

@@ -58,6 +58,12 @@ import { mountStatusBar } from "./status-bar.js";
 import { mountChannelsView, updateChannelsView } from "./channels-view.js";
 import { tt } from "./text/tasks.js";
 import * as i18n from './i18n/index.js';
+import { attachInputUndo } from './undo-history.js';
+import { installScrollbars } from './scrollbars.js';
+
+//  모든 글 입력칸의 ⌘Z — 화면마다 걸다 보니 빠진 칸(커밋 메시지·봇·설정…)이 있었다.
+attachInputUndo(document);
+installScrollbars();
 
 // ── 앱 종료 가드 — Rust 가 미저장 변경을 감지해 종료를 막고 cpt-quit-guard 를 보낸다. ──
 //  스펙(사용자 확정): 취소 / (저장 안 하고) 종료 2택. 저장은 탭의 ● 표시 + ⌘S(또는 자동저장 완료 대기).

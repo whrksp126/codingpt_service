@@ -30,6 +30,7 @@ import {
 } from "./chat-model.js";
 import { basename, isAbs, IS_WINDOWS } from "./path-utils.js";
 import { parseCodedError } from "./tasks-api.js";
+import { attachEditableUndo, revealCaret } from "./undo-history.js";
 import * as i18n from './i18n/index.js';
 
 // 살아있는 뷰 레지스트리 — WS push 를 chatId 로 배달하고, 승인 카드가 "이 화면이 이미 그 터미널을
@@ -173,6 +174,17 @@ export class ChatView {
     //  선택·실행취소·커서·IME 전부 브라우저 네이티브. 첨부 칩은 contenteditable=false 라
     //  커서 이동·백스페이스에 **한 덩어리**로 동작한다(TUI 의 [Image #N] 원자성과 동일한 감각).
     //  TUI 전달은 전송 시 한 번 — 데몬이 이미지 경로 조각을 따로 paste 해 [Image #N] 으로 변환한다.
+    {
+      //  좁으면 도구줄을 두 줄로(styles.css .narrow). 컨테이너 쿼리는 떠 있는 메뉴의 겹침 순서를 바꿔 쓰지 않는다.
+      const box = this.inputEl.closest(".chat-composer");
+      if (box && typeof ResizeObserver !== "undefined") {
+        this._narrowRo = new ResizeObserver((es) => { const w = es[0]?.contentRect?.width || 0; if (w) box.classList.toggle("narrow", w < 430); });
+        this._narrowRo.observe(box);
+      }
+    }
+    this._undo = attachEditableUndo(this.inputEl, { onApply: () => {
+      this._reconcileChips(); this._syncSlash(); this._syncComposer(); this.ctx.setDraft?.(this._ceText().slice(0, CHAT.DRAFT_MAX));
+    } });
     this.inputEl.addEventListener("keydown", (e) => {
       // 슬래시 팔레트가 떠 있으면 ↑↓/Enter/Tab 은 목록 조작이다(TUI 팝업과 같은 감각).
       //  Enter 는 **채워넣기**지 전송이 아니다 — 실행은 언제나 사용자가 한 번 더 눌러야 일어난다.
@@ -219,7 +231,7 @@ export class ChatView {
         const dir = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "backward" : "forward";
         const gran = e.key === "ArrowUp" || e.key === "ArrowDown" ? "line"
           : e.metaKey ? "lineboundary" : e.altKey ? "word" : "character";
-        try { sel.modify(e.shiftKey ? "extend" : "move", dir, gran); } catch (_) { /* noop */ }
+        try { sel.modify(e.shiftKey ? "extend" : "move", dir, gran); revealCaret(this.inputEl); } catch (_) { /* noop */ }
         return;
       }
       // WebKit 은 contenteditable=false 인라인 요소 앞뒤에서 Backspace/Delete 를 자주 무시한다
@@ -839,7 +851,7 @@ export class ChatView {
     let img = null;
     try { img = await api.clipboardImagePng(); } catch (_) { /* noop */ }
     if (img) { this.addAttachments([img]); return; }
-    if (txt) { try { document.execCommand("insertText", false, txt); } catch (_) { /* noop */ } }
+    if (txt) { try { this._undo?.seal(); document.execCommand("insertText", false, txt); this._undo?.seal(); revealCaret(this.inputEl); } catch (_) { /* noop */ } }
   }
 
   // ── contenteditable 컴포저 헬퍼 ──
@@ -862,13 +874,14 @@ export class ChatView {
 
   _ceClear() {
     if (this.inputEl) this.inputEl.innerHTML = "";
+    this._undo?.reset();
   }
 
   // 커서 위치에 텍스트 삽입 — execCommand 는 deprecated 지만 WebKit contenteditable 에서
   //  **네이티브 undo 스택을 유지하는 유일한 삽입 경로**라 의도적으로 쓴다.
   _ceInsertText(t) {
     if (!this.inputEl || !t) return;
-    try { this.inputEl.focus(); document.execCommand("insertText", false, t); } catch (_) { /* noop */ }
+    try { this.inputEl.focus(); this._undo?.seal(); document.execCommand("insertText", false, t); this._undo?.seal(); revealCaret(this.inputEl); } catch (_) { /* noop */ }
     this._syncComposer();
     this.ctx.setDraft?.(this._ceText().slice(0, CHAT.DRAFT_MAX));
   }
@@ -917,7 +930,10 @@ export class ChatView {
   _reconcileChips() {
     if (!this.inputEl) return;
     const present = new Set(Array.from(this.inputEl.querySelectorAll(".chat-chip")).map((c) => c.dataset.path));
-    this._attach = this._attach.filter((a) => present.has(a.path));
+    //  ⌘Z 로 칩이 되살아나면 첨부도 되살린다.
+    this._attachSeen ||= new Map();
+    for (const a of this._attach) this._attachSeen.set(a.path, a);
+    this._attach = [...present].map((p) => this._attachSeen.get(p)).filter(Boolean);
   }
 
   // 캐럿에 인접한 "칩 단위"(칩 + 우리가 넣은 뒤공백) — Backspace/Delete 원자 삭제의 근거.
@@ -2117,6 +2133,7 @@ export class ChatView {
   }
 
   dispose() {
+    this._narrowRo?.disconnect();
     this._disposed = true;
     this._stopPoll();
     this._clearScreenBurst();
