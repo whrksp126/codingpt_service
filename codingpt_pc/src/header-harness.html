@@ -45,6 +45,8 @@
         second: { id: 'pc', kind: 'terminal', tabs: [], active: 0 } } },
     focusId: 'pa', surfaces: [], ports: [],
   };
+  // `#w=360` = 헤더 폭만 좁혀 오른쪽 도구 줄 접기([⋯])를 본다(사이드바·오른쪽 패널이 열린 좁은 창 흉내).
+  const W = /w=(\d+)/.exec(location.hash); if (W) { const m = document.querySelector('.main'); m.style.width = W[1] + 'px'; m.style.overflow = 'hidden'; }
   wv.mountWorkspaceView(document.getElementById('wsRoot'));
   wv.updateWorkspaceView();
   window.__header = () => ({

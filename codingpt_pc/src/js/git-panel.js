@@ -303,7 +303,7 @@ function build() {
     tabs.append(b); return b;
   };
   ui.tabChanges = mkTab("changes", icons.gitBranch({ size: 14 }), t("변경"));
-  ui.tabChecks = mkTab("checks", icons.listTodo({ size: 14 }), t("체크"));
+  ui.tabChecks = mkTab("checks", icons.circleCheck({ size: 14 }), t("체크"));
   ui.tabVault = mkTab("vault", icons.history({ size: 14 }), t("보관함"));
   ui.tabNotes = mkTab("notes", icons.edit({ size: 14 }), t("메모"));
   tabs.append(el("span", "git-grow"), ui.refresh = iconBtn(icons.refresh({ size: 14 }), t("새로고침"), () => { void refresh(true); if (gitPanelTab() === "checks") void checksTick(cur, () => paint(), true); }), iconBtn(icons.x({ size: 14 }), t("닫기"), () => toggleGitPanel()));
@@ -329,12 +329,22 @@ function syncTab() {
   ui.refresh.style.display = tab === "vault" || tab === "notes" ? "none" : "";
   if (tab === "notes") { ui.changes.style.display = "none"; ui.checks.style.display = "none"; renderNotes(ui.wsNotes, cur.ws); return; }
   if (tab === "vault") { ui.changes.style.display = "none"; ui.checks.style.display = "none"; renderVault(ui.vault, cur.ws); return; }
-  const gate = gateView();
   ui.changes.style.display = tab === "checks" ? "none" : ""; ui.checks.style.display = tab === "checks" ? "" : "none";
+  const gate = tab === "checks" ? checksGate() || gateView() : gateView();
   if (gate) { const host = tab === "checks" ? ui.checks : ui.changes; ui.gated = true; host.innerHTML = ""; host.append(gate); return; }
   if (ui.gated) { ui.gated = false; build(); syncTab(); return; }
   if (tab === "checks") renderChecks(ui.checks, cur, { repaint: paint, refresh: () => refresh(true), showChanges: () => { LS.set(K.tab, "changes"); syncTab(); } });
   else { paintBranch(); paintNotes(); paintCards(); paintCommit(); paintLists(); paintHistory(); }
+}
+/** 체크 = 이 브랜치의 PR 에 걸린 CI·리뷰 결과. 저장소가 아니면 "변경" 과 같은 문구가 아니라 체크가 무엇이고
+ *  왜 볼 게 없는지를 말한다(2026-12-02: 둘이 같은 화면이라 "체크가 고장났다" 로 읽혔다). */
+function checksGate() {
+  const s = cur;
+  if (!(s.st && s.st.repo === false)) return null;
+  const d = el("div", "empty git-empty");
+  d.append(el("div", "empty-title", esc(t("볼 체크가 없어요"))));
+  d.append(el("div", "empty-desc", esc(t("체크는 이 브랜치의 PR 에 걸린 CI·리뷰 결과를 보여 줘요. 이 폴더는 git 저장소가 아니라 PR 이 없어요. 저장소인 하위 폴더를 워크스페이스로 열면 거기서 보여요."))));
+  return d;
 }
 function gateView() {
   const s = cur;

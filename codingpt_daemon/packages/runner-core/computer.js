@@ -37,6 +37,8 @@ function configure(o = {}) { inj = { ...inj, ...o }; return module.exports; }
 
 // ── 설정 ─────────────────────────────────────────────────────────────────────
 let st = null;
+/** 예약 실행이 쓸 수 있는 앱 범위 — 'all'(기본: 막힌 앱 빼고 전부) | 'list'(고른 앱만). */
+const scopeOf = (v) => (v && v.appScope === 'list' ? 'list' : 'all');
 const file = () => path.join(runtime.stateDir(), 'computer-use.json');
 function load() {
   if (!st) st = store.readJson(file(), { fallback: () => ({ enabled: false, stopped: false, apps: [], log: [] }), validate: (v) => v && Array.isArray(v.apps) && Array.isArray(v.log) });
@@ -200,7 +202,8 @@ function checkUnattended(ts, bundleId) {
   const run = inj.automationOf(ts);
   if (!run) return;
   if (!run.computer) throw coded('COMPUTER_UNATTENDED', '이 자동화에는 Computer Use 가 켜져 있지 않습니다');
-  if (bundleId && !load().apps.some((a) => a.id.toLowerCase() === String(bundleId).toLowerCase())) throw coded('COMPUTER_UNATTENDED', '이 앱은 예약 실행에서 쓸 앱 목록에 없습니다');
+  //  고른 앱만(appScope 'list') 일 때만 목록을 본다. 기본은 모든 앱(언제나 막히는 앱은 isBlocked 가 따로 막는다).
+  if (bundleId && scopeOf(load()) === 'list' && !load().apps.some((a) => a.id.toLowerCase() === String(bundleId).toLowerCase())) throw coded('COMPUTER_UNATTENDED', '이 앱은 예약 실행에서 쓸 앱 목록에 없습니다');
 }
 function shotFile(b64) {
   const dir = path.join(os.tmpdir(), 'cpt-computer-shots');
@@ -267,7 +270,7 @@ function activeNow() {
 // ── RPC ──────────────────────────────────────────────────────────────────────
 async function status(p) {
   load();
-  return { enabled: st.enabled, stopped: st.stopped, stoppedBy: st.stoppedBy || null, apps: st.apps, log: st.log.slice(0, p && p.log ? 100 : 10), active: activeNow(), running: !!h, permissions: p && p.permissions ? await permissions(p.force) : (perm.v || null) };
+  return { enabled: st.enabled, stopped: st.stopped, stoppedBy: st.stoppedBy || null, appScope: scopeOf(st), apps: st.apps, log: st.log.slice(0, p && p.log ? 100 : 10), active: activeNow(), running: !!h, permissions: p && p.permissions ? await permissions(p.force) : (perm.v || null) };
 }
 const HANDLERS = {
   'computer.status': (p) => status(p),
@@ -278,6 +281,7 @@ const HANDLERS = {
       st.enabled = p.enabled; st.stopped = false; st.stoppedBy = null;
       if (!p.enabled) halt();
     }
+    if (p.appScope === 'all' || p.appScope === 'list') st.appScope = p.appScope;
     if (Array.isArray(p.apps)) st.apps = p.apps.filter((a) => a && typeof a.id === 'string' && a.id && !isBlocked(a.id)).slice(0, 100).map((a) => ({ id: a.id.slice(0, 200), name: String(a.name || a.id).slice(0, 200) }));
     save('set'); return status({});
   },

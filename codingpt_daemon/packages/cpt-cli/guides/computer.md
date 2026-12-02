@@ -4,7 +4,7 @@
 
 Works only when the user turned **Computer Use** on for this PC. `cpt computer status` shows `enabled`, `stopped` and macOS permissions; you cannot turn it on yourself — on `COMPUTER_OFF`, `COMPUTER_STOPPED` or missing permissions, stop and tell the user where: CodingPT Settings > Computer Use. `COMPUTER_STOPPED` means the user pressed stop: do not retry.
 
-Blocked always: password managers, Keychain, System Settings, security prompts, terminals, CodingPT itself. In an automation run only the apps the user listed work (`COMPUTER_UNATTENDED`).
+Blocked always: password managers, Keychain, System Settings, security prompts, terminals, CodingPT itself. In an automation run the automation must have Computer Use turned on; if the user chose "selected apps only" in Settings, only those apps work (`COMPUTER_UNATTENDED` otherwise).
 
 Use this skill to drive a visible app window through `cpt computer`. Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task; use this skill only when a visible window needs GUI control those cannot reach. For web pages use `cpt browser` first.
 

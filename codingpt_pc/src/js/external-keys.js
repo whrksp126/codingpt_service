@@ -36,14 +36,14 @@ async function load(list) {
 
 export function renderExternalKeys(host) {
   host.innerHTML = `
-    <div class="sm-section-title">${t("외부 연동")}</div>
-    <div class="sm-section-note">${t("다른 서비스가 API 키로 이 PC 의 에이전트를 부릅니다. 키를 가진 쪽은 이 PC 에서 명령을 실행할 수 있으니 서버 측에만 보관하세요.")}
-      <a class="ext-docs" href="#">${t("연동 문서")}</a></div>
+    <p class="sm-sub">${t("다른 서비스가 API 키로 이 PC 의 에이전트를 부릅니다. 키를 가진 쪽은 이 PC 에서 명령을 실행할 수 있으니 서버 측에만 보관하세요.")}
+      <a class="ext-docs" href="#">${t("연동 문서")}</a></p>
+    <div class="sm-section-title">${t("새 키")}</div>
     <div class="sm-card2">
-      <div class="sett-row"><span class="sett-copy"><span class="sett-label">${t("키 이름")}</span></span><input class="sm-search-input ext-input ext-name" maxlength="60" placeholder="${esc(t("예: 내 쇼핑몰"))}"></div>
-      <div class="sett-row"><span class="sett-copy"><span class="sett-label">${t("허용 폴더")}</span><span class="sett-desc">${t("쉼표로 구분, 비우면 홈 폴더 전체")}</span></span><input class="sm-search-input ext-input ext-paths" placeholder="~/projects/my-app"></div>
+      <div class="sett-row"><span class="sett-copy"><span class="sett-label">${t("키 이름")}</span></span><input class="tk-input ext-input ext-name" maxlength="60" placeholder="${esc(t("예: 내 쇼핑몰"))}"></div>
+      <div class="sett-row"><span class="sett-copy"><span class="sett-label">${t("허용 폴더")}</span><span class="sett-desc">${t("쉼표로 구분, 비우면 홈 폴더 전체")}</span></span><input class="tk-input ext-input ext-paths" placeholder="~/projects/my-app"></div>
       <label class="sett-row sett-row-action"><span class="sett-copy"><span class="sett-label">${t("승인 없이 실행 허용")}</span><span class="sett-desc">${t("위험: 끄면 파일 수정·명령 실행마다 호출한 서비스나 CodingPT 에서 승인해야 합니다")}</span></span><input type="checkbox" class="tgl ext-bypass" /></label>
-      <div class="sett-row"><span></span><button class="sett-btn ext-create">${t("키 만들기")}</button></div>
+      <div class="sett-row ext-create-row"><button class="sett-btn ext-create">${t("키 만들기")}</button></div>
     </div>
     <div class="ext-secret" hidden></div>
     <div class="sm-section-title">${t("만든 키")}</div>

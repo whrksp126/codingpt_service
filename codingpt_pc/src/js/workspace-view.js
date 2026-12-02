@@ -20,7 +20,7 @@ import { confirmEmulatorClose } from "./emulator-close.js";
 import { noteClosed, takeClosed } from "./tab-extra.js";
 import { IdeView } from "./ide.js";
 import { makeRemoteFs } from "./remote-fs.js";
-import { mountGitPanel, syncGitPanel, toggleGitPanel, gitPanelOpen } from "./git-panel.js";
+import { mountGitPanel, syncGitPanel, toggleGitPanel, gitPanelOpen, gitPanelTab } from "./git-panel.js";
 import { mountDiffStage, diffStageOpen, closeDiffStage } from "./git-diff-view.js";
 
 // 간단 토스트(스냅샷 결과 등) — 화면 하단 중앙 2.8s. punch-through 로 프리뷰 위에 뜬다.
@@ -223,6 +223,8 @@ export function mountWorkspaceView(container) {
   mtDyn.className = "mt-dyn";
   mtDyn.setAttribute("data-tauri-drag-region", "");
   mainTop.append(mtDyn);
+  //  창 폭이 바뀌면 오른쪽 도구 줄을 다시 접는다(렌더 없이도).
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => fitMainTop()).observe(mtDyn);
   gridEl = document.createElement("div");
   gridEl.className = "ws-grid";
   // 메인 영역 = [파일 트리 패널] + [pane 그리드]. 트리는 헤더 [목록] 버튼이 연다(IDE 해체, 2026-10).
@@ -733,18 +735,7 @@ function renderMainTop(ws) {
     div.className = "mt-div";
     mtDyn.appendChild(div);
   }
-  // [목록] │ 이름 — 파일 트리 패널 토글(돋보기·+ 와 같은 pane-ctrl 모양).
-  if (ws) {
-    const treeBtn = document.createElement("button");
-    treeBtn.className = "pane-ctrl mt-tree-btn" + (treeOpen() ? " on" : "");
-    treeBtn.title = i18n.t('파일 트리');
-    treeBtn.dataset.cmd = "ws.fileTree";
-    treeBtn.innerHTML = icons.list({ size: 16, sw: 1.6 });
-    treeBtn.addEventListener("click", (ev) => { ev.stopPropagation(); toggleFileTree(); });
-    const tdiv = document.createElement("span");
-    tdiv.className = "mt-div";
-    mtDyn.append(treeBtn, tdiv);
-  }
+  // 파일 트리 토글은 2026-12-02 오른쪽 도구 줄로 옮겼다(사용자 확정: 제목 왼쪽엔 이름만).
   const name = document.createElement("span");
   name.className = "mt-name";
   name.textContent = (ws && S.wsDisplayName(ws)) || i18n.t('워크스페이스');
@@ -788,22 +779,64 @@ function renderMainTop(ws) {
     spacer.className = "mt-spacer";
     const adds = document.createElement("span");
     adds.className = "mt-adds";
-    // 검색(팔레트)은 사이드바 맨 위 한 곳 — 타이틀바 돋보기는 중복이라 뺐다(2026-11-30). 단축키는 그대로.
-    const addBtn = document.createElement("button");
-    addBtn.className = "pane-ctrl";
-    addBtn.title = i18n.t('추가');
-    addBtn.dataset.cmd = "ws.add";
-    addBtn.innerHTML = icons.plus({ size: 16, sw: 1.9 });     // cmux 의 plus 는 medium weight — 이웃(1.6)보다 살짝 굵다
-    addBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openAddMenu(addBtn); });
-    const gitBtn = document.createElement("button");
-    gitBtn.className = "pane-ctrl mt-tree-btn" + (gitPanelOpen() ? " on" : "");
-    gitBtn.title = i18n.t('Git 패널');
-    gitBtn.dataset.cmd = "git.changes";
-    gitBtn.innerHTML = icons.gitBranch({ size: 15, sw: 1.7 });
-    gitBtn.addEventListener("click", (ev) => { ev.stopPropagation(); toggleGitPanel(); });
-    adds.append(addBtn, gitBtn);
+    // 오른쪽 도구 줄 = [+][파일 트리][변경][체크][보관함][메모] (2026-12-02 사용자 확정).
+    //  넷(변경·체크·보관함·메모)은 오른쪽 패널의 각 화면을 바로 여닫는다 — 예전엔 Git 버튼 하나 안에
+    //  탭으로 모여 있어 "다른 기능이 Git 안에 숨어 있다" 로 읽혔다.
+    //  폭이 모자라면 **왼쪽 것부터** [⋯] 안으로 들어간다(fitMainTop). `data-cmd` 는 팔레트·단축키의 열쇠.
+    const panelOn = (tab) => gitPanelOpen() && gitPanelTab() === tab;
+    const tools = [
+      { id: "add", cmd: "ws.add", label: i18n.t("추가"), icon: icons.plus({ size: 16, sw: 1.9 }), on: false, run: (a) => openAddMenu(a) },
+      { id: "tree", cmd: "ws.fileTree", label: i18n.t("파일 트리"), icon: icons.folder({ size: 15, sw: 1.7 }), on: treeOpen(), run: () => toggleFileTree() },
+      { id: "changes", cmd: "git.changes", label: i18n.t("변경"), icon: icons.gitBranch({ size: 15, sw: 1.7 }), on: panelOn("changes"), run: () => toggleGitPanel("changes") },
+      { id: "checks", cmd: "git.checks", label: i18n.t("체크"), icon: icons.circleCheck({ size: 15, sw: 1.7 }), on: panelOn("checks"), run: () => toggleGitPanel("checks") },
+      { id: "vault", cmd: "git.vault", label: i18n.t("보관함"), icon: icons.history({ size: 15, sw: 1.7 }), on: panelOn("vault"), run: () => toggleGitPanel("vault") },
+      { id: "notes", cmd: "git.notes", label: i18n.t("메모"), icon: icons.edit({ size: 15, sw: 1.7 }), on: panelOn("notes"), run: () => toggleGitPanel("notes") },
+    ];
+    const more = document.createElement("button");
+    more.className = "pane-ctrl mt-more";
+    more.title = i18n.t("더 보기");
+    more.innerHTML = icons.ellipsis({ size: 16 });
+    adds.append(more);
+    for (const tl of tools) {
+      const b = document.createElement("button");
+      b.className = "pane-ctrl mt-tree-btn" + (tl.on ? " on" : "");
+      b.title = tl.label;
+      b.dataset.cmd = tl.cmd;
+      b.dataset.tool = tl.id;
+      b.innerHTML = tl.icon;
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); tl.run(b); });
+      adds.append(b);
+    }
+    more.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const hidden = tools.filter((tl) => adds.querySelector(`[data-tool="${tl.id}"]`)?.hidden);
+      const r = more.getBoundingClientRect();
+      import("./sidebar.js").then((m) => m.showPopupMenu(r.left, r.bottom + 4, hidden.map((tl) => ({
+        icon: tl.icon, label: tl.label + (tl.on ? " · " + i18n.t("열림") : ""), onClick: () => tl.run(more),
+      })))).catch(() => {});
+    });
     mtDyn.append(spacer, adds);
+    fitMainTop();
   }
+}
+
+// 오른쪽 도구 줄 접기 — 이름이 최소 폭(MIN_NAME)을 지키고 남는 폭에 들어가는 만큼만 보이고, 나머지는
+//  왼쪽 것부터 [⋯] 로 간다. 단추 폭은 실측(24px + 간격)이라 아이콘을 바꿔도 그대로 맞는다.
+const MIN_NAME = 96;
+function fitMainTop() {
+  const adds = mtDyn.querySelector(".mt-adds");
+  if (!adds) return;
+  const btns = [...adds.querySelectorAll("[data-tool]")];
+  const more = adds.querySelector(".mt-more");
+  btns.forEach((b) => { b.hidden = false; }); more.hidden = true;
+  const step = (btns[0]?.offsetWidth || 24) + (parseFloat(getComputedStyle(adds).columnGap) || 6);
+  let used = 0;
+  for (const c of mtDyn.children) if (c !== adds && !c.classList.contains("mt-spacer") && !c.classList.contains("mt-name")) used += c.offsetWidth + 8;
+  const avail = mtDyn.clientWidth - used - MIN_NAME;
+  if (btns.length * step <= avail) return;
+  const fit = Math.max(0, Math.floor(avail / step) - 1);   // [⋯] 한 칸
+  more.hidden = false;
+  btns.forEach((b, i) => { b.hidden = i < btns.length - fit; });
 }
 
 // "+" 메뉴 — 추가할 수 있는 표면 4종. 터미널·웹뷰는 곧바로 만들지 않고 **기존 드롭다운**으로

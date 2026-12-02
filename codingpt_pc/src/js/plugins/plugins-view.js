@@ -17,9 +17,13 @@ export function renderPlugins(root) {
   let gen = 0;
   const redraw = async (refresh) => {
     const my = ++gen; const h = scopeHost(); const mine = h != null && h === R.localHost();
+    //  다시 그리는 동안 높이를 붙잡고 끝나면 스크롤을 되돌린다 — 설치·켜기 한 번에 맨 위로 튀지 않게.
+    const sc = root.closest(".sm-content"); const top = sc ? sc.scrollTop : 0;
+    root.style.minHeight = root.offsetHeight ? root.offsetHeight + "px" : "";
+    const settle = () => { if (my !== gen) return; root.style.minHeight = ""; if (sc) sc.scrollTop = top; };
     root.innerHTML = ""; hostBar(root, () => void redraw());
     const body = el("div", "mg-body"); root.append(body);
-    if (hostHasPlugins(h) !== true) { body.append(el("div", "mg-empty", esc(t(hostHasPlugins(h) === false ? "그 PC 의 CodingPT 앱을 업데이트하면 쓸 수 있어요" : "이 PC 가 꺼져 있어요")))); return; }
+    if (hostHasPlugins(h) !== true) { body.append(el("div", "mg-empty", esc(t(hostHasPlugins(h) === false ? "그 PC 의 CodingPT 앱을 업데이트하면 쓸 수 있어요" : "이 PC 가 꺼져 있어요")))); settle(); return; }
     body.append(el("div", "mg-empty", esc(t("불러오는 중…"))));
     let c;
     try { c = await taskRpc("task.plugin.catalog", { refresh: !!refresh }, h); }
@@ -27,14 +31,14 @@ export function renderPlugins(root) {
       if (my !== gen) return;
       // 목록을 못 받아도 설치된 것은 다룬다.
       try { const l = await taskRpc("task.plugin.list", {}, h); c = { plugins: l.plugins.map((p) => ({ ...p, contributes: [], support: { ok: true }, preview: [], hash: p.hash, installed: { version: p.version, hash: p.hash, enabled: p.enabled, integrity: p.integrity } })), offline: failText(e) }; }
-      catch (e2) { if (my === gen) { body.innerHTML = ""; const d = el("div", "mg-empty", esc(failText(e2))); d.append(btn(t("다시 시도"), "small", () => void redraw(true))); body.append(d); } return; }
+      catch (e2) { if (my === gen) { body.innerHTML = ""; const d = el("div", "mg-empty", esc(failText(e2))); d.append(btn(t("다시 시도"), "small", () => void redraw(true))); body.append(d); settle(); } return; }
     }
     if (my !== gen || !root.isConnected) return;
     body.innerHTML = "";
     if (mine && R.framesResting()) { const n = el("div", "sett-hint pl-rest", esc(t("지난번에 화면 플러그인을 연 채 앱이 꺼져 이번에는 쉬게 했어요."))); n.append(btn(t("다시 쓰기"), "small", () => { R.wakeFrames(); void redraw(); })); body.append(n); }
     if (mine) { const look = el("div"); body.append(look); void drawLook(look, () => my === gen); }
     body.append(el("div", "sm-section-title", esc(t("플러그인 찾기"))));
-    const bar = el("div", "pl-bar"); const q = el("input", "sm-search-input pl-q"); q.placeholder = t("이름·확장자로 찾기"); q.value = query;
+    const bar = el("div", "pl-bar"); const q = el("input", "tk-input pl-q"); q.placeholder = t("이름·확장자로 찾기"); q.value = query;
     const seg = el("div", "mg-seg");
     for (const [k, l] of M.FILTERS) { const b = el("button", filter === k ? "on" : "", esc(t(l))); b.addEventListener("click", () => { filter = k; seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); draw(); }); seg.append(b); }
     bar.append(q, seg, btn(t("새로고침"), "small ghost", () => void redraw(true))); body.append(bar);
@@ -49,6 +53,7 @@ export function renderPlugins(root) {
       for (const p of rows) list.append(card(p, h, mine, redraw));
     };
     draw();
+    settle();
   };
   void redraw();
 }

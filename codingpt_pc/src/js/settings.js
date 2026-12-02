@@ -65,27 +65,29 @@ let scCleanup = null; // 단축키 화면의 키 가로채기 해제자(섹션 �
 //  ⚠ 아이콘은 항목마다 **다른 것**을 쓴다: 예전엔 sliders 가 일반·단축키 두 곳에, monitor 가
 //   화면·앱 정보 두 곳에 있었다(같은 그림 = 다른 뜻 → 사이드바에서 눈이 미끄러진다).
 const NAV = [
-  { key: "agents", label: "에이전트", group: "에이전트", icon: "terminal", keywords: "AI CLI Claude Codex Gemini Copilot Cursor OpenCode 설치 연결" },
+  // 2026-12-02 재정리(사용자 요청 "사이드바가 정리가 안 됐다"): 일반 → 에이전트 → 계정 및 기기 → 이 PC → 정보.
+  //  기본으로 여는 `모양` 이 맨 위 그룹에 오고, 아이콘은 전부 다르다(같은 그림이 두 곳이던 layers·list·globe 정리).
+  { key: "appearance", label: "모양", group: "일반", icon: "palette", keywords: "테마 다크 라이트 글꼴 폰트 터미널 스타일 언어 language locale 다국어 영어 english 日本語 中文 화면 편집" },
+  { key: "notifications", label: "알림", group: "일반", icon: "bell", keywords: "완료 승인 요청 데스크톱 권한 알림음" },
+  { key: "shortcuts", label: "단축키", group: "일반", icon: "keyboard", keywords: "키보드 keyboard shortcut 키 조합 팔레트 command palette 재바인딩 rebind" },
+  { key: "dictation", label: "받아쓰기", group: "일반", icon: "mic", keywords: "음성 마이크 dictation voice speech 말하기" },
+  { key: "plugins", label: "플러그인", group: "일반", icon: "layers", keywords: "plugin 테마 theme 문법 syntax 아이콘 편집기 확장 extension" },
+  { key: "agents", label: "에이전트", group: "에이전트", icon: "bot", keywords: "AI CLI Claude Codex Gemini Copilot Cursor OpenCode 설치 연결" },
   { key: "accounts", label: "AI 계정", group: "에이전트", icon: "user", keywords: "로그인 전환 account switch 구독 회사 개인" },
-  { key: "usage", label: "사용 통계", group: "에이전트", icon: "layers", keywords: "토큰 비용 token usage cost 모델 한도" },
   { key: "skills", label: "스킬", group: "에이전트", icon: "list", keywords: "skill SKILL.md 스킬 안내" },
   { key: "computer", label: "Computer Use", group: "에이전트", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
-  { key: "appearance", label: "모양", group: "화면", icon: "palette", keywords: "테마 다크 라이트 글꼴 폰트 터미널 스타일 언어 language locale 다국어 영어 english 日本語 中文 화면 편집" },
-  { key: "plugins", label: "플러그인", group: "화면", icon: "layers", keywords: "plugin 테마 theme 문법 syntax 아이콘 편집기 확장 extension" },
-  { key: "shortcuts", label: "단축키", group: "화면", icon: "keyboard", keywords: "키보드 keyboard shortcut 키 조합 팔레트 command palette 재바인딩 rebind" },
-  { key: "dictation", label: "받아쓰기", group: "화면", icon: "mic", keywords: "음성 마이크 dictation voice speech 말하기" },
-  { key: "notifications", label: "알림", group: "화면", icon: "bell", keywords: "완료 승인 요청 데스크톱 권한 알림음" },
+  { key: "usage", label: "사용 통계", group: "에이전트", icon: "zap", keywords: "토큰 비용 token usage cost 모델 한도" },
   { key: "connection", label: "계정", group: "계정 및 기기", icon: "verified", keywords: "프로필 닉네임 로그인 암호화 PC 기기 로그아웃 탈퇴" },
   { key: "mobile", label: "연결", group: "계정 및 기기", icon: "smartphone", keywords: "휴대폰 태블릿 모바일 Android iOS QR 인증 코드" },
-  { key: "supporter", label: "Supporter", group: "계정 및 기기", icon: "sun", keywords: "후원 구독 결제 플랜 관리 4900" },
   { key: "shares", label: "공유한 파일", group: "계정 및 기기", icon: "link", keywords: "링크 공유 아티팩트 artifact share HTML Markdown 거두기" },
-  { key: "ssh", label: "SSH 호스트", group: "PC", icon: "globe", keywords: "ssh 원격 서버 remote headless 헤드리스 리눅스 linux" },
-  { key: "cleanup", label: "정리·디스크", group: "PC", icon: "trash", keywords: "용량 worktree 작업 폴더 지우기 디스크 disk cleanup space" },
-  { key: "resources", label: "터미널 자원", group: "PC", icon: "list", keywords: "메모리 memory CPU 프로세스 세션" },
-  { key: "system", label: "시스템", group: "PC", icon: "monitor", keywords: "자동 실행 시작 로그인 권한 다운로드 데스크탑 문서 폴더 접근 깨어 있기" },
-  { key: "external", label: "외부 연동", group: "PC", icon: "globe", keywords: "API 키 key SDK MCP 다른 서비스 연동 integration" },
-  { key: "lab", label: "실험실", group: "PC", icon: "flask", keywords: "베타 beta 실험 experimental 미리보기 신기능" },
-  { key: "about", label: "앱 정보·업데이트", group: "PC", icon: "info", keywords: "버전 업데이트 되돌리기 이전 버전 rollback" },
+  { key: "supporter", label: "Supporter", group: "계정 및 기기", icon: "sun", keywords: "후원 구독 결제 플랜 관리 4900" },
+  { key: "system", label: "시스템", group: "이 PC", icon: "sliders", keywords: "자동 실행 시작 로그인 권한 다운로드 데스크탑 문서 폴더 접근 깨어 있기" },
+  { key: "ssh", label: "SSH 호스트", group: "이 PC", icon: "terminal", keywords: "ssh 원격 서버 remote headless 헤드리스 리눅스 linux" },
+  { key: "external", label: "외부 연동", group: "이 PC", icon: "plug", keywords: "API 키 key SDK MCP 다른 서비스 연동 integration" },
+  { key: "resources", label: "터미널 자원", group: "이 PC", icon: "monitor", keywords: "메모리 memory CPU 프로세스 세션" },
+  { key: "cleanup", label: "정리·디스크", group: "이 PC", icon: "trash", keywords: "용량 worktree 작업 폴더 지우기 디스크 disk cleanup space" },
+  { key: "lab", label: "실험실", group: "정보", icon: "flask", keywords: "베타 beta 실험 experimental 미리보기 신기능" },
+  { key: "about", label: "앱 정보·업데이트", group: "정보", icon: "info", keywords: "버전 업데이트 되돌리기 이전 버전 rollback" },
 ];
 /** 화면 안의 항목(검색용) — 제목은 그 화면에 실제로 보이는 글과 같아야 누르면 거기로 간다. */
 const ENTRIES = {
@@ -277,7 +279,9 @@ function renderSection(force) {
   //  예전엔 설정이 열려 있는 동안 모든 emit(에이전트 상태 push·리컨실러 등)이 섹션 innerHTML 을
   //  통째로 재생성했다 — 열어 둔 드롭다운이 닫히고, 입력 중이던 코드가 지워지고, document 클릭
   //  리스너가 누적됐다. 라이브 값이 필요한 섹션(connection/mobile/기본)은 각자 가드가 있다.
-  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer", "accounts", "usage", "cleanup", "resources", "guide"];
+  //  ★ 2026-12-02: 플러그인·스킬·공유·SSH·받아쓰기도 여기에 — 빠져 있어서 emit 마다 통째로 다시 그려
+  //   스크롤이 맨 위로 튀고 검색 칸이 비워졌다(사용자 실기 보고). 다섯 다 스스로 다시 그린다(hostBar·draw).
+  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer", "accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"];
   if (!force && (BUILD_ONCE.includes(section) || section.startsWith("repo:")) && contentEl.dataset.sec === section) return;
   contentEl.dataset.sec = section;
   if (section === "connection") {

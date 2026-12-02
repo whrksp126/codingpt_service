@@ -49,7 +49,10 @@ test('Computer Use: 켜기는 사람만, 조작은 터미널만, 차단 앱·예
   await h('computer.set', { enabled: true, confirm: true }, { via: 'relay' });
   await act('Notes'); await assert.rejects(act('iTerm'), { code: 'app_blocked' });
   auto = { computer: false }; await assert.rejects(act('Notes'), { code: 'COMPUTER_UNATTENDED' });
-  auto = { computer: true }; await assert.rejects(act('Notes'), { code: 'COMPUTER_UNATTENDED' });
+  auto = { computer: true }; await act('Notes');          // 기본 = 모든 앱
+  assert.equal((await h('computer.status', {}, { via: 'local' })).appScope, 'all');
+  await h('computer.set', { appScope: 'list' }, { via: 'local' });
+  await assert.rejects(act('Notes'), { code: 'COMPUTER_UNATTENDED' });
   await h('computer.set', { apps: [{ id: 'com.apple.Notes', name: 'Notes' }, { id: 'com.apple.Terminal' }] }, { via: 'local' });
   assert.equal((await h('computer.status', {}, { via: 'local' })).apps.length, 1);
   await act('Notes');

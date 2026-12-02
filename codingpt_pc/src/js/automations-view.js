@@ -155,7 +155,7 @@ function cuNote(a) {
   if (!c) return "";
   const why = !c.enabled ? t("이 PC 의 Computer Use 가 꺼져 있어서 이 자동화의 화면 조작은 거절돼요.")
     : c.stopped ? t("Computer Use 가 멈춰 있어요.")
-    : !(c.apps || []).length ? t("'예약 실행에서 쓸 앱' 이 비어 있어서 예약 실행의 화면 조작은 거절돼요.") : "";
+    : c.appScope === "list" && !(c.apps || []).length ? t("'고른 앱만' 인데 고른 앱이 없어서 예약 실행의 화면 조작은 거절돼요.") : "";
   return why ? `<div class="au-note">${esc(why)} <button class="tv-btn ghost" data-act="cu">${esc(t("Computer Use 설정"))}</button></div>` : "";
 }
 function detailHtml(d) {
@@ -253,7 +253,7 @@ export function openEditor(a, tpl) {
       f("놓친 실행을 따라잡는 시간", `<select class="tk-input" data-k="graceMin">${opt([...(M.GRACE.some(([v]) => v === Number(d.graceMin)) ? [] : [[d.graceMin, t("{n}분", { n: d.graceMin })]]), ...M.GRACE.map(([v, n]) => [v, t(n)])], d.graceMin)}</select>`) +
       f("먼저 돌릴 검사 명령(실패하면 건너뜀)", `<textarea class="tk-input au-mono" rows="2" data-k="precheck" spellcheck="false">${esc(d.precheck)}</textarea>`) +
       (d.precheck.trim() ? f("검사 제한 시간(초)", `<input class="tk-input" type="number" min="5" max="600" data-k="precheckSec" value="${esc(d.precheckSec)}">`) : "") +
-      (comp ? `<label class="tk-check"><input type="checkbox" data-k="computer"${d.computer ? " checked" : ""}> ${esc(t("이 자동화에서 Computer Use 허용"))}</label><div class="au-dim">${esc(t("설정의 '예약 실행에서 쓸 앱' 에 있는 앱만 조작해요."))}</div>` : "");
+      (comp ? `<label class="tk-check"><input type="checkbox" data-k="computer"${d.computer ? " checked" : ""}> ${esc(t("이 자동화에서 Computer Use 허용"))}</label><div class="au-dim">${esc(t("어떤 앱을 쓸지는 설정 > Computer Use 의 '예약 실행에서 쓸 앱' 을 따라요(기본: 모든 앱)."))}</div>` : "");
     preview();
   }
   box.innerHTML = `<div class="is-sh-head"><input class="tk-input au-ed-name" data-k="name" placeholder="${esc(t("자동화 이름"))}" value="${esc(d.name)}"><button class="ic-btn" data-x="close" title="${esc(t("닫기"))}">${icons.x({ size: 14 })}</button></div>` +

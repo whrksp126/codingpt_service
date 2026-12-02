@@ -110,12 +110,18 @@ function paint(s) { if (!s.pill) return; s.pill.classList.toggle("ready", s.read
 
 /** 설정 > 받아쓰기. */
 export function renderDictation(host) {
+  //  설정의 다른 화면과 같은 문법(sett-row · sett-label/desc · 아래 안내 note) — 2026-12-02 정리.
   host.innerHTML = "";
-  const row = el("label", "sett-row"); const tx = el("span", "", "<b></b><small style='display:block;color:var(--text3)'></small>"); tx.querySelector("b").textContent = t("받아쓰기"); tx.querySelector("small").textContent = t("말한 글을 지금 초점이 있는 곳에 넣습니다. 끄면 채팅의 마이크도 켜지지 않아요.");
+  const card = el("div", "sm-card2");
+  const row = el("label", "sett-row");
+  const copy = el("span", "sett-copy");
+  const lb = el("span", "sett-label"); lb.textContent = t("받아쓰기");
+  const ds = el("span", "sett-desc"); ds.textContent = t("말한 글을 지금 초점이 있는 곳에 넣습니다. 끄면 채팅의 마이크도 켜지지 않아요.");
+  copy.append(lb, ds);
   const c = el("input", "tgl"); c.type = "checkbox"; c.checked = dictationAllowed();
   c.onchange = async () => { if (c.checked) c.checked = await ensureDictationConsent(); else setDictationAllowed(false); };
-  row.style.cssText = "display:flex;justify-content:space-between;gap:16px;align-items:center"; row.append(tx, c);
-  const ul = el("div", "gd-sub"); ul.style.marginTop = "12px";
-  for (const x of [t("단축키는 설정 > 단축키의 '받아쓰기' 에서 바꿀 수 있어요."), t("듣는 동안 화면 아래에 늘 표시되고, Esc 나 [취소] 로 바로 끕니다. 60초 조용하거나 5분이 지나거나 창을 가리면 스스로 꺼져요."), t("터미널에는 글만 넣고 Enter 는 치지 않습니다."), t("CodingPT 는 녹음을 저장하거나 서버로 보내지 않습니다.")]) { const p = el("div"); p.textContent = "· " + x; ul.append(p); }
-  host.append(row, ul);
+  row.append(copy, c); card.append(row);
+  const ul = el("ul", "sm-section-note sm-bullets");
+  for (const x of [t("단축키는 설정 > 단축키의 '받아쓰기' 에서 바꿀 수 있어요."), t("듣는 동안 화면 아래에 늘 표시되고, Esc 나 [취소] 로 바로 끕니다. 60초 조용하거나 5분이 지나거나 창을 가리면 스스로 꺼져요."), t("터미널에는 글만 넣고 Enter 는 치지 않습니다."), t("CodingPT 는 녹음을 저장하거나 서버로 보내지 않습니다.")]) { const li = el("li"); li.textContent = x; ul.append(li); }
+  host.append(card, ul);
 }

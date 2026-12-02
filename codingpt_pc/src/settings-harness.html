@@ -16,7 +16,7 @@
   // Tauri 브리지 스텁 — 설정 화면이 부르는 것만 최소로 답한다.
   const ANSWERS = {
     'plugin:autostart|is_enabled': true,
-    daemon_status: { paired: true, running: true, device_name: '이 Mac', server: 'https://codingpt-back.ghmate.com' },
+    daemon_status: { paired: true, running: true, deviceId: 11, device_name: '이 Mac', server: 'https://codingpt-back.ghmate.com' },
     app_version: '0.1.236',
   };
   window.__TAURI__ = {
@@ -26,6 +26,16 @@
         supported: true, keepAwake: true, lidClosed: !location.hash.includes('nosetup'), setup: location.hash.includes('nosetup') ? 'none' : 'done',
         setupError: null, active: true, reasons: ['task:t_1', 'task:t_2'], layers: { caffeinate: true, disableSleep: !location.hash.includes('battery') },
         power: location.hash.includes('battery') ? 'battery' : 'ac', lidBlocked: location.hash.includes('battery') ? 'battery' : null, lastError: null };
+      // Computer Use 화면 — `#Computer Use` 로 연다. 쓸 앱 범위는 하네스 안 변수로 토글된다(computer.set).
+      if (cmd === 'auto_local' && args.cmd === 'computer.status') return { enabled: true, stopped: false, appScope: window.__cuScope || (location.search.includes('list') ? 'list' : 'all'), apps: window.__cuApps || [], log: [], active: null, permissions: { accessibility: 'granted', screenshots: 'granted' } };
+      if (cmd === 'auto_local' && args.cmd === 'computer.set') { if (args.args && args.args.appScope) window.__cuScope = args.args.appScope; if (args.args && args.args.apps) window.__cuApps = args.args.apps; return {}; }
+      if (cmd === 'auto_local' && args.cmd === 'computer.apps') return { apps: [{ id: 'com.apple.calculator', name: 'Calculator' }, { id: 'com.apple.Notes', name: 'Notes' }] };
+      // `?fx` = 실제 데몬에서 떠 둔 읽기 응답(__fx.json, 커밋하지 않는다)으로 데이터가 있는 화면을 본다.
+      if (location.search.includes('fx')) {
+        window.__fxData = window.__fxData || await fetch('__fx.json').then((r) => r.json()).catch(() => ({}));
+        if (cmd === 'back_api_async' && args.path === '/api/daemon/status') return { data: { runners: [{ deviceId: 11, caps: ['task.v1', 'plugin.v1', 'manage.v1', 'ssh.v1', 'notes.v1', 'start.v1', 'git.v1', 'computer.v1', 'auto.v1'] }] } };
+        if (cmd === 'task_local' && args.cmd in window.__fxData) return window.__fxData[args.cmd];
+      }
       return cmd in ANSWERS ? ANSWERS[cmd] : {};
     } },
     event: { listen: async () => () => {} },
@@ -37,6 +47,7 @@
   S.state.me = { nickname: '테스트', email: 'test@codingpt.app' };
   S.state.daemon = ANSWERS.daemon_status;
   S.state.devices = [];
+  if (location.search.includes('fx')) await (await import('./js/tasks-api.js')).refreshHostCaps();
   mountSettings(document.getElementById('settingsRoot'));
   S.state.view = 'settings';
   updateSettings();
