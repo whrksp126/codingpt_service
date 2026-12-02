@@ -5,7 +5,7 @@
  *  · 호스트 키: 처음이거나 바뀌었으면 지문을 보여 주고, 사용자가 본 그 지문일 때만 known_hosts 에 넣는다.
  *  · 설치: 원격(Linux)의 ~/.codingpt-server 안에만. sudo 를 쓰지 않는다. 무엇을 하는지 plan 으로 먼저 보여 주고 planId 가 같을 때만 한다.
  *    macOS 원격에는 설치하지 않는다(PC 앱 몫 — 이 Mac 에 데몬이 둘 뜨는 일도 이걸로 막는다).
- *  · 구조 참고: Orca(MIT) src/main/ssh/{host-keys,targets}.
+ *  · 구조 참고: 참고 앱(MIT) src/main/ssh/{host-keys,targets}.
  */
 const fs = require('fs');
 const os = require('os');

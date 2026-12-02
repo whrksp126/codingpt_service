@@ -1,5 +1,5 @@
 // agent-glyph.js — 에이전트 상태 표식 한 벌(사이드바 에이전트 행 · pane 탭이 같이 쓴다).
-//  Orca 의 AgentStateDot 어휘를 그대로 옮겼다(2026-10-06): 누가(에이전트 로고)와 지금 어떤 상태인가(이 표식)를
+//  참고 앱의 AgentStateDot 어휘를 그대로 옮겼다(2026-10-06): 누가(에이전트 로고)와 지금 어떤 상태인가(이 표식)를
 //  두 개의 글리프로 나눈다. 일하는 중 = 도는 고리, 끝 = 체크, 답이 필요 = 말풍선 물음표, 근거 없음 = 점선 고리,
 //  막힘·실패 = 빨간 점, 사용자가 멈춤 = 흐린 점, 한가함 = 회색 점. 색은 상태 신호에만 쓴다.
 const SVG = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;

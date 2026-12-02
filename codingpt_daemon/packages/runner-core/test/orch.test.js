@@ -75,7 +75,7 @@ test('worker-start: 묶음을 알아서 만들고, 새 터미널에서 명세 �
   assert.strictEqual(l.index, w.tid);
   assert.strictEqual(l.fresh, true);
   const file = orch._internals.promptFile(w.dispatchId);
-  assert.equal(l.args[0], '--dangerously-skip-permissions', '워커는 권한 확인 생략 옵션으로 뜬다(Orca 기본값)');
+  assert.equal(l.args[0], '--dangerously-skip-permissions', '워커는 권한 확인 생략 옵션으로 뜬다(참고 앱 기본값)');
   assert.ok(l.args[l.args.length - 1].includes(file), '프롬프트는 파일 치환으로 넘긴다');
   const prompt = fs.readFileSync(file, 'utf8');
   assert.ok(prompt.includes(`cpt orch done --dispatch ${w.dispatchId}`));
@@ -365,7 +365,7 @@ test('워크스페이스 메모 · 묶음 닫기 · 재기동 뒤 복원 · 조�
   await rejects(call('orch.check'), 'NO_RUN');
 });
 
-test('워커 권한 — 기본은 확인 생략 인자(Orca 기본값), orch.workerPermissions="ask" 면 붙이지 않는다', () => {
+test('워커 권한 — 기본은 확인 생략 인자(참고 앱 기본값), orch.workerPermissions="ask" 면 붙이지 않는다', () => {
   const orch = require('../orch');
   orch.configure({ config: () => ({}) });
   assert.deepEqual(orch.permissionArgs('claude'), ['--dangerously-skip-permissions']);

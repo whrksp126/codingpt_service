@@ -1,11 +1,11 @@
 /**
  * serve-sim 세션 — **iOS 시뮬레이터의 라이브 화면과 조작**.
  *
- * 왜 idb 가 아닌가(2026-08-06 조사, Orca 소스 대조):
+ * 왜 idb 가 아닌가(2026-08-06 조사, 참고 앱 소스 대조):
  *  · `simctl` 에는 입력 주입이 아예 없다. `idb` 는 되지만 **탭 한 번마다 파이썬 CLI 를 띄우고**
  *    companion 을 붙잡아 왕복이 수백 ms 다. 화면은 별도로 `simctl io screenshot` 을 폴링해야 했다.
  *  · `serve-sim`(npm, Apache-2.0)은 Swift 헬퍼가 시뮬레이터 프레임버퍼를 직접 잡아
- *    **H.264 스트림 + 상시 열린 WebSocket HID 채널**로 연다. Orca 가 쓰는 것과 같은 물건이다.
+ *    **H.264 스트림 + 상시 열린 WebSocket HID 채널**로 연다. 참고 앱이 쓰는 것과 같은 물건이다.
  *
  *  실측(iPhone 16 Pro, 이 Mac): MJPEG 40.8fps/1206x2622 였고 H.264 는 격한 스크롤 중 379KB/s —
  *  우리 안드로이드(scrcpy) 스트림과 같은 급이라 릴레이·LAN·WebRTC 어디로도 보낼 수 있다.
@@ -211,7 +211,7 @@ class ServeSimSession {
     await reapStrays(entry, this.opts.udid);
     this.port = await freePort();
     this.baseUrl = `http://127.0.0.1:${this.port}/helper/${this.opts.udid}`;
-    //  ★ `--detach` 를 쓰지 않는다. 그러면 헬퍼가 우리 손을 떠나고, 같은 기계의 다른 앱(예: Orca)이
+    //  ★ `--detach` 를 쓰지 않는다. 그러면 헬퍼가 우리 손을 떠나고, 같은 기계의 다른 앱(예: 참고 앱)이
     //   띄워 둔 **구버전 서버에 얹혀 붙는 일**이 생긴다(조사 중 실제로 겪었다 — 터치가 조용히 무시됐다).
     //   우리가 고른 포트로 우리 자식으로 띄우면 버전도 수명도 우리가 안다.
     this.child = cp.spawn(process.execPath, [entry, '--no-preview', '-q', '--port', String(this.port), this.opts.udid], {
@@ -461,7 +461,7 @@ class ServeSimSession {
  *  **다음 기동 때** 치운다.
  *
  * ⚠ 조건이 **둘 다** 맞아야 죽인다: 우리 entry 경로 + 같은 udid. 그래야 같은 기계의 다른 앱
- *  (예: Orca 가 자기 런타임으로 띄운 serve-sim)을 절대 건드리지 않는다.
+ *  (예: 참고 앱이 자기 런타임으로 띄운 serve-sim)을 절대 건드리지 않는다.
  */
 /**
  * `ps -o pid=,command=` 한 줄을 보고 **죽여도 되는 유령인지** 판정한다.

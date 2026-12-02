@@ -10,7 +10,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const b64 = (s) => { const u = new TextEncoder().encode(s); let b = ""; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(b); };
 export const svgUri = (s) => "data:image/svg+xml;base64," + b64(s);
 
-/** 그림 보기 — 처음에는 창에 맞춤. ⌘/⌃+휠·핀치로 확대, 끌어서 이동, 두 번 눌러 맞춤 ↔ 실제 크기(Orca ImageViewer). */
+/** 그림 보기 — 처음에는 창에 맞춤. ⌘/⌃+휠·핀치로 확대, 끌어서 이동, 두 번 눌러 맞춤 ↔ 실제 크기(참고 앱 ImageViewer). */
 export function zoomImage(src, { small = false } = {}) {
   const box = el("div", "pvz" + (small ? " small" : "")); const stage = el("div", "pvz-stage"); const img = el("img", "pvz-img"); img.draggable = false;
   const bar = el("div", "pvz-bar"); const info = el("span", "pvz-info");

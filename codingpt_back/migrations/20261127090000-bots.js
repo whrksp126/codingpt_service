@@ -1,6 +1,6 @@
 'use strict';
 
-// 봇(2026-11-27) — 알림 채널을 Orca Bots 식 "상주 담당 에이전트" 로 넓힌다.
+// 봇(2026-11-27) — 알림 채널을 참고 앱 Bots 식 "상주 담당 에이전트" 로 넓힌다.
 //  alert_channel 이 곧 봇이다(테이블 이름은 그대로 — 웹훅 URL·기존 방을 깨지 않는다).
 //  · soul/memory   : 봇의 성격·일하는 방식, 오래 기억할 것(봇이 답 안의 표식으로 고친다)
 //  · webhook_secret: GitHub/Linear/Sentry/Vercel 서명 검증용(선택)

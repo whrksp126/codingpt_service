@@ -1,4 +1,4 @@
-// git-panel.js — 오른쪽 Git 패널(변경 · 체크). 배치·순서는 Orca 의 right-sidebar/source-control 을 따른다(MIT, stablyai/orca).
+// git-panel.js — 오른쪽 Git 패널(변경 · 체크). 배치·순서는 참고 앱의 right-sidebar/source-control 을 따른다(MIT).
 //  위에서 아래로: 탭 → 도구 줄(거르기·⋯) → 브랜치 줄 → 메모 선반 → [충돌/진행 카드 → 커밋 칸 → 충돌·변경·스테이지 → 이 브랜치의 커밋] → 커밋 기록.
 //  상태의 정본은 데몬(git-repo.js)이다 — 여기는 보이는 동안 물어보고(rev 로 바뀐 때만 받는다) 그린다.
 import { activeWs, isThisHost } from "./state.js";

@@ -83,7 +83,7 @@ export function buildUserRow({ key, text, status, code, slash, clientId, files }
   bubble.className = "chat-msg chat-msg-user" + (slash ? " slash" : "");
   const body = String(text || "");
   bubble.innerHTML = slash ? `<span class="chat-slash">${escapeHtml(body)}</span>` : userTextHtml(body);
-  // 긴 말은 접는다(Orca UserMessageFold: 176px 로 자르고 아래를 흐린다).
+  // 긴 말은 접는다(참고 앱 UserMessageFold: 176px 로 자르고 아래를 흐린다).
   if (!slash && userFolds(body)) {
     const clip = document.createElement("div");
     clip.className = "conv-fold";
@@ -495,7 +495,7 @@ export function buildAgentRow(r, open) {
   return row;
 }
 
-/** 턴이 바꾼 파일 — "파일 n개 변경 +a −d", 줄을 누르면 편집기로(Orca TurnDiffRollup). */
+/** 턴이 바꾼 파일 — "파일 n개 변경 +a −d", 줄을 누르면 편집기로(참고 앱 TurnDiffRollup). */
 export function buildTurnDiffRow(r) {
   const d = r.diff;
   const row = document.createElement("div");

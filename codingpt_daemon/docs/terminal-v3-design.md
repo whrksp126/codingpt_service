@@ -1,6 +1,6 @@
 # 터미널 v3 — 한 격자, 한 소유자, 한 구현
 
-작성 2026-09-05. 근거 조사: `~/other/project/_ref/*`(Orca·Herdr·cmux·tmux·Zellij·wezterm·mosh·ET·shpool·sshx·ttyd·VibeTunnel·Happy·Blink 최신 소스) + 보고서 "같은 터미널, 다른 화면".
+작성 2026-09-05. 근거 조사: `~/other/project/_ref/*`(참고 앱·Herdr·cmux·tmux·Zellij·wezterm·mosh·ET·shpool·sshx·ttyd·VibeTunnel·Happy·Blink 최신 소스) + 보고서 "같은 터미널, 다른 화면".
 
 ## 0. 왜 갈아엎나
 
@@ -8,7 +8,7 @@
 
 - tmux `window-size latest` = "마지막에 키/resize/attach 한 클라이언트가 크기를 정한다"(tmux `server-client.c:1356-1368`). PC 와 폰이 번갈아 만지면 PTY 가 179↔48 을 오가며 TUI 가 재배치된다. 그걸 막으려 얹은 15초 controller lease 는 데몬(JS)과 PC(Rust)가 따로 구현해 owner 규칙이 어긋났고(PC 는 `"pc"` 하드코딩), 크기 결정이 4곳, 과거 페이징·스냅샷이 각 3벌, 그 부작용을 40/80/600/1200ms 타이머로 덮는 상태.
 - tmux 가 **tty 클라이언트에게 보내는 재도장**(줄 단위 EL + attach 시 `CSR+INDN sy+1`, `tty.c:357-370`)을 그대로 xterm.js 에 먹였기 때문에 클라이언트 스크롤백에 잔재가 쌓였다. tmux 는 화면 렌더러지 상태 동기화기가 아니다.
-- 조사한 25개 제품 중 "기기마다 자기 크기로 같은 TUI 를 동시에 최적 배치"는 0개. 진지한 제품(Herdr·Zellij·Orca)은 전부 **크기 소유자 1명 + 나머지는 그 격자를 축소/크롭해 보는 뷰어 + 가져오기**로 수렴했다.
+- 조사한 25개 제품 중 "기기마다 자기 크기로 같은 TUI 를 동시에 최적 배치"는 0개. 진지한 제품(Herdr·Zellij·참고 앱)은 전부 **크기 소유자 1명 + 나머지는 그 격자를 축소/크롭해 보는 뷰어 + 가져오기**로 수렴했다.
 
 ## 1. 결정
 
@@ -60,7 +60,7 @@ seq 는 OUTPUT 에만 단조 증가하며 **한 세대(epoch) 안에서만** 유
 - `HISTORY_PAGE`(opcode 5)·`history{before,limit}` 는 와이어에 남아 있다 — 구버전 클라이언트 호환용이며 새 뷰어는 쓰지 않는다. `historyPage()` 자체는 승인·상태감지 등 서버측 소비자가 계속 쓴다.
 - 시드 주의: tmux 는 history 가 비었을 때 `capture-pane -S -N -E -1` 에 **현재 화면 0행**을 돌려준다. 그래서 `_open()` 은 `#{history_size}` 를 먼저 읽고 0 이면 캡처도 패딩(`\r\n`×rows)도 건너뛴다 — 안 그러면 갓 만든 터미널이 "프롬프트 1줄 + 빈 줄"짜리 가짜 과거를 갖고, 위로 스크롤하는 순간 없던 과거가 열린다(2026-09-10 실측·수정).
 - 시드 주의 2: `capture-pane` 은 pane 높이만큼 **끝의 빈 행까지** 돌려주고, control mode 는 attach 때 커서를 그려 주지 않는다. 그래서 `_open()` 은 `#{pane_width} #{pane_height} #{cursor_x} #{cursor_y}` 를 함께 읽어 VT 를 pane 크기로 맞춘 채 1:1 로 심고 마지막에 CUP 으로 커서를 tmux 위치에 놓은 뒤 뷰어 크기로 되돌린다(xterm 리플로우). 안 그러면 커서가 맨 아래 행에 남아, 이어지는 resize 의 SIGWINCH 에 셸이 그 자리에 프롬프트를 다시 그려 앱 재시작 뒤 화면이 "옛 내용 몇 줄 · 공백 · 새 프롬프트 맨 아래" 로 갈라진다(2026-09-16 실측·수정, 회귀 `terminal-host.test.js`).
-- 키보드로 높이만 바뀌는 리사이즈는 보내지 않는다(VibeTunnel·Orca 동일).
+- 키보드로 높이만 바뀌는 리사이즈는 보내지 않는다(VibeTunnel·참고 앱 동일).
 
 ## 5. 삭제 목록 — **2026-09-06 실행 완료**
 

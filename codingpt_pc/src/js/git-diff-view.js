@@ -1,4 +1,4 @@
-// git-diff-view.js — 합쳐 보기(모든 파일의 diff 를 한 화면에). Orca 의 editor/combined-diff + diff-comments 를 따른다(MIT, stablyai/orca).
+// git-diff-view.js — 합쳐 보기(모든 파일의 diff 를 한 화면에). 참고 앱의 editor/combined-diff + diff-comments 를 따른다(MIT).
 //  가운데 자리(pane 그리드)를 덮는 화면 하나다. Esc·✕ 로 닫으면 하던 화면 그대로 돌아온다(터미널은 살아 있다).
 //  · 줄 번호를 누르거나 끌면 그 줄(범위)에 메모 · 메모는 데몬에 저장돼 폰에서도 보인다 · 고른 에이전트에게 모아 보낸다.
 //  · 큰 파일은 누를 때 받는다. 보이는 파일만 그린다(IntersectionObserver).

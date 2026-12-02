@@ -46,7 +46,7 @@ codingpt_service/
 
 - `.env*` 커밋 절대 금지(gitignore). 서버 반영은 scp 절차(글로벌 가이드).
 - **커밋 메시지에 Claude/AI 언급 금지** — PreToolUse 훅(`.claude/hooks/git-guard.py`)이 강제.
-- prod 배포는 사용자가 명시 요청했을 때만. **예외: Orca 동등화 작업(`docs/orca-parity-plan.md`)은 묶음이 끝날 때마다 바로 배포**(§2-7, 2026-11-30 사용자 결정).
+- prod 배포는 사용자가 명시 요청했을 때만. **예외: 참고 앱 동등화 작업(`docs/parity-plan.md`)은 묶음이 끝날 때마다 바로 배포**(§2-7, 2026-11-30 사용자 결정).
 
 ## 검증 규율
 

@@ -51,7 +51,7 @@ export function setupStuck(run) {
   const c = run && run.state === "failed" && run.error && run.error.code;
   return c === "SETUP_BLOCKED" ? "blocked" : c === "SETUP_FAILED" ? "failed" : null;
 }
-/** 보드 칸 — Orca 의 네 칸(나를 기다림·작업 중·끝남·쉬는 중). 우리 그룹 다섯을 접는다. */
+/** 보드 칸 — 참고 앱의 네 칸(나를 기다림·작업 중·끝남·쉬는 중). 우리 그룹 다섯을 접는다. */
 export const BOARD_COLS = [["attention", "나를 기다림", ["needs_input"]], ["working", "작업 중", ["working"]], ["done", "리뷰 준비", ["review_ready"]], ["idle", "쉬는 중", ["idle", "done"]]];
 /** 빠른 명령의 한 줄 설명. */
 export function quickBody(c) { return String((c && (c.action === "agent-prompt" ? c.prompt : c.command)) || "").split("\n")[0]; }

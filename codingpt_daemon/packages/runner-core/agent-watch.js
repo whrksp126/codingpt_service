@@ -10,7 +10,7 @@
  * 1차 감지는 shim 이 주입하는 claude/codex 훅(hook.event → cpt-server)이다. 하지만 사용자가
  * 자기 --settings 로 실행하거나(CPT_HOOKS_DISABLED), 다른 툴이 래퍼를 가로채거나, 훅 미지원
  * 에이전트(gemini 등)를 쓰면 훅이 영영 안 온다. 이 모듈은 tmux 를 2s 주기로 관찰해 두 신호로
- * 완료를 폴백 감지한다(Orca 의 title/process-exit 폴백 모델 이식):
+ * 완료를 폴백 감지한다(참고 앱의 title/process-exit 폴백 모델 이식):
  *
  *  · title 전이: 에이전트 TUI 가 OSC 로 쏘는 pane_title 의 작업 표식이 사라짐
  *      working = 점자 스피너(U+2800–28FF) | ✦/⏲(gemini)
@@ -31,7 +31,7 @@
  * 대상은 전용 터미널 세션(<ns>--t-<tid>)만. tmux 서버가 없으면 조용히 쉰다.
  */
 const POLL_MS = 2000;          // tmux 관찰 주기
-const QUIET_MS = 3000;         // 후보 → 발사 대기(그 사이 훅이 오면 폐기 — Orca quiet window 모델)
+const QUIET_MS = 3000;         // 후보 → 발사 대기(그 사이 훅이 오면 폐기 — 참고 앱 quiet window 모델)
 
 function pty() { return require('./pty'); }                 // lazy — 순환 require 회피
 function agentState() { return require('./agent-state'); }  // 상태/알림 단일 소유자
@@ -83,7 +83,7 @@ function titleAgent(title) {
   return null;
 }
 
-// pane_title → 에이전트 상태. 확실한 글리프 신호만 쓴다(경로/셸 타이틀 오탐 차단 — Orca 휴리스틱 축약).
+// pane_title → 에이전트 상태. 확실한 글리프 신호만 쓴다(경로/셸 타이틀 오탐 차단 — 참고 앱 휴리스틱 축약).
 function titleStatus(title) {
   const t = String(title || '');
   if (!t) return null;

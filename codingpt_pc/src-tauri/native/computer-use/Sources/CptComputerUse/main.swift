@@ -7,7 +7,7 @@ import ImageIO
 import CptComputerUseCore
 import ScreenCaptureKit
 
-/// 이 파일은 Orca(MIT, LICENSE.orca)의 native/computer-use-macos/main.swift 를 바탕으로 한다.
+/// 이 파일은 참고 앱(MIT, LICENSE.third-party)의 native/computer-use-macos/main.swift 를 바탕으로 한다.
 private let isKorean = Locale.preferredLanguages.first?.hasPrefix("ko") == true
 private func L(_ ko: String, _ en: String) -> String { isKorean ? ko : en }
 private let appTitle = "CodingPT Computer Use"

@@ -1369,7 +1369,7 @@ export class PaneView {
 
   // 터미널 탭 우클릭 메뉴 — 지금은 한 줄("채팅으로 이어가기"). 조건이 안 되면 메뉴를 띄우지 않는다
   //  (눌러도 안 되는 메뉴를 만들지 않는다): 에이전트가 붙어 있고, 이 PC 와 서버가 conv.v1 을 광고할 때만.
-  /** 탭 메뉴(Orca SortableTabContextMenu 순서) — 채팅으로 이어가기 · 고정 · 닫기들 · 이름 · 색. */
+  /** 탭 메뉴(참고 앱 SortableTabContextMenu 순서) — 채팅으로 이어가기 · 고정 · 닫기들 · 이름 · 색. */
   _openTabMenu(e, tab) {
     e.preventDefault();
     e.stopPropagation();
@@ -1867,7 +1867,7 @@ export class PaneView {
     this._syncModeToggle();
   }
 
-  /** 빈 칸 — 무엇을 열지 고르는 자리(Orca SplitPaneLanding). 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
+  /** 빈 칸 — 무엇을 열지 고르는 자리(참고 앱 SplitPaneLanding). 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
   _paintEmptyState() {
     const off = !!this.ctx.hostOffline;
     const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed).slice(0, 3);
@@ -2186,7 +2186,7 @@ export class PaneView {
     if (this._isOwner) this._fitNow(true);
   }
 
-  // 비소유자 뷰: 소유자 격자를 컨테이너 폭에 맞춰 축소(세로는 스크롤). Orca desktop-fit 과 같은 방식.
+  // 비소유자 뷰: 소유자 격자를 컨테이너 폭에 맞춰 축소(세로는 스크롤). 참고 앱 desktop-fit 과 같은 방식.
   /** 소유자일 때의 글꼴 = 사용자 표시 배율 정본. 축소는 여기서 아래로만 간다. */
   _baseFontPx() { return termFontPx(); }
 

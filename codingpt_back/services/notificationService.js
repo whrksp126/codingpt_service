@@ -285,7 +285,7 @@ async function applyRead(userId, where) {
   );
   try { relay().fanoutNotifEvent(userId, { kind: 'read', ids: targetIds }); } catch (_) { /* noop */ }
   // 크로스기기 dismiss — 다른 기기(폰)에 이미 떠 있는 트레이 배너를 무음 데이터 푸시로 회수.
-  //  (PC 에서 읽으면 폰 배너가 사라진다. Orca 의 desktop→mobile dismiss 모델 이식.)
+  //  (PC 에서 읽으면 폰 배너가 사라진다. 참고 앱의 desktop→mobile dismiss 모델 이식.)
   pushService.sendDismissToUser(userId, targetIds).catch(() => { /* fire-and-forget */ });
   return { ids: targetIds };
 }

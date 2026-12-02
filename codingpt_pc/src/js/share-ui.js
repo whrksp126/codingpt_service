@@ -1,4 +1,4 @@
-// share-ui.js — 공유(묶음 I #22): 파일에서 링크 만들기 + 설정 > 공유한 파일. 구조는 Orca ArtifactPublishButton·ArtifactsPage 를 따랐다.
+// share-ui.js — 공유(묶음 I #22): 파일에서 링크 만들기 + 설정 > 공유한 파일. 구조는 참고 앱 ArtifactPublishButton·ArtifactsPage 를 따랐다.
 import { api } from "./api.js";
 import { el, esc, btn, toast, ask, openDialog } from "./git-dialogs.js";
 import { icons } from "./icons.js";

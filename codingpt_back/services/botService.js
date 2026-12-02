@@ -1,5 +1,5 @@
 /**
- * 봇(2026-11-27) — 알림 채널을 Orca Bots 식 "상주 담당 에이전트" 로 넓힌다. 설계 참조: Orca src/main/bots(MIT).
+ * 봇(2026-11-27) — 알림 채널을 참고 앱 Bots 식 "상주 담당 에이전트" 로 넓힌다. 설계 참조: 참고 앱 src/main/bots(MIT).
  *
  *  봇 = alert_channel 한 줄. 웹훅·대화방·AI 대화(ext.*)는 channelService 가 그대로 맡고, 여기는 봇에만 있는 것:
  *   · 기본 지시(preamble) — 이름·목적·SOUL·MEMORY·열린 할 일·규칙을 대화 첫 메시지에 싣는다.

@@ -1,6 +1,6 @@
 /**
  * git-review.js — Git 패널의 리뷰 쪽: 줄 메모(git.note.*) · AI 커밋/PR 초안(git.repo.generate) · PR·체크·리뷰 스레드(git.repo.pr.*).
- *  설계: docs/orca-parity-plan.md §3 #3·#4, §4 #27. 저장소 자체를 바꾸는 것은 git-repo.js 가 한다.
+ *  설계: docs/parity-plan.md §3 #3·#4, §4 #27. 저장소 자체를 바꾸는 것은 git-repo.js 가 한다.
  *
  *  · 초안은 **사용자 자신의 CLI** 를 헤드리스로 1턴 돌린다(dispatch.js 와 같은 등급 — 자격증명을 읽지 않는다).
  *    도구 없음 + 빈 폴더 + 훅 꺼짐: diff 안의 문장이 무엇을 시키든 실행할 수 있는 것이 없다.
@@ -83,7 +83,7 @@ async function noteRemove(p) {
   saveNotes(store);
   return { removed: list.length - keep.length, items: keep };
 }
-/** 메모 → 에이전트에게 보낼 글. 형식은 Orca 와 같다(File / Line(s) / User comment, 빈 줄로 구분). */
+/** 메모 → 에이전트에게 보낼 글. 형식은 참고 앱과 같다(File / Line(s) / User comment, 빈 줄로 구분). */
 function notesText(notes) {
   return notes.map((n) => {
     const where = !n.line ? 'Scope: file' : n.startLine === n.line ? `Line: ${n.line}` : `Lines: ${n.startLine}-${n.line}`;

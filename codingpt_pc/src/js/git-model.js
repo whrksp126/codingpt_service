@@ -1,7 +1,7 @@
 // git-model.js — Git 패널의 순수 판정(다음 행동·메뉴·섹션·트리·그래프·확인 문구·diff 줄 짝). DOM·RPC 없음.
 //  ⚠ 앱(codingpt_app/src/workspace/git/gitModel.ts)은 이 파일과 **첫 구분선 아래가 글자까지 같다**(test/git-model.mjs 가 대조).
 //   고칠 때는 이 파일을 고치고 `node scripts/sync-git-model.mjs` 로 옮긴다. 문구는 한국어 원문이고 화면이 번역을 입힌다.
-//  판정 순서는 Orca source-control-primary-action-decision 을 따른다(MIT, stablyai/orca).
+//  판정 순서는 참고 앱 source-control-primary-action-decision 을 따른다(MIT).
 // ── 공용 ──────────────────────────────────────────────────────────────────────
 
 /** 상태 글자 → 이름(툴팁). U 는 새 파일, ! 는 충돌. */
@@ -36,7 +36,7 @@ export function countsOf(st) {
 }
 
 /**
- * 폴더 트리 — 자식이 폴더 하나뿐인 폴더는 한 줄로 합친다(VS Code·Orca 와 같다).
+ * 폴더 트리 — 자식이 폴더 하나뿐인 폴더는 한 줄로 합친다(VS Code·참고 앱과 같다).
  *  → [{ type:'dir', key, name, depth, count, paths } | { type:'file', entry, depth }] (접힌 폴더의 아래는 뺀다)
  */
 export function buildTree(items, collapsed) {

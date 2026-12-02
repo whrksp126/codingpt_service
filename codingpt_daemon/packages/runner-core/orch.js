@@ -468,8 +468,8 @@ function buildPreamble({ task, dispatch, run, placement, canDispatch }) {
   return lines.join('\n');
 }
 
-// 워커 권한 — Orca 와 같다(2026-10-06 사용자 결정): 워커는 **권한 확인을 생략하는 옵션**으로 띄운다.
-//  Orca 는 띄우는 모든 에이전트의 기본 인자가 이것이고(tui-agent-permissions.ts), 그래서 워커가 "style.css 를
+// 워커 권한 — 참고 앱과 같다(2026-10-06 사용자 결정): 워커는 **권한 확인을 생략하는 옵션**으로 띄운다.
+//  참고 앱은 띄우는 모든 에이전트의 기본 인자가 이것이고(tui-agent-permissions.ts), 그래서 워커가 "style.css 를
 //  만들어도 될까요" 같은 창에서 멈추지 않는다(실사고: haiku 워커가 자기 worktree 의 파일 생성에서 멈춰
 //  사용자를 불렀다). 끄려면 daemon.json `orch.workerPermissions: "ask"`.
 //  되돌리기 어려운 일은 머리말이 "하기 전에 코디네이터에게 물어라" 로 막는다(프롬프트 층).
@@ -1436,7 +1436,7 @@ async function reconcileTraces({ force = false } = {}) {
 
 // ── 화면용 한 벌(orch.list) ──────────────────────────────────────────────────
 // 이 PC 에서 에이전트가 붙어 있는 터미널 전부(오케스트레이션과 무관하게) — 사이드바가 워크스페이스 아래에
-//  "지금 돌아가는 에이전트" 를 행으로 그린다(Orca 의 워크트리 카드 에이전트 행과 같은 자리, 2026-10-06).
+//  "지금 돌아가는 에이전트" 를 행으로 그린다(참고 앱의 워크트리 카드 에이전트 행과 같은 자리, 2026-10-06).
 //  상태는 agent-state(훅 자기보고 + 폴백)의 것 그대로다. detail = 마지막 턴의 한 줄(일하는 중에는 비운다 — 지난 턴 글이다).
 function agentSessions() {
   const as = inj.agentState;

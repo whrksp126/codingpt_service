@@ -1,10 +1,10 @@
 // term-extra.js — 터미널 다듬기(묶음 H #26): 붙여넣기 준비·검색 판정(순수) + 검색 막대·오른쪽 클릭 메뉴.
-//  구조는 Orca TerminalSearch·TerminalContextMenu 를 따른다. 화면 정본은 데몬 VT 다 — 이 PC 의 xterm 만 지우는
+//  구조는 참고 앱 TerminalSearch·TerminalContextMenu 를 따른다. 화면 정본은 데몬 VT 다 — 이 PC 의 xterm 만 지우는
 //  "화면 지우기" 는 다른 기기와 어긋나므로 셸에 ⌃L 을 보낸다.
 import { icons } from "./icons.js";
 import * as i18n from "./i18n/index.js";
 
-export const PASTE_MAX_BYTES = 16 * 1024 * 1024;   // Orca TERMINAL_PASTE_MAX_BYTES
+export const PASTE_MAX_BYTES = 16 * 1024 * 1024;   // 참고 앱 TERMINAL_PASTE_MAX_BYTES
 const CHUNK = 16 * 1024;
 
 /**
@@ -76,7 +76,7 @@ export function openTermSearch(pane, onClose) {
     const q = input.value;
     if (!q || (regex && !validRegex(q))) { clear(); paint(null); return; }
     const o = { caseSensitive, regex, incremental: !!incremental, decorations: DECO };
-    // 좁은 화면에서 강조 폭이 음수가 되면 애드온이 던진다 — 이동은 이미 끝난 뒤라 그 프레임 강조만 포기한다(Orca safeFind).
+    // 좁은 화면에서 강조 폭이 음수가 되면 애드온이 던진다 — 이동은 이미 끝난 뒤라 그 프레임 강조만 포기한다(참고 앱 safeFind).
     try { back ? addon.findPrevious(q, o) : addon.findNext(q, o); } catch (_) { /* noop */ }
   };
   const close = () => { try { sub?.dispose?.(); } catch (_) { /* noop */ } clear(); bar.remove(); pane.body?.classList.remove("search-open"); onClose(); };

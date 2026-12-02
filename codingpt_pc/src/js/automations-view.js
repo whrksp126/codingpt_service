@@ -1,10 +1,11 @@
-// automations-view.js — 자동화 장소(state.view === "automations"). Orca AutomationsPage 구조: 위 탭(자동화/실행 기록) · 표 · 상세 · 실행 상세 · 편집 대화상자.
+// automations-view.js — 자동화 장소(state.view === "automations"). 참고 앱 AutomationsPage 구조: 위 탭(자동화/실행 기록) · 표 · 상세 · 실행 상세 · 편집 대화상자.
 //  정본은 고른 PC 의 데몬(auto.*). automations.changed 와 30초 폴링으로 맞춘다.
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";
 import * as i18n from "./i18n/index.js";
 import { autoRpc, hostHasAuto, hostHasComputer } from "./automations-api.js";
+import { computerOf } from "./computer-settings.js";
 import { toast, openRunTerminal, openTasksDashboard, agentName } from "./tasks-view.js";
 import { attachInputUndo } from "./undo-history.js";
 import { showPopupMenu, confirmDialog } from "./sidebar.js";
@@ -147,12 +148,23 @@ function runsHtml(list, named) {
       `<span class="au-ract">${r.tid != null ? `<button class="ic-btn" data-term="${r.id}" title="${esc(t("터미널 열기"))}">${icons.terminal({ size: 13 })}</button>` : ""}${M.isLive(r) ? `<button class="ic-btn" data-stop="${r.id}" title="${esc(t("멈추기"))}">${icons.stop({ size: 13 })}</button>` : ""}</span></div>`).join("") + `</div>`;
 }
 const metric = (l, v) => `<div class="au-m"><span class="au-cap">${esc(t(l))}</span><b>${v}</b></div>`;
+/** Computer Use 를 허용한 자동화인데 그 PC 에서 쓸 수 없는 상태 — 실행은 되지만 화면 조작은 전부 거절된다(2026-12-02 실기: 조용히 FAIL). */
+function cuNote(a) {
+  if (!a.computer) return "";
+  const c = computerOf(host());
+  if (!c) return "";
+  const why = !c.enabled ? t("이 PC 의 Computer Use 가 꺼져 있어서 이 자동화의 화면 조작은 거절돼요.")
+    : c.stopped ? t("Computer Use 가 멈춰 있어요.")
+    : !(c.apps || []).length ? t("'예약 실행에서 쓸 앱' 이 비어 있어서 예약 실행의 화면 조작은 거절돼요.") : "";
+  return why ? `<div class="au-note">${esc(why)} <button class="tv-btn ghost" data-act="cu">${esc(t("Computer Use 설정"))}</button></div>` : "";
+}
 function detailHtml(d) {
   const a = d.items.find((x) => x.id === selId) || (detail && detail.automation);
   if (!a) return `<div class="tv-detail-empty">${esc(t("불러오는 중…"))}</div>`;
   const rs = (detail && detail.automation.id === selId && detail.runs) || [];
   return `<div class="au-detail"><div class="au-dh"><div><div class="au-dt">${esc(a.name)} ${chip(M.autoState(a, d.paused))}</div><div class="au-dim">${esc(a.workspaceName)} · ${esc(a.repo)}</div></div><span class="is-grow"></span>` +
     `<button class="tv-btn" data-do="runNow"${a.live ? " disabled" : ""}>${icons.play({ size: 13 })}${esc(t("지금 실행"))}</button><button class="ic-btn" data-do="edit" title="${esc(t("고치기"))}">${icons.edit({ size: 14 })}</button><button class="ic-btn" data-do="toggle" title="${esc(t(a.enabled ? "끄기" : "켜기"))}">${a.enabled ? icons.pause({ size: 14 }) : icons.play({ size: 14 })}</button><button class="ic-btn au-danger" data-do="remove" title="${esc(t("삭제"))}">${icons.trash({ size: 14 })}</button></div>` +
+    cuNote(a) +
     (a.offReason === "failures" ? `<div class="au-note">${esc(t("5번 잇달아 실패해서 꺼졌어요. 원인을 고친 뒤 다시 켜 주세요."))}</div>` : "") +
     `<div class="au-ms">${metric("일정", esc(M.scheduleText(a.schedule.cron, t)) + `<small>${esc(a.schedule.tz)}</small>`)}${metric("다음 실행", a.enabled && !d.paused ? esc(when(a.nextRunAt)) : esc(t("꺼짐")))}${metric("실행 위치", esc(t(a.mode === "new" ? "매번 새 작업 폴더" : "이 폴더에서")) + (a.mode === "new" && a.base ? `<small>${esc(a.base)}</small>` : ""))}` +
     `${a.mode === "existing" ? metric("세션", esc(t(a.reuse ? "살아 있으면 이어서" : "매번 새로"))) : ""}${metric("놓친 실행", a.graceMin ? esc(t("{n}분까지", { n: a.graceMin })) : esc(t("바로 건너뜀")))}${metric("검사 명령", a.precheck ? `<code>${esc(a.precheck.command)}</code>` : esc(t("없음")))}${metric("에이전트", `${agentMarkHtml(a.agent, { size: 13 }) || ""} ${esc(agentName(a.agent) || a.agent)}${a.model ? `<small>${esc(a.model)}</small>` : ""}`)}${metric("Computer Use", esc(t(a.computer ? "허용" : "안 씀")))}</div>` +
@@ -195,6 +207,7 @@ async function onClick(e) {
     const k = b.dataset.act;
     if (k === "new") return openEditor(null);
     if (k === "refresh") return void refreshAutomations();
+    if (k === "cu") return void import("./settings.js").then((m) => m.openSettingsSection("computer"));
     if (k === "home") return void go({ id: null, run: null });
     if (k === "back") return void go({ run: null });
     if (k === "pauseAll") { const d = data.get(host()) || {}; await call("auto.pauseAll", { paused: !d.paused }); return void refreshAutomations(); }

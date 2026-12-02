@@ -1,6 +1,6 @@
 /**
  * git-repo.js — Git 패널(변경·스테이지·커밋·브랜치·동기화·충돌·기록·stash)의 데몬 쪽 정본.
- *  설계: docs/orca-parity-plan.md §3 #2. 화면 = PC git-panel.js · 앱 workspace/git/*.
+ *  설계: docs/parity-plan.md §3 #2. 화면 = PC git-panel.js · 앱 workspace/git/*.
  *
  * task-git.js 는 "git 을 어떻게 안전하게 부르나"(PATH·출력 형식·락·데드라인), tasks.js 는 에이전트 작업(worktree)의
  *  상태기계다. 이 파일은 **어느 폴더든**(작업이든 일반 폴더든) 그 저장소를 사람이 다루는 표면이다.

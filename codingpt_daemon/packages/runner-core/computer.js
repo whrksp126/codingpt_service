@@ -3,7 +3,7 @@
  *
  *  사람(PC·폰):  computer.status / set / stop / resume / permission / apps
  *  에이전트(CLI): computer.act {method, params} · computer.info — 켜기·풀기는 없다(스스로 켜기 금지).
- * 실제 조작은 별도 앱 "CodingPT Computer Use"(Orca 네이티브 헬퍼, MIT)가 한다 — 손쉬운 사용·화면 기록 권한은 그 앱만 갖는다.
+ * 실제 조작은 별도 앱 "CodingPT Computer Use"(참고 앱 네이티브 헬퍼, MIT)가 한다 — 손쉬운 사용·화면 기록 권한은 그 앱만 갖는다.
  */
 const fs = require('fs');
 const os = require('os');

@@ -1,7 +1,7 @@
 // codex 훅 병합(shim §4.7) — ~/.codex/hooks.json **비파괴 병합**의 회귀 테스트.
 //
 // 지켜야 하는 불변식:
-//  ① 다른 도구(Orca 등)의 항목을 절대 건드리지 않는다 — 우리 항목만 마커로 식별해 추가/제거.
+//  ① 다른 도구(참고 앱 등)의 항목을 절대 건드리지 않는다 — 우리 항목만 마커로 식별해 추가/제거.
 //  ② 무변경이면 다시 쓰지 않는다 — 파일 내용이 바뀌면 codex 가 "훅 변경" 재신뢰를 요구한다.
 //  ③ 배선 OFF 면 우리 항목만 걷는다. 파일이 없으면 만들지 않는다(~/.codex 무생성).
 //  ④ 명령은 자기-스코핑(CPT_SOCK 가드) + 가드형([ -x cpt ] 실패 시 cat) — 전역 유출/잔재 에러 차단.
@@ -27,16 +27,16 @@ beforeEach(() => {
   file = path.join(dir, 'hooks.json');
 });
 
-const ORCA_ENTRY = {
-  hooks: [{ type: 'command', command: "if [ -x '/Users/u/.orca/hook.sh' ]; then /bin/sh '/Users/u/.orca/hook.sh'; else cat >/dev/null; fi", timeout: 10 }],
+const OTHER_ENTRY = {
+  hooks: [{ type: 'command', command: "if [ -x '/Users/u/.otherapp/hook.sh' ]; then /bin/sh '/Users/u/.otherapp/hook.sh'; else cat >/dev/null; fi", timeout: 10 }],
 };
 
 test('병합: 기존(타 도구) 항목을 보존하고 우리 항목을 뒤에 추가한다', () => {
-  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [ORCA_ENTRY], Stop: [ORCA_ENTRY] } }, null, 2));
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [OTHER_ENTRY], Stop: [OTHER_ENTRY] } }, null, 2));
   ensureCodexApprovalHook(CPT, AB, true, file);
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.strictEqual(j.hooks.PermissionRequest.length, 2, '타 도구 항목이 사라졌다');
-  assert.match(JSON.stringify(j.hooks.PermissionRequest[0]), /orca/, '순서: 기존 항목이 앞');
+  assert.match(JSON.stringify(j.hooks.PermissionRequest[0]), /otherapp/, '순서: 기존 항목이 앞');
   const ours = JSON.stringify(j.hooks.PermissionRequest[1]);
   assert.ok(ours.includes(CODEX_HOOK_MARKER));
   assert.ok(ours.includes('CPT_SOCK'), '자기-스코핑 가드(CPT_SOCK)가 없으면 CodingPT 밖 codex 에서도 발화한다');
@@ -49,11 +49,11 @@ test('병합: 기존(타 도구) 항목을 보존하고 우리 항목을 뒤에 
   const code = (inner.match(/^"([^"]*)"/) || [])[1] || '';
   assert.ok(code.length > 0, '-e 코드가 큰따옴표 한 쌍으로 감싸여 있어야 한다');
   assert.ok(!/[$%\\]/.test(code), '-e 코드에 $·%·역슬래시가 있으면 셸 교집합 문법이 깨진다');
-  assert.deepStrictEqual(j.hooks.Stop, [ORCA_ENTRY], '다른 이벤트가 오염됐다');
+  assert.deepStrictEqual(j.hooks.Stop, [OTHER_ENTRY], '다른 이벤트가 오염됐다');
 });
 
 test('멱등: 두 번 불러도 내용이 그대로다(재신뢰 유발 금지)', () => {
-  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [ORCA_ENTRY] } }));
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [OTHER_ENTRY] } }));
   ensureCodexApprovalHook(CPT, AB, true, file);
   const once = fs.readFileSync(file, 'utf8');
   ensureCodexApprovalHook(CPT, AB, true, file);
@@ -61,12 +61,12 @@ test('멱등: 두 번 불러도 내용이 그대로다(재신뢰 유발 금지)'
 });
 
 test('회수: 배선 OFF 면 우리 항목만 걷고 타 도구 항목은 남긴다', () => {
-  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [ORCA_ENTRY] } }));
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PermissionRequest: [OTHER_ENTRY] } }));
   ensureCodexApprovalHook(CPT, AB, true, file);
   ensureCodexApprovalHook(CPT, AB, false, file);
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.strictEqual(j.hooks.PermissionRequest.length, 1);
-  assert.match(JSON.stringify(j.hooks.PermissionRequest[0]), /orca/);
+  assert.match(JSON.stringify(j.hooks.PermissionRequest[0]), /otherapp/);
 });
 
 test('회수: 우리 항목만 있었으면 이벤트 키 자체를 지운다', () => {

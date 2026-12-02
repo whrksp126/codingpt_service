@@ -55,7 +55,7 @@ function writeIfChanged(file, content) {
   return true;
 }
 
-// 전용 명령 스텁 — `/orch <할 일>`(claude 는 스킬 이름이 곧 슬래시 명령이다). Orca 가 orchestration 스킬을
+// 전용 명령 스텁 — `/orch <할 일>`(claude 는 스킬 이름이 곧 슬래시 명령이다). 참고 앱이 orchestration 스킬을
 //  따로 두는 것과 같은 이유: "조율로 해라" 를 사용자가 **명시**할 입구가 있어야 한다(2026-10-06).
 //  이름이 흔해서(orch) 남의 동명 스킬과 겹칠 수 있다 → **우리 표식이 있을 때만** 덮어쓰고 지운다.
 const EXTRA_STUBS = [{ name: 'orch', src: 'ORCH_SKILL.md', mark: /CodingPT 오케스트레이션/ }];
@@ -113,7 +113,7 @@ function hasExtraStub(agent, name) {
 //  (그 에이전트를 실제로 쓰는 사용자에게만 add — 폴더를 새로 만들지 않는다).
 //  ⚠ opt-out 은 설치 중단이 아니라 **회수(sweep)까지** 다 — 스위치를 켜도 기설치분이 남아 있으면
 //   무관한 프로젝트의 에이전트가 cpt 를 계속 발견한다(2026-07-29 실사고: 다른 도구의 codex 가
-//   전역 스텁을 보고 cpt 를 집어 씀). Orca 도 off 스위치에서 기설치 훅을 sweep 한다(동일 결론).
+//   전역 스텁을 보고 cpt 를 집어 씀). 참고 앱도 off 스위치에서 기설치 훅을 sweep 한다(동일 결론).
 function ensureSkillStub() {
   try { sweepLegacyStubs(); } catch (_) { /* noop */ }
   if (String(process.env.CPT_SKILL_INSTALL || '') === '0') {

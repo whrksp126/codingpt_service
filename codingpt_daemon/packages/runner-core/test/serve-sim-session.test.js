@@ -122,14 +122,14 @@ test('쓸 수 있는 환경인지 정직하게 답한다(네이티브 헬퍼는 
 
 // ── 유령 헬퍼 정리는 **정확해야** 한다 ──────────────────────────────────────
 // 데몬이 강제 종료되면 헬퍼가 남아 시뮬레이터를 계속 캡처한다. 다음 기동 때 치우는데,
-//  여기서 조건을 하나라도 느슨하게 잡으면 **남의 앱 프로세스를 죽인다**(같은 기계에서 Orca 도
+//  여기서 조건을 하나라도 느슨하게 잡으면 **남의 앱 프로세스를 죽인다**(같은 기계에서 참고 앱 도
 //  자기 serve-sim 을 띄운다). 그래서 판정을 따로 떼어 못박는다.
 test('★ 우리 경로 + 같은 udid 일 때만 유령으로 본다', () => {
   const entry = '/Applications/CodingPT.app/Contents/Resources/daemon/app/node_modules/serve-sim/dist/serve-sim.js';
   const udid = 'E7CB2FDE-0E62-405B-9EEF-AA5FDD10B914';
   assert.equal(S._strayPid(`  4321 node ${entry} --no-preview -q --port 5000 ${udid}`, entry, udid, 9), 4321);
-  //  Orca 가 띄운 같은 기기의 헬퍼 — 경로가 다르다. 절대 건드리면 안 된다.
-  assert.equal(S._strayPid(`  4322 /Users/x/Library/Application Support/orca/serve-sim-runtime/1.4/bin/serve-sim-bin ${udid}`, entry, udid, 9), 0);
+  //  참고 앱이 띄운 같은 기기의 헬퍼 — 경로가 다르다. 절대 건드리면 안 된다.
+  assert.equal(S._strayPid(`  4322 /Users/x/Library/Application Support/otherapp/serve-sim-runtime/1.4/bin/serve-sim-bin ${udid}`, entry, udid, 9), 0);
   //  우리 경로지만 **다른 기기** — 지금 쓰는 중일 수 있다.
   assert.equal(S._strayPid(`  4323 node ${entry} --no-preview -q --port 5001 OTHER-UDID`, entry, udid, 9), 0);
   //  나 자신

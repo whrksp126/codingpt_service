@@ -39,7 +39,7 @@ async function externalCommand(c2, rest, flags) {
 }
 
 const NO_VALUE = new Set(['json', 'help', 'version']);
-// 흔히 쓰는 다른 이름 → 우리 명령(Orca CLI 이름 포함). 앞의 낱말만 바꾼다.
+// 흔히 쓰는 다른 이름 → 우리 명령(참고 앱 CLI 이름 포함). 앞의 낱말만 바꾼다.
 const ALIAS = { worktree: 'task', worktrees: 'task', tasks: 'task', issues: 'issue', automation: 'auto', automations: 'auto', orchestration: 'orch', terminals: 'terminal', notes: 'note', skill: 'skills', guide: 'skills', guides: 'skills', workspace: 'ws', workspaces: 'ws', files: 'ide', file: 'ide', simulator: 'emulator' };
 const COMMANDS = ['ping', 'capabilities', 'agent', 'hooks', 'agents', 'task', 'orch', 'external', 'machine', 'issue', 'auto', 'computer', 'devices', 'identify', 'terminal', 'read-screen', 'send', 'send-key', 'ws', 'layout', 'preview', 'review', 'emulator', 'ide', 'skills', 'browser', 'notify', 'notifications', 'set-status', 'clear-status', 'set-progress', 'clear-progress', 'log', 'status', 'approval', 'transcript', 'note', 'help'];
 /** 비슷한 명령 하나(편집 거리 2 이하). */

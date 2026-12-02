@@ -26,7 +26,7 @@ export const icons = {
   sidebarTitlebar: () => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="ic"><rect x="1.5" y="3" width="13" height="10" rx="2"/><line x1="6.18" y1="4.5" x2="6.18" y2="11.5"/></svg>',
   // 열림 상태 표시용 — 왼쪽 컬럼이 채워진 변형(색이 아니라 채움 유무로 토글 상태를 직관 표현).
   sidebarFilled: (o) => svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 4h5v16H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" fill="currentColor" stroke="none"/>', o),
-  // ── lucide(Orca 와 같은 세트, 2026-11-27) — 경로는 lucide 원본 그대로 ──
+  // ── lucide(참고 앱과 같은 세트, 2026-11-27) — 경로는 lucide 원본 그대로 ──
   bot: (o) => svg('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>', o),
   target: (o) => svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><line x1="12" y1="1.5" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22.5" y2="12"/>', o),
   lcSearch: (o) => svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', o),
@@ -60,7 +60,7 @@ export const icons = {
   // git 브랜치(Feather git-branch) — 사이드바 작업 행·접힘 칩(agent-tasks-sidebar.md §3.1).
   gitBranch: (o) => svg('<line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>', o),
   // 오케스트레이션 — 한 점(코디네이터)에서 세 점(워커)으로 갈라지는 모양. 사이드바 묶음 행·접힌 머리 칩.
-  // Tasks(짧은 줄 + 긴 줄 세 쌍) — Orca 의 Tasks 표식과 같은 모양. 사이드바 Tasks 행·CodingPT 출처.
+  // Tasks(짧은 줄 + 긴 줄 세 쌍) — 참고 앱의 Tasks 표식과 같은 모양. 사이드바 Tasks 행·CodingPT 출처.
   tasksList: (o) => svg('<line x1="3" y1="6" x2="5.5" y2="6"/><line x1="9.5" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="5.5" y2="12"/><line x1="9.5" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="5.5" y2="18"/><line x1="9.5" y1="18" x2="21" y2="18"/>', o),
   github: (o) => svg('<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>', o),
   layers: (o) => svg('<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', o),

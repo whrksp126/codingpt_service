@@ -1,5 +1,5 @@
 module.exports = (sequelize, DataTypes) => {
-  // 봇의 할 일(Orca Items) — status: needs_you | in_progress | waiting | planned | done | canceled
+  // 봇의 할 일(참고 앱 Items) — status: needs_you | in_progress | waiting | planned | done | canceled
   //  ask = { question, options[], recommended } — 사람이 골라야 할 때(Needs you). notes = [{ at, actor, text }] 최근 100개.
   const BotItem = sequelize.define('BotItem', {
     id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },

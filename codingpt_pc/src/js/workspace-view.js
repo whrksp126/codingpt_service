@@ -1561,7 +1561,7 @@ async function moveTabToIndex(srcId, index, dstId, insertIndex) {
   S.emit();
 }
 
-/** 드롭 존 — 네 변 10% 안쪽은 가운데(합치기). 바깥은 왼쪽 1/3·오른쪽 1/3·위/아래(Orca tab-drop-zone). */
+/** 드롭 존 — 네 변 10% 안쪽은 가운데(합치기). 바깥은 왼쪽 1/3·오른쪽 1/3·위/아래(참고 앱 tab-drop-zone). */
 export function dropZoneAt(x, y, r) {
   const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
   if (fx > 0.1 && fx < 0.9 && fy > 0.1 && fy < 0.9) return "center";

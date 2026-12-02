@@ -1,4 +1,4 @@
-// 어디든 이동(팔레트) — 판정만(순수). Orca worktree-jump/cmd-j 의 규칙을 우리 항목에 맞춘 것:
+// 어디든 이동(팔레트) — 판정만(순수). 참고 앱 worktree-jump/cmd-j 의 규칙을 우리 항목에 맞춘 것:
 //  항목 종류 · 순위 · 빈 검색어의 최근 목록 · 섹션 순서 · 필터(PC·워크스페이스).
 //
 // ⚠ 앱(codingpt_app/src/palette/jump.ts)에 같은 구현이 있고 대조 테스트(test/palette-jump.mjs)가 둘을 실제로 돌려 비교한다.

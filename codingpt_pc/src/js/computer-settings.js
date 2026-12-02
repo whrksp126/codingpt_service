@@ -1,4 +1,4 @@
-// computer-settings.js — 설정 > Computer Use(Orca ComputerUsePane 구조: 요약 · 권한 두 줄 · 켜기) + 상태바의 "조작 중 · 멈춤".
+// computer-settings.js — 설정 > Computer Use(참고 앱 ComputerUsePane 구조: 요약 · 권한 두 줄 · 켜기) + 상태바의 "조작 중 · 멈춤".
 //  켜기·끄기·멈춤은 고른 PC 의 데몬 설정이다. 앱 조작 자체는 그 PC 의 터미널 에이전트만 한다(automation-computer-design.md §2).
 import { state } from "./state.js";
 import * as S from "./state.js";

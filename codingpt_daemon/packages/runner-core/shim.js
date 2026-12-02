@@ -140,7 +140,7 @@ function ensureShims() {
   const hooksFile = path.join(shim, 'claude-hooks.json');
   // 훅 커맨드는 **절대경로**다(approval-hook 과 동일 규칙). 맨 이름 `cpt` 는 PATH 조회라
   //  ① 전역 심링크에 배선이 묶이고(심링크는 이제 옵션 — 아래 §전역 링크) ② 워킹트리에 굴러온
-  //  동명 실행파일이 훅 페이로드를 가로챌 수 있다(Orca 가 절대경로를 쓰는 이유와 동일).
+  //  동명 실행파일이 훅 페이로드를 가로챌 수 있다(참고 앱이 절대경로를 쓰는 이유와 동일).
   const cptAbs = path.join(bin, 'cpt');
   const hook = (event, timeout, sync) => [{
     hooks: [{ type: 'command', command: `"${cptAbs}" claude-hook ${event}`, ...(sync ? {} : { async: true }), timeout }],
@@ -201,7 +201,7 @@ exec "${process.execPath}" "${cptCli}" "$@"
   //  · 기본(OFF): 과거 버전이 만든 **자기 소유** 링크(우리 stateDir 의 bin/cpt 를 가리키는 심링크)를
   //    회수한다(sweep) — 스킬 opt-out 과 같은 원칙(끄면 기설치분도 걷는다).
   //  · ON: 그 자리가 비었거나 자기 소유일 때만 만든다 — 남의 파일/링크는 절대 덮지 않는다
-  //    (Orca "Refusing to replace" 와 동일 규율. 과거엔 lstat 후 무조건 unlink 했다 — 금지).
+  //    (참고 앱 "Refusing to replace" 와 동일 규율. 과거엔 lstat 후 무조건 unlink 했다 — 금지).
   //  ⚠ stateDir 밖(전역 PATH)을 건드리는 유일한 블록 — 테스트/하네스는 CPT_SHIM_NO_GLOBAL_LINK=1 로 끈다.
   try {
     if (process.env.CPT_SHIM_NO_GLOBAL_LINK === '1') throw new Error('skip');
@@ -285,7 +285,7 @@ exec "$REAL" -c 'notify=["${cptAbs}","codex-notify"]' "$@"
   //                        배선 OFF/미설치면 우리 항목을 걷는다(래퍼 삭제와 같은 규율).
   //   ② CodingPT 밖 발화 → 명령 자체가 자기-스코핑: CPT_SOCK(CodingPT 터미널에만 주입되는 env)이
   //                        없으면 stdin 만 비우고 무출력 종료(cpt 전역 유출 근본수정 라운드와 같은 원칙).
-  //   ③ 앱 제거 후 잔재  → Orca 와 같은 가드형 명령([ -x cpt ] 실패 시 cat) — cpt 가 사라져도
+  //   ③ 앱 제거 후 잔재  → 참고 앱과 같은 가드형 명령([ -x cpt ] 실패 시 cat) — cpt 가 사라져도
   //                        에러 없이 무동작. "cpt 를 못 찾겠다" 사고가 구조적으로 불가능.
   //   ⚠ codex 는 훅을 **사용자가 TUI 에서 1회 신뢰**해야 실행한다(Hooks need review → Trust all).
   //     신뢰 전에는 훅이 비활성 = 기존 notify 경로 그대로(원격 승인만 없음, 회귀 0).

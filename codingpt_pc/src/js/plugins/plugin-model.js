@@ -7,7 +7,7 @@ export function mix(a, b, p) { const x = rgb(a), y = rgb(b); return x && y ? toH
 const lum = (h) => { const c = rgb(h); if (!c) return 0; const f = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
 export function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 /**
- * Orca 테마 토큰 → 우리 토큰(#hex). resolve = 색 글자를 #rrggbb 로 바꾸는 함수(못 바꾸면 null).
+ * 참고 앱 테마 토큰 → 우리 토큰(#hex). resolve = 색 글자를 #rrggbb 로 바꾸는 함수(못 바꾸면 null).
  *  바탕·글자가 없거나 대비 4.5 아래면 null(읽을 수 없는 테마는 입히지 않는다).
  */
 export function mapTheme(theme, resolve) {

@@ -1,4 +1,4 @@
-// markup.js — 화면 위에 그려서 보내기(Orca MarkupOverlay). 펜·형광펜·화살표·사각형·원·글자, 되돌리기. 그림은 이 창에서만 산다.
+// markup.js — 화면 위에 그려서 보내기(참고 앱 MarkupOverlay). 펜·형광펜·화살표·사각형·원·글자, 되돌리기. 그림은 이 창에서만 산다.
 import { openDialog, btn, el, toast } from "./git-dialogs.js";
 import * as i18n from "./i18n/index.js";
 const t = (s) => i18n.t(s);

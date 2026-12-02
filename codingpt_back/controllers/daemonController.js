@@ -645,7 +645,7 @@ async function createPairSession(req, res) {
 
 // QR 승인 응답에 붙는 E2EE 블록(기능2) — 앱이 "이 PC 공개키로 MK 를 봉인해 달라"는 지시를 받는 자리.
 //  · ikX 는 PC 가 pair/session 에 실어 보낸 값이며, QR 에는 그 지문(k=)이 들어 있다 → 앱이 자동 대조한다
-//    (오프라인 채널 핀닝 = Orca 공개키 핀닝 등가. 사용자 조작/탭 수는 그대로 0 추가).
+//    (오프라인 채널 핀닝 = 참고 앱 공개키 핀닝 등가. 사용자 조작/탭 수는 그대로 0 추가).
 //  · 키가 없거나(구 데몬) 기능이 꺼져 있으면 블록 자체를 생략한다 → 기존 페어링 그대로 성공.
 async function pairE2eeBlock(userId, sess) {
   const ikX = sess && sess.meta && sess.meta.ikX;
@@ -1183,7 +1183,7 @@ const TASK_RPC_OK = new Map([
   ['git.pr.create', 15000], ['git.pr.status', 30000], ['git.pr.merge', 15000], ['git.merge.local', 15000], ['git.gh.status', 15000],
   // F2 PR 후속(automation-design.md §4.3·§7.1) — task. 접두라 task.v1 게이트를 탄다(클라는 hostCaps 의 auto.v1 로 버튼 게이팅).
   ['task.run.fix', 15000], ['task.run.followup.dismiss', 15000],
-  // Git 패널(docs/orca-parity-plan.md §3 #2~4, 데몬 git-repo.js·git-review.js). 변이는 8초 안에 끝나거나 running 을 회신한다(op 폴링).
+  // Git 패널(docs/parity-plan.md §3 #2~4, 데몬 git-repo.js·git-review.js). 변이는 8초 안에 끝나거나 running 을 회신한다(op 폴링).
   ['git.repo.state', 35000], ['git.repo.diff', 35000], ['git.repo.log', 25000], ['git.repo.commit.show', 25000], ['git.repo.branches', 20000],
   ['git.repo.stashes', 15000], ['git.repo.blob', 20000], ['git.repo.op', 20000], ['git.repo.stage', 20000], ['git.repo.unstage', 20000],
   ['git.repo.discard', 20000], ['git.repo.discard.undo', 20000], ['git.repo.commit', 20000], ['git.repo.commit.undo', 20000], ['git.repo.commit.action', 20000],

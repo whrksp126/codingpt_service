@@ -29,7 +29,7 @@ const DESIGN_TABLE = [
   ['git.pr.create', 15000], ['git.pr.status', 30000], ['git.pr.merge', 15000], ['git.merge.local', 15000], ['git.gh.status', 15000],
   // automation-design.md §7.1 — F2 PR 후속 2줄 추가
   ['task.run.fix', 15000], ['task.run.followup.dismiss', 15000],
-  // Git 패널(docs/orca-parity-plan.md §3 #2~4, 데몬 git-repo.js·git-review.js). 변이는 8초 안에 끝나거나 running 을 회신한다(op 폴링).
+  // Git 패널(docs/parity-plan.md §3 #2~4, 데몬 git-repo.js·git-review.js). 변이는 8초 안에 끝나거나 running 을 회신한다(op 폴링).
   ['git.repo.state', 35000], ['git.repo.diff', 35000], ['git.repo.log', 25000], ['git.repo.commit.show', 25000], ['git.repo.branches', 20000],
   ['git.repo.stashes', 15000], ['git.repo.blob', 20000], ['git.repo.op', 20000], ['git.repo.stage', 20000], ['git.repo.unstage', 20000],
   ['git.repo.discard', 20000], ['git.repo.discard.undo', 20000], ['git.repo.commit', 20000], ['git.repo.commit.undo', 20000], ['git.repo.commit.action', 20000],

@@ -22,7 +22,7 @@ export function loadMonaco() {
     if (lang === "ko") await script(BASE + "nls.ko.js");
     await css();
     const m = await import(BASE + "monaco.js");
-    // 한 파일만 보는 편집기다 — import 를 풀 수 없어 진단은 거짓 오류만 만든다(Orca 와 같은 설정).
+    // 한 파일만 보는 편집기다 — import 를 풀 수 없어 진단은 거짓 오류만 만든다(참고 앱과 같은 설정).
     const diag = { noSemanticValidation: true, noSuggestionDiagnostics: true, noSyntaxValidation: true };
     for (const d of [m.typescriptDefaults, m.javascriptDefaults]) {
       try { d.setDiagnosticsOptions(diag); d.setCompilerOptions({ ...d.getCompilerOptions(), jsx: m.JsxEmit.Preserve }); } catch (_) { /* 색은 그대로 나온다 */ }

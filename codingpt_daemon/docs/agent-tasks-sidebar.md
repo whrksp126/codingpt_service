@@ -3,7 +3,7 @@
 > **이 문서는 PC·모바일 두 구현자가 동시에 붙는 단일 계약이다.** `agent-tasks-design.md`(이하 설계 §n) 의
 > §4·§5·§6 을 전제로 하고, 이 문서가 그것과 충돌하면 **이 문서가 우선**한다(사이드바·진입점에 한해).
 > 결정 근거: 사용자가 "작업(worktree 작업) vs 워크스페이스(프로젝트 폴더)" 를 구분하지 못했다(2026-09-29 확정).
-> 경쟁 제품(Orca·Superset·Paseo·Conductor·Claude Code desktop·Codex app)의 지배적 패턴 = **저장소 트리(메인
+> 경쟁 제품(참고 앱·Superset·Paseo·Conductor·Claude Code desktop·Codex app)의 지배적 패턴 = **저장소 트리(메인
 > 체크아웃 + 자식 worktree 작업) + 별도의 상태 개요**. 그대로 채택한다.
 
 ---

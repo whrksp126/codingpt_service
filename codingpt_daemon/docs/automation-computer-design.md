@@ -1,6 +1,6 @@
 # 자동화·Computer Use — 보안 설계 (묶음 E, 2026-12-01)
 
-구현: 데몬 `automations.js`·`cron.js`·`computer.js`, 네이티브 `codingpt_pc/src-tauri/native/computer-use/`(Orca, MIT — `LICENSE.orca`).
+구현: 데몬 `automations.js`·`cron.js`·`computer.js`, 네이티브 `codingpt_pc/src-tauri/native/computer-use/`(참고 앱, MIT — `LICENSE.third-party`).
 배선은 기존 자동화 번들 그대로: `auto.*`·`computer.*` → 로컬 소켓 / 봉인 RPC / `POST /api/daemon/auto`. 능력 `auto.v1`·`computer.v1`.
 
 사용자 결정(2026-12-01): ① Computer Use 를 켜면 차단 목록 밖의 **모든 앱**을 앱별로 묻지 않고 허용 ② 폰에서도 켤 수 있다 ③ 에이전트가 만든 자동화는 바로 작동 ④ 예약 실행에서의 Computer Use 는 자동화마다 켜야 하고(기본 꺼짐) **미리 허용한 앱만**.

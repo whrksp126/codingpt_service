@@ -327,7 +327,7 @@ export class ConvView {
         b.title = on ? i18n.t("읽기 멈춤") : i18n.t("읽어 주기");
       }
     });
-    // 왼쪽 눈금 — 내 말 자리로 건너뛰기(Orca MessageRail).
+    // 왼쪽 눈금 — 내 말 자리로 건너뛰기(참고 앱 MessageRail).
     this.railEl = document.createElement("div");
     this.railEl.className = "conv-rail hidden";
     this.railEl.setAttribute("role", "toolbar");
@@ -339,7 +339,7 @@ export class ConvView {
     });
     el.appendChild(this.railEl);
     this.scrollEl.addEventListener("scroll", () => { if (!this._railRaf) this._railRaf = requestAnimationFrame(() => { this._railRaf = 0; this._markRail(); }); }, { passive: true });
-    // 고른 글 → 인용(Orca SelectionAddToChatPopover). 두 번 누르기로 낱말을 고르는 중에는 세 번째를 기다린다.
+    // 고른 글 → 인용(참고 앱 SelectionAddToChatPopover). 두 번 누르기로 낱말을 고르는 중에는 세 번째를 기다린다.
     const selBtn = document.createElement("button");
     selBtn.type = "button"; selBtn.className = "conv-quote-btn hidden";
     selBtn.innerHTML = `${icons.reply({ size: 13 })}<span>${escapeHtml(i18n.t('인용'))}</span>`;
@@ -1988,7 +1988,7 @@ export class ConvView {
     } finally { this._forking = false; if (btn) btn.disabled = false; }
   }
 
-  // ── 할 일 도크(Orca DockedTaskList) ──
+  // ── 할 일 도크(참고 앱 DockedTaskList) ──
   _syncTasks() {
     if (!this.tasksEl) return;
     const mark = `${this.m.threadId}|${this.m.headSeq}|${this.m.msgs.size}|${!!this._tasksOpen}`;
@@ -2038,7 +2038,7 @@ export class ConvView {
     this._syncJump();
   }
 
-  // ── 자리를 비운 사이 온 글 표시(Orca NewRowsMarker) — 안 보이는 동안 늘어난 첫 줄 위에 선 하나 ──
+  // ── 자리를 비운 사이 온 글 표시(참고 앱 NewRowsMarker) — 안 보이는 동안 늘어난 첫 줄 위에 선 하나 ──
   _markNew(rows) {
     const keys = rows.filter((r) => r.type !== "live" && r.type !== "pending");
     if (this._visible && document.hasFocus()) {

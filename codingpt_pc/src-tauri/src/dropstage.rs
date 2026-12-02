@@ -2,7 +2,7 @@
 //
 // 왜: 스크린샷 썸네일 드래그는 /var/folders/…/TemporaryItems/NSIRD_screencaptureui_* 의 **임시 원본**을 준다.
 //  macOS 가 곧 지우고, 드롭을 받은 앱(CodingPT 본체)에게만 읽기가 허락돼 터미널 안 에이전트는 EPERM 을 받는다.
-//  Orca 도 같은 처방이다(src/main/window/dragged-temp-file-copy.ts: "detached PTY daemons get EPERM on
+//  참고 앱도 같은 처방이다(src/main/window/dragged-temp-file-copy.ts: "detached PTY daemons get EPERM on
 //  TemporaryItems/NSIRD_* originals"). 다운로드·데스크탑 같은 보통 파일은 원본 경로 그대로 —
 //  tmux 가 앱 아래에서 돌아 앱의 폴더 허가를 물려받으므로 에이전트가 직접 읽는다(tmux-launchd.js).
 use std::path::{Path, PathBuf};

@@ -534,7 +534,7 @@ push delta:  off 일치하면 이어 붙임, 아니면 conv.since
 - E2EE 봉투로 conv_event 봉인.
 
 
-## §4.9 끊긴 작업 이어하기(2026-11-27, Orca native-chat recovery 대조 이식)
+## §4.9 끊긴 작업 이어하기(2026-11-27, 참고 앱 native-chat recovery 대조 이식)
 
 `thread.cut = { kind:'limit'|'restart', turn, at, resetsAt?, chain, auto? }` — 화면은 이것이 있고 작업 중이 아니면 "이어가기" 띠를 그린다.
 

@@ -111,7 +111,7 @@ export function makeBrowserExtra(o) {
     setTimeout(() => q.focus(), 0);
   };
 
-  // ── 주석 모음 — 요소를 고르고 할 말을 적어 모았다가 한 번에 보낸다(Orca annotation tray) ──
+  // ── 주석 모음 — 요소를 고르고 할 말을 적어 모았다가 한 번에 보낸다(참고 앱 annotation tray) ──
   const notes = () => notesOf.get(id()) || [];
   const setNotes = (n) => { if (n.length) notesOf.set(id(), n); else notesOf.delete(id()); drawTray(); };
   const drawTray = () => {

@@ -8,7 +8,7 @@
  *
  * 셋업은 worktree 를 만든 뒤 에이전트보다 먼저 돈다(tasks.js prepareSetup). 내가 적은 것은 그대로, 저장소에 든
  *  `.codingpt/setup.sh` 는 **내용을 본 뒤 허락한 것만**(sha256) 돈다 — 남의 PR 로 시작한 일이 이 PC 에서 곧바로
- *  명령을 실행하지 못하게(Orca created-worktree-setup-trust 와 같은 규칙).
+ *  명령을 실행하지 못하게(참고 앱 created-worktree-setup-trust 와 같은 규칙).
  * 빠른 명령은 이 PC 의 설정이다(폰에서 눌러도 이 PC 의 것이 돈다).
  */
 const fs = require('fs');
@@ -197,7 +197,7 @@ function tailFile(f, max = 24 * 1024) {
   } catch (_) { return { text: '', truncated: false }; }
 }
 
-// ── 빠른 명령(Orca terminal quick commands 의 모양·상한) ─────────────────────────
+// ── 빠른 명령(참고 앱 terminal quick commands 의 모양·상한) ─────────────────────────
 const quickFile = () => path.join(runtime.stateDir(), 'quick-commands.json');
 const QUICK_MAX = 100; const LABEL_MAX = 80; const TEXT_MAX = 4000;
 const quickAll = () => { const j = readJson(quickFile(), {}); return Array.isArray(j.items) ? j.items : []; };

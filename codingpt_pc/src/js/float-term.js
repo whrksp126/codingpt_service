@@ -1,4 +1,4 @@
-// float-term.js — 플로팅 터미널(묶음 H #16). 어느 화면에서든 띄우는 홈 폴더 터미널. 구조·수치는 Orca floating-terminal.
+// float-term.js — 플로팅 터미널(묶음 H #16). 어느 화면에서든 띄우는 홈 폴더 터미널. 구조·수치는 참고 앱 floating-terminal.
 //  · 작업공간 배치(tiling)와 따로 산다 — 홈 폴더 풀("")의 터미널만 쓴다. 그래서 작업공간의 리컨실러가 건드리지 않는다.
 //  · 숨기기는 그림만 감춘다(프로세스·스트림 유지). 탭의 ✕ 만 터미널을 끝낸다.
 import { PaneView } from "./pane.js";

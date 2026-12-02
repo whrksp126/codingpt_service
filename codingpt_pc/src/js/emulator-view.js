@@ -116,7 +116,7 @@ export class EmulatorView {
      *  · 안드로이드는 OS 가 회전을 받아들이면 프레임 자체가 가로가 된다 → 우리가 돌릴 게 없다(0도).
      *  · 두 OS 모두 **거부하는 화면이 있다**(아이폰 홈 화면·안드로이드 런처는 세로 고정이다).
      *    그때는 프레임이 세로 그대로니 우리가 90도 돌린다 = 기기를 손에 들고 돌린 모습.
-     *    Orca 도 같은 그림을 보여 준다(홈 화면 아이콘 글자까지 옆으로 눕는다).
+     *    참고 앱도 같은 그림을 보여 준다(홈 화면 아이콘 글자까지 옆으로 눕는다).
      *  ⚠ 그림을 돌리면 **입력 좌표도 같이 돌려야 한다**(안 그러면 회전 뒤 엉뚱한 데가 눌린다).
      */
     this.visualRot = 0;
@@ -583,7 +583,7 @@ export class EmulatorView {
   /** 글·키는 순서가 어긋나면 안 된다 — 앞 것이 간 뒤에 다음 것을 보낸다. */
   sendOrdered(body) { this._kq = (this._kq || Promise.resolve()).then(() => this.send(body)).catch(() => {}); return this._kq; }
   /**
-   * 실물 키보드·휠(Orca use-emulator-screen-keyboard). 화면을 누르면 보이지 않는 입력칸이 초점을 받고 테두리가 선다.
+   * 실물 키보드·휠(참고 앱 use-emulator-screen-keyboard). 화면을 누르면 보이지 않는 입력칸이 초점을 받고 테두리가 선다.
    *  한글은 조합이 끝난 글자만 보낸다. ⌘V 는 글을 한 번에 넣는다. 다른 곳을 누르면 멈춘다.
    */
   bindKeyboard(stage) {
@@ -635,7 +635,7 @@ export class EmulatorView {
    * ★ 기기가 받아 줬는지 기다리지 않는 게 핵심이다(2026-08-06 재설계). 아이폰 홈 화면·안드로이드
    *  런처는 세로 고정이라 회전을 무시한다 — 기기의 대답을 기다렸다가 돌리던 앞 버전은 사용자가
    *  버튼을 처음 누르는 그 자리에서 **아무 일도 안 일어났다**. 기기를 손에 들고 돌리면 화면이
-   *  다시 그려지든 말든 눕는다. 그 모습을 그대로 보여 준다(Orca 도 같다).
+   *  다시 그려지든 말든 눕는다. 그 모습을 그대로 보여 준다(참고 앱도 같다).
    */
   async rotate() {
     const cur = this.wantLandscape === null ? (this.frameIsLandscape() || false) : this.wantLandscape;

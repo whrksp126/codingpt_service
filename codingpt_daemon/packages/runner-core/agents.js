@@ -131,7 +131,7 @@ const CATALOG = [
       { label: 'npm', cmd: 'npm install -g opencode-ai' },
     ],
   },
-  // ── 아래는 2026-12-01 에 npm 레지스트리·Homebrew·HTTP 200 으로 설치 명령을 확인한 것(bin·프롬프트 방식은 Orca tui-agent-config.ts).
+  // ── 아래는 2026-12-01 에 npm 레지스트리·Homebrew·HTTP 200 으로 설치 명령을 확인한 것(bin·프롬프트 방식은 참고 앱 tui-agent-config.ts).
   //  promptArg 가 null 이면 화면이 준비된 뒤 붙여 넣는다.
   {
     id: 'copilot', name: 'GitHub Copilot', bin: 'copilot', tier: 'launch',

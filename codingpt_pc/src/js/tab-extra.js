@@ -1,4 +1,4 @@
-// tab-extra.js — 탭의 부가 기능(2026-11-30, Orca tab-bar 구조): 이름·색·고정(이 PC 의 설정), 닫은 탭 다시 열기, ⌃Tab 최근 탭 전환.
+// tab-extra.js — 탭의 부가 기능(2026-11-30, 참고 앱 tab-bar 구조): 이름·색·고정(이 PC 의 설정), 닫은 탭 다시 열기, ⌃Tab 최근 탭 전환.
 //  터미널 탭을 닫으면 그 터미널이 끝나므로(전 기기 공통) 다시 열 수 있는 것은 파일·브라우저·채팅·모바일 화면뿐이다.
 import { state, wsRuntime } from "./state.js";
 import * as T from "./tiling.js";
@@ -38,7 +38,7 @@ export function takeClosed(wsId) {
   return null;
 }
 
-// ── ⌃Tab — 누르고 있는 동안 최근 순 목록, 놓으면 이동(Orca RecentTabSwitcher) ──
+// ── ⌃Tab — 누르고 있는 동안 최근 순 목록, 놓으면 이동(참고 앱 RecentTabSwitcher) ──
 let sw = null; // { el, rows, i }
 function closeSwitcher(commit) {
   if (!sw) return;

@@ -1,7 +1,7 @@
 # 오케스트레이션 — 에이전트가 다른 에이전트를 부리는 조율 계층 (2026-10-06)
 
 > 구현 정본: `packages/runner-core/orch.js`(코어) · `cpt-server.js`(배선) · `packages/cpt-cli`(`cpt orch …`, `ORCH.md` = 에이전트용 가이드).
-> 참고한 것: Orca(stablyai/orca, MIT, v1.4.214 `a2f197fd`)의 orchestration 계약 — 코드가 아니라 **계약**을 우리 데몬에 다시 구현했다.
+> 참고한 것: 참고 앱(MIT, v1.4.214 `a2f197fd`)의 orchestration 계약 — 코드가 아니라 **계약**을 우리 데몬에 다시 구현했다.
 
 ## 0. 사용자 결정 (2026-10-06)
 
@@ -22,7 +22,7 @@ Run(묶음)        조율 한 건 + 코디네이터 수신함. 일정을 잡지 
 ```
 
 - **호출자 식별 = 터미널 좌표**(`cpt-<ws>--t-<tid>`). 워커는 자기 Dispatch, 코디네이터는 자기 Run 으로 풀린다.
-  Orca 는 핸들을 인자로 넘기지만(`--from <handle>`), 우리는 터미널마다 세션이 하나라 좌표로 충분하다 — 인자를 잘못 복사할 일이 없다.
+  참고 앱은 핸들을 인자로 넘기지만(`--from <handle>`), 우리는 터미널마다 세션이 하나라 좌표로 충분하다 — 인자를 잘못 복사할 일이 없다.
   단 생애 메시지(`done`·`heartbeat`·`ask`·`escalate`)는 `--dispatch <id>` 를 함께 받아 **지난 시도의 늦은 보고**가 새 시도를 끝내지 못하게 한다.
 - **사람 화면**(PC 앱·폰)은 좌표 없이 부른다 → 보기 + 답하기·결정·멈추기·정리·닫기만(`orch.USER_METHODS`). 워커를 띄우는 쪽은 에이전트뿐이다.
 
@@ -83,7 +83,7 @@ Run(묶음)        조율 한 건 + 코디네이터 수신함. 일정을 잡지 
 
 ## 9. 명시적 입구 `/orch` 와 스스로 고르기 (2026-10-06 2차)
 
-- **전용 스킬 `orch`** — Orca 가 `orchestration` 스킬을 CLI 와 함께 까는 것과 같은 구조다. 데몬이 `~/.claude/skills/orch`(항상)·
+- **전용 스킬 `orch`** — 참고 앱이 `orchestration` 스킬을 CLI 와 함께 까는 것과 같은 구조다. 데몬이 `~/.claude/skills/orch`(항상)·
   `~/.codex/skills/orch`·`~/.gemini/skills/orch`(그 홈이 있을 때만)에 발견용 스텁(`cpt-cli/ORCH_SKILL.md`)을 깐다.
   이름이 흔해서 **우리 표식이 있는 것만** 덮어쓰고 지운다(`skills.js` EXTRA_STUBS).
   - claude: 스킬 이름이 곧 슬래시 명령 → `/orch <할 일>`.
@@ -94,13 +94,13 @@ Run(묶음)        조율 한 건 + 코디네이터 수신함. 일정을 잡지 
   에이전트가 고른다(`ORCH.md` §0). 같은 폴더/브랜치 분리도 말이 없으면 일마다 에이전트가 고른다.
 - **워커 탭** — 같은 폴더 워커의 터미널은 풀 리컨실러가 탭으로 들인다(생성 즉시 `pool.changed`). PC 는 그 탭을
   **코디네이터가 있는 pane** 에 넣는다(`orch-model.coordinatorTidOf`). 정리(`worker-release`)하면 탭이 사라진다 —
-  Orca 와 같이 정리는 코디네이터의 의무다(턴을 끝내기 전에 넘기거나·남기거나·정리).
+  참고 앱과 같이 정리는 코디네이터의 의무다(턴을 끝내기 전에 넘기거나·남기거나·정리).
 
 ## 11. 이슈 (2026-10-06 4차)
 
 사용자 결정: 사이드바의 `진행 현황`·`자동화` 행을 빼고 `이슈` 를 둔다 · 연동 없이도 쓰는 자체 이슈 · **이 PC 에 저장**(구조는 서버로 옮겨도 그대로) ·
 외부 서비스는 언제든 붙는 구조 · 자체/외부를 따로 보이지 않게 한 목록 + 걸러 보기 · 보기는 목록·보드·표 · 시작은 누를 때 방식을 고른다.
-(Orca 에는 자체 이슈가 없다 — 서비스별 화면이 따로다. 이 부분은 따라 한 것이 아니라 새로 설계했다.)
+(참고 앱에는 자체 이슈가 없다 — 서비스별 화면이 따로다. 이 부분은 따라 한 것이 아니라 새로 설계했다.)
 
 - **데몬 `issues.js`** — 스토어 `<stateDir>/issues.json` `{seq, items, overlays}`. 공통 모양
   `{id, number, key, title, body, status(todo|in_progress|in_review|done), priority, labels, cwd, source:{provider,url,repo}, link}`.

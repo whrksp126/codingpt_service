@@ -3,7 +3,7 @@
  *
  * 저장소 하나 + 프롬프트 + 일정(cron). 때가 되면 에이전트를 새 작업 폴더(tasks.internalCreate)나 정한 폴더(orch.launchPrompted)에서
  *  시작하고 실행 기록을 남긴다. 권한 확인을 생략하는 인자는 붙이지 않는다 — 승인 요청은 평소처럼 사람에게 간다.
- * 모양은 Orca automations(검사 명령 · 놓친 실행 유예 · 세션 이어쓰기 · 건너뜀 사유)를 따른다.
+ * 모양은 참고 앱 automations(검사 명령 · 놓친 실행 유예 · 세션 이어쓰기 · 건너뜀 사유)를 따른다.
  */
 const path = require('path');
 const crypto = require('crypto');

@@ -22,7 +22,7 @@ export function splitAgents(list, q) {
   return { main: all.filter((a) => a.installed || !a.more), more: all.filter((a) => !a.installed && a.more) };
 }
 
-// 설정 검색(Orca settings-search.ts 의 점수) — 화면 제목 > 항목 제목 > 설명 > 낱말.
+// 설정 검색(참고 앱 settings-search.ts 의 점수) — 화면 제목 > 항목 제목 > 설명 > 낱말.
 const TIER = { pane: [900, 850, 800], title: [700, 650, 600], desc: [500, 450, 400], key: [300, 250, 200] };
 function tier(q, v, t) {
   if (!v) return 0;
@@ -129,7 +129,7 @@ export function removePlan(rows, keys) {
   };
 }
 
-// 시작 안내(Orca setup-guide) — 끝냈는지는 사실로만 판정한다.
+// 시작 안내(참고 앱 setup-guide) — 끝냈는지는 사실로만 판정한다.
 export const GUIDE_STEPS = ["agent", "notify", "workspace", "phone", "task", "setup", "git", "quick"];
 export function guideDone(f) {
   return { agent: !!f.agent, notify: !!f.notify, workspace: !!f.workspace, phone: !!f.phone, task: !!f.task, setup: !!f.setup, git: !!f.git, quick: !!f.quick };

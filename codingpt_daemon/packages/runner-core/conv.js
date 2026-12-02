@@ -69,12 +69,12 @@ const ERROR_CODES = ['CONV_DISABLED', 'AGENT_UNAVAILABLE', 'AGENT_NOT_LOGGED_IN'
   'THREAD_BUSY_IN_TERMINAL', 'REQ_NOT_PENDING', 'TOO_MANY_LIVE', 'BAD_REQUEST', 'START_FAILED', 'ADOPT_FAILED',
   'CONTROL_TIMEOUT', 'CONTROL_FAILED', 'FORK_UNSUPPORTED'];
 
-// ── 끊긴 작업 이어하기(2026-11-27, Orca native-chat recovery 대조 이식) ─────────────────
+// ── 끊긴 작업 이어하기(2026-11-27, 참고 앱 native-chat recovery 대조 이식) ─────────────────
 //  thread.cut = { kind:'limit'|'restart', turn, at, resetsAt?, chain } — 사람이 아무 말이나 보내면 지운다.
 //   · limit   : 사용 한도로 턴이 실패. 해제 시각(+여유)이 지나면 자동으로 "이어서" 를 보낸다(연속 5회 상한).
 //               해제 시각을 모르면 자동으로 보내지 않는다(버튼만).
 //   · restart : 데몬 재시작(업데이트·종료·충돌)으로 턴이 끊김. 30분 안이면 자동으로 한 번 이어 간다.
-//  이어가기 문구는 "마지막 동작이 끝났는지 먼저 확인하고 되풀이하지 말라" 를 담는다(Orca 와 같은 원칙).
+//  이어가기 문구는 "마지막 동작이 끝났는지 먼저 확인하고 되풀이하지 말라" 를 담는다(참고 앱과 같은 원칙).
 //  끄기: CPT_CONV_AUTO_CONTINUE=0 (버튼은 그대로 쓸 수 있다).
 const CONTINUE_LIMIT_TEXT = '사용 한도가 풀렸습니다. 끊긴 곳부터 이어서 진행하세요.';
 const CONTINUE_RESTART_TEXT = 'CodingPT 가 다시 시작돼 직전 작업이 중간에 끊겼습니다. 이어 가기 전에 마지막 동작이 끝났는지 먼저 확인하고, 끝났다면 되풀이하지 마세요. 원래 요청을 마칠 때까지(또는 정말 막힐 때까지) 계속하세요.';
@@ -82,7 +82,7 @@ const CUT_CHAIN_MAX = 5;
 const CUT_RESET_GRACE_MS = 60 * 1000;
 const CUT_RESTART_AUTO_MS = 30 * 60 * 1000;
 const CUT_RESET_MAX_MS = 31 * 24 * 3600 * 1000;
-// CLI 가 한도 문장으로만 알릴 때(형식 실측: Orca claude-limit-line.ts) — rate_limit 오류/실패 결과 텍스트에만 적용한다.
+// CLI 가 한도 문장으로만 알릴 때(형식 실측: 참고 앱 claude-limit-line.ts) — rate_limit 오류/실패 결과 텍스트에만 적용한다.
 const LIMIT_TEXT_RE = /(^Claude AI usage limit reached\|(\d{9,11}))|(^You(?:'|’)ve hit your (?:[\w-]+ )*limit\b)|(all available accounts have exhausted)/im;
 function autoContinueOn() { return !/^(0|false|off|no)$/i.test(String(process.env.CPT_CONV_AUTO_CONTINUE || '')); }
 function toMs(v) { const n = Number(v); if (!Number.isFinite(n) || n <= 0) return null; return n < 1e12 ? n * 1000 : n; }
@@ -1545,7 +1545,7 @@ async function vaultList(p) {
   return { items: items.slice(offset, offset + limit), total: items.length, counts, indexing: r.indexing || null };
 }
 
-// ── 다른 에이전트로 이어가기(conv.handoff, Orca agent-session-continuation 대조) ────────────────
+// ── 다른 에이전트로 이어가기(conv.handoff, 참고 앱 agent-session-continuation 대조) ────────────────
 // 원본 세션은 읽기 전용이다. 새 대화에 "무엇을 어디까지 했는지"와 기록 파일 자리를 건넨다.
 function fence(s) { const n = (String(s).match(/`+/g) || []).reduce((m, x) => Math.max(m, x.length), 2); return '`'.repeat(Math.max(3, n + 1)); }
 async function handoff(p) {
@@ -1879,7 +1879,7 @@ async function continueCut(id, { manual = false } = {}) {
 const continuing = new Set();
 function autoContinuePass(now) {
   if (!autoContinueOn()) return;
-  let budget = 2; // 한 번에 몰리지 않게(Orca: 패스당 2건)
+  let budget = 2; // 한 번에 몰리지 않게(참고 앱: 패스당 2건)
   for (const th of store.listThreads()) {
     if (budget <= 0) break;
     const cut = th && th.cut;

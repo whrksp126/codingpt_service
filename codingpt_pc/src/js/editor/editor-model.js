@@ -28,7 +28,7 @@ export function extraLang(name) {
 }
 /**
  * 파일 하나에 맞는 문법 플러그인. list = [{ id, extensions, filenames }].
- *  정확한 이름 > 긴 확장자 > 짧은 확장자, 같으면 id 가 앞선 것(Orca 규칙).
+ *  정확한 이름 > 긴 확장자 > 짧은 확장자, 같으면 id 가 앞선 것(참고 앱 규칙).
  */
 export function pickSyntax(list, name) {
   const n = String(name || "").toLowerCase();
@@ -41,7 +41,7 @@ export function pickSyntax(list, name) {
   }
   return score >= 0 ? best : null;
 }
-/** 이 언어들은 플러그인이 가로채지 않는다(자동완성·진단이 꺼진다 — Orca 예외와 같다). */
+/** 이 언어들은 플러그인이 가로채지 않는다(자동완성·진단이 꺼진다 — 참고 앱 예외와 같다). */
 export const KEEP_LANGS = new Set(["typescript", "javascript", "json", "css", "scss", "less", "html", "markdown"]);
 
 /** 편집기 색 종류 ← TextMate 범위(테마 플러그인의 tokenColors). 가장 긴 일치가 이기고, 같으면 뒤의 규칙. */

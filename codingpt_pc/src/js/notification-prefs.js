@@ -19,7 +19,7 @@ export const NOTIFICATION_SOUNDS = IS_WINDOWS ? [
   { value: "none", label: "소리 없음" },
 ];
 
-// 종류별 켜기/끄기(Orca 알림 설정). 이 PC 의 데스크톱 배너에만 적용된다 — 알림 목록에는 그대로 남는다.
+// 종류별 켜기/끄기(참고 앱 알림 설정). 이 PC 의 데스크톱 배너에만 적용된다 — 알림 목록에는 그대로 남는다.
 export const NOTIF_PREFS = [
   ["done", "일이 끝났을 때", "에이전트가 작업을 마쳤어요"],
   ["needs", "답이나 승인이 필요할 때", "에이전트가 멈춰서 기다려요"],

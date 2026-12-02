@@ -1,5 +1,5 @@
 // conv-vault-view.js — 세션 보관함(오른쪽 패널의 세 번째 탭)과 "다른 에이전트로 이어가기" 대화상자.
-//  배치·순서는 Orca 의 right-sidebar/ai-vault · agent-session-continuation 을 따른다(MIT, stablyai/orca).
+//  배치·순서는 참고 앱의 right-sidebar/ai-vault · agent-session-continuation 을 따른다(MIT).
 //  위에서 아래로: 찾기 칸 → 범위(이 폴더/모두)·에이전트·정렬 → 진행 띠 → 날짜 묶음 목록(줄을 누르면 펼쳐진다).
 import { api } from "./api.js";
 import { state } from "./state.js";
@@ -209,7 +209,7 @@ async function openSession(v, it) {
   } catch (e) { toast(convErrorText(e.code)); } finally { v.opening = false; }
 }
 
-/** 다른 에이전트로 이어가기(Orca AgentSessionContinuationDialog). o = { host, caps, src, cwd, open(id,title,cwd) } */
+/** 다른 에이전트로 이어가기(참고 앱 AgentSessionContinuationDialog). o = { host, caps, src, cwd, open(id,title,cwd) } */
 export function openHandoff(o) {
   const list = ((o.caps && o.caps.agents) || []).filter((a) => a.available);
   const others = list.filter((a) => a.id !== o.src.agent);

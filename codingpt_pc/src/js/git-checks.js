@@ -1,4 +1,4 @@
-// git-checks.js — 오른쪽 패널의 체크 탭(PR · 검사 · 리뷰 댓글). Orca 의 right-sidebar/checks-panel 을 따른다(MIT, stablyai/orca).
+// git-checks.js — 오른쪽 패널의 체크 탭(PR · 검사 · 리뷰 댓글). 참고 앱의 right-sidebar/checks-panel 을 따른다(MIT).
 //  위에서 아래로: PR 머리(번호·상태·제목·행동) → 한눈 띠(실패/충돌 → 에이전트에게) → 검사 목록(펼치면 로그·주석) → 댓글(스레드·답글·해결·맡기기).
 //  GitHub 에 쓰는 것(병합·닫기·답글·해결·다시 돌리기)은 전부 사용자가 누른 때만 한다.
 import { api } from "./api.js";

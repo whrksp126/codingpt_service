@@ -134,7 +134,7 @@ fi
 # serve-sim(iOS 시뮬레이터 라이브 화면·조작) 슬림.
 #  · Sources/ 는 Swift 원본이라 런타임에 필요 없다.
 #  · simcam(카메라 주입 dylib)은 **일부러 뺀다.** 우리는 카메라를 안 쓰는데, 서명된 채 공증 티켓이
-#    없는 dylib 을 앱 번들에 넣으면 Gatekeeper(syspolicyd)를 건드릴 수 있다 — Orca 가 런타임을
+#    없는 dylib 을 앱 번들에 넣으면 Gatekeeper(syspolicyd)를 건드릴 수 있다 — 참고 앱이 런타임을
 #    통째로 밖에 복사하는 이유가 바로 이 파일이다. 안 쓰는 위험은 아예 들이지 않는다.
 SS="$OUT/app/node_modules/serve-sim"
 if [ -d "$SS" ]; then
@@ -238,7 +238,7 @@ fi
 
 if [[ "$TARGET" == darwin-* ]]; then
   # 4f. CodingPT Computer Use.app — 에이전트가 이 Mac 의 앱을 쓰는 헬퍼(손쉬운 사용·화면 기록 권한을 이 앱만 받는다).
-  #  Orca(MIT)의 네이티브 헬퍼를 가져온 것 — native/computer-use/LICENSE.orca 를 함께 넣는다. 없으면 기능만 꺼진다.
+  #  참고 앱(MIT)의 네이티브 헬퍼를 가져온 것 — native/computer-use/LICENSE.third-party 를 함께 넣는다. 없으면 기능만 꺼진다.
   CU_SRC="$PC_DIR/src-tauri/native/computer-use"
   CU_APP="$OUT/CodingPT Computer Use.app"
   rm -rf "$CU_APP"
@@ -248,7 +248,7 @@ if [[ "$TARGET" == darwin-* ]]; then
     cp "$(swift build -c release --build-system native --package-path "$CU_SRC" --show-bin-path)/CptComputerUse" "$CU_APP/Contents/MacOS/cpt-computer-use"
     cp "$CU_SRC/Info.plist" "$CU_APP/Contents/Info.plist"
     cp "$PC_DIR/src-tauri/icons/icon.icns" "$CU_APP/Contents/Resources/AppIcon.icns"
-    cp "$CU_SRC/LICENSE.orca" "$CU_APP/Contents/Resources/LICENSE.orca"
+    cp "$CU_SRC/LICENSE.third-party" "$CU_APP/Contents/Resources/LICENSE.third-party"
     chmod 755 "$CU_APP/Contents/MacOS/cpt-computer-use"
     if [ -n "${CODESIGN_IDENTITY:-}" ]; then
       codesign --force --timestamp --options runtime --sign "$CODESIGN_IDENTITY" "$CU_APP"

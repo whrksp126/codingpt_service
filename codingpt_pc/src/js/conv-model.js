@@ -683,7 +683,7 @@ export function buildRows(st, opts) {
     flat.push({ type: 'divider', key: m.key, sig: String(m.seq), msg: m });
   }
 
-  // ②″ 서브에이전트의 일은 맡긴 줄 아래에 접어 둔다(Orca NativeChatSubagentRun) — 본문 흐름에는 한 줄만.
+  // ②″ 서브에이전트의 일은 맡긴 줄 아래에 접어 둔다(참고 앱 NativeChatSubagentRun) — 본문 흐름에는 한 줄만.
   {
     const heads = new Map(flat.filter((r) => r.type === 'tool' && r.msg.tool && r.msg.tool.id && !r.parent).map((r) => [String(r.msg.tool.id), r]));
     for (let i = 0; i < flat.length; i++) {

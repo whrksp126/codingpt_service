@@ -1,11 +1,11 @@
 'use strict';
-// tmux 서버 실행 방식 — **앱(데몬) 아래에서 포크한다**(Orca 방식). launchd 실행(0.1.415~0.1.421)은 폐기.
+// tmux 서버 실행 방식 — **앱(데몬) 아래에서 포크한다**(참고 앱 방식). launchd 실행(0.1.415~0.1.421)은 폐기.
 //
 // 경위: 0.1.415 에서 ⌘Q 뒤 Dock 의 "백그라운드에서 실행 중" 을 없애려고 tmux 서버를 launchd 작업으로 띄웠다.
 //  그러자 tmux 아래 claude/codex 가 CodingPT 의 TCC 허가(다운로드·데스크탑 등)를 못 물려받아
 //  "Operation not permitted" — 드롭한 스크린샷을 못 읽고 [Image #N] 변환이 깨졌다(2026-11-10 실측).
-//  Orca(1.4.171 실측: ⌘Q 뒤 데몬이 앱 코얼리션에 남아 exited-with-subordinates)·Antigravity 도 Dock 표시를
-//  감수하고 작업을 살려 둔다 → 사용자 결정(2026-11-10): Orca 를 따른다. Dock 표시는 "아직 일하는 중" 신호로 둔다.
+//  참고 앱(1.4.171 실측: ⌘Q 뒤 데몬이 앱 코얼리션에 남아 exited-with-subordinates)·Antigravity 도 Dock 표시를
+//  감수하고 작업을 살려 둔다 → 사용자 결정(2026-11-10): 참고 앱을 따른다. Dock 표시는 "아직 일하는 중" 신호로 둔다.
 //
 // 이 파일에 남은 일 = **옛 launchd 서버에서 앱 아래 서버로 옮겨 오기**(migrateFromLaunchd, 데몬 기동 시 1회).
 //  프로세스는 서버 사이를 못 옮긴다. 그래서 대화를 옮긴다:

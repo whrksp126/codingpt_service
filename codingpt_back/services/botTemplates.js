@@ -1,5 +1,5 @@
 /**
- * 봇 템플릿 — Orca Bots 템플릿 카탈로그(shared/bots/bot-template-catalog, MIT)를 CodingPT 에 맞게 옮긴 것.
+ * 봇 템플릿 — 참고 앱 Bots 템플릿 카탈로그(shared/bots/bot-template-catalog, MIT)를 CodingPT 에 맞게 옮긴 것.
  *  · soul      : 처음 SOUL(성격·일하는 방식). 봇이 첫 대화 뒤 스스로 다듬는다.
  *  · events    : 알림이 오면 착수하는 자동화(filter.minLevel 이상 / provider 일치)
  *  · schedules : 요일(0=일..6=토)+시각 자동화. 시간대는 만들 때 사용자의 것.

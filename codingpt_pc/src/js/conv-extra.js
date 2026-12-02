@@ -1,11 +1,11 @@
 // conv-extra.js — 채팅 화면의 덧붙임 판정(할 일 도크 · 턴 변경 파일 · 인용 · @ 언급 · 보낸 말 되부르기 · 긴 말 접기).
-//  규칙은 Orca native-chat 을 따른다(MIT, stablyai/orca). 앱의 workspace/conv/convExtra.ts 는 자동 복사본이다 —
+//  규칙은 참고 앱 native-chat 을 따른다(MIT). 앱의 workspace/conv/convExtra.ts 는 자동 복사본이다 —
 //  고친 뒤 `node codingpt_pc/scripts/sync-git-model.mjs`.
 
 // ── 공용 ──
 export const USER_FOLD_LINES = 8;
 export const USER_FOLD_CHARS = 600;
-/** 긴 내 말은 접는다(Orca: 8줄 또는 600자 초과). */
+/** 긴 내 말은 접는다(참고 앱: 8줄 또는 600자 초과). */
 export function userFolds(text) {
   const s = String(text || "");
   return s.length > USER_FOLD_CHARS || s.split("\n").length > USER_FOLD_LINES;

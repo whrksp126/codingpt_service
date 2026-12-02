@@ -1,6 +1,6 @@
 # computer — drive a Mac app window
 
-(Adapted from the Orca computer-use guide, MIT.)
+(Adapted from the reference app computer-use guide, MIT.)
 
 Works only when the user turned **Computer Use** on for this PC. `cpt computer status` shows `enabled`, `stopped` and macOS permissions; you cannot turn it on yourself — on `COMPUTER_OFF`, `COMPUTER_STOPPED` or missing permissions, stop and tell the user where: CodingPT Settings > Computer Use. `COMPUTER_STOPPED` means the user pressed stop: do not retry.
 

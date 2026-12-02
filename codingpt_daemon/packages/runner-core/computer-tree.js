@@ -1,4 +1,4 @@
-/** computer-tree.js — 접근성 트리 글의 차이·좁히기(순수). Orca(MIT) computer-snapshot-tree-diff·computer-use-tree-text 이식. */
+/** computer-tree.js — 접근성 트리 글의 차이·좁히기(순수). 참고 앱(MIT) computer-snapshot-tree-diff·computer-use-tree-text 이식. */
 const LINE = /^(\t*)(\d+)(?= |$)/u;
 function parse(text) {
   const lines = String(text || '').split('\n');

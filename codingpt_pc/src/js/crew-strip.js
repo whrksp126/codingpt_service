@@ -1,4 +1,4 @@
-// crew-strip.js — 코디네이터 터미널 위의 워커 띠(Orca orchestration crew). 누르면 그 워커를 가리키는 글이 입력칸에 들어가고,
+// crew-strip.js — 코디네이터 터미널 위의 워커 띠(참고 앱 orchestration crew). 누르면 그 워커를 가리키는 글이 입력칸에 들어가고,
 //  오른쪽 화살표는 워커 터미널을 연다. 답을 기다리는 워커는 앞으로 온다.
 import { state } from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";

@@ -318,7 +318,7 @@ export function updateSidebar() {
   //  조작(추가/삭제)과 다른 기기 진입은 막혀 있다는 것을 한 줄로 알린다(오프라인 톤, 위험색 금지).
   if (state.wsStale) list.appendChild(note(i18n.t('오프라인 — 마지막으로 본 목록')));
 
-  // ── Orca 구조(2026-11-27, Orca src/renderer/src/components/sidebar/index.tsx 1:1) ──────────────
+  // ── 참고 앱 구조(2026-11-27, 참고 앱 src/renderer/src/components/sidebar/index.tsx 1:1) ──────────────
   //  [검색][Tasks] → 봇 섹션 → 프로젝트 섹션(PC 머리 아래 그 PC 의 워크스페이스 트리) → 하단 내 정보.
   //  예전 "내 PC 를 먼저 고르고 그 PC 의 워크스페이스만" 구조를 대신한다 — 모든 PC 를 머리로 한 번에 보여 주고,
   //  다른 PC 의 워크스페이스를 누르면 그 PC 로 전환된다(setActive 가 기기를 바꾼다).
@@ -385,7 +385,7 @@ export function updateSidebar() {
   txt.innerHTML = `<span class="me-name">${escapeHtml(name)}</span><span class="me-sub">${escapeHtml(sub)}</span>`;
   foot.append(av, txt);
   foot.addEventListener("click", () => S.setView(state.view === "settings" ? "workspace" : "settings"));
-  //  오른쪽 = 지금 워크스페이스로 스크롤 · 작업 현황판(Orca SidebarToolbar).
+  //  오른쪽 = 지금 워크스페이스로 스크롤 · 작업 현황판(참고 앱 SidebarToolbar).
   const bar = document.createElement("div");
   bar.className = "sb-foot";
   const locate = footBtn(icons.target({ size: 15 }), i18n.t('지금 워크스페이스로 이동'), () => scrollToCurrent());
@@ -551,7 +551,7 @@ function issuesRow() {
   const n = issuesOpenCount(S.activeDeviceId());
   const row = document.createElement("button");
   row.className = "pc-row issues-row" + (state.view === "issues" ? " active" : "");
-  //  오른쪽 = 연결된 외부 서비스 표식(Orca 의 Tasks 행과 같다 — 무엇이 붙어 있는지 한눈에).
+  //  오른쪽 = 연결된 외부 서비스 표식(참고 앱의 Tasks 행과 같다 — 무엇이 붙어 있는지 한눈에).
   const provs = issuesProviders(S.activeDeviceId());
   row.innerHTML = `<span class="pc-ic">${icons.tasksList({ size: 15 })}</span><span class="pc-nm">Tasks</span>` +
     provs.map((p) => (icons[p] ? `<span class="is-prov" title="${escapeHtml(p)}">${icons[p]({ size: 13 })}</span>` : "")).join("") + (n ? `<span class="wsr-badge">${n}</span>` : "");
@@ -586,7 +586,7 @@ function note(text) {
  *  · 메뉴 항목은 워크스페이스 우클릭 메뉴(buildMenu)와 **같은 모양**을 쓴다 — 사이드바 안에서
  *    메뉴가 두 종류로 보이면 그건 디자인이 아니라 누락이다.
  */
-/** 위쪽 탐색 행(Orca SidebarNav) — 아이콘 + 이름 + 단축키 힌트. */
+/** 위쪽 탐색 행(참고 앱 SidebarNav) — 아이콘 + 이름 + 단축키 힌트. */
 function navRow(iconHtml, label, hint, onClick) {
   const row = document.createElement("button");
   row.className = "pc-row nav-row";
@@ -594,7 +594,7 @@ function navRow(iconHtml, label, hint, onClick) {
   row.addEventListener("click", onClick);
   return row;
 }
-/** 섹션 머리 + [+] 하나(Orca 섹션 머리: 제목 · 오른쪽 작은 + ). */
+/** 섹션 머리 + [+] 하나(참고 앱 섹션 머리: 제목 · 오른쪽 작은 + ). */
 function sectionHeadPlus(title, addLabel, onAdd) {
   const head = document.createElement("div");
   head.className = "sb-sec";
@@ -602,7 +602,7 @@ function sectionHeadPlus(title, addLabel, onAdd) {
   head.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); onAdd(); });
   return head;
 }
-/** 봇 행(Orca BotSidebarRow) — 아바타(상태 배지) · 이름 · 활동 줄 · 시각 · 결정 필요 수. */
+/** 봇 행(참고 앱 BotSidebarRow) — 아바타(상태 배지) · 이름 · 활동 줄 · 시각 · 결정 필요 수. */
 function botRow(b) {
   const row = document.createElement("button");
   row.className = "bot-row" + (b.active ? " active" : "");
@@ -619,7 +619,7 @@ function emptyBotsRow() {
   row.addEventListener("click", () => openNewBot());
   return row;
 }
-// PC 머리 접기 — 접은 PC 만 기억한다(기본 펼침, Orca 와 같다).
+// PC 머리 접기 — 접은 PC 만 기억한다(기본 펼침, 참고 앱과 같다).
 const HOST_FOLD_KEY = "cpt.sb.hostFold";
 let hostFoldCache = null;
 function hostFolded() {
@@ -632,7 +632,7 @@ function toggleHostFold(id) {
   try { localStorage.setItem(HOST_FOLD_KEY, JSON.stringify([...f])); } catch (_) {}
   sbSig = ""; updateSidebar();
 }
-/** PC 머리(Orca 의 "Local Mac" 줄) — 접기 · 이름 · 다른 PC 의 입력 대기 수 · 깨어 있기. 꺼진 PC 는 흐리게. */
+/** PC 머리(참고 앱의 "Local Mac" 줄) — 접기 · 이름 · 다른 PC 의 입력 대기 수 · 깨어 있기. 꺼진 PC 는 흐리게. */
 function hostHead(d, activeId, folded) {
   const on = d.online !== false;
   const sel = String(d.id) === String(activeId);
@@ -678,7 +678,7 @@ function scrollToCurrent() {
     setTimeout(() => row?.classList.remove("flash"), 900);
   });
 }
-/** 프로젝트 머리 — [모두 접기][보기 설정][+][⋯](Orca SidebarHeader). */
+/** 프로젝트 머리 — [모두 접기][보기 설정][+][⋯](참고 앱 SidebarHeader). */
 function wsSectionHead(activeDev) {
   const head = document.createElement("div");
   head.className = "sb-sec sb-sec-ws";
@@ -728,7 +728,7 @@ function showViewMenu(x, y) {
     ...(activeFilters(sbView) ? [{ type: "sep" }, { icon: icons.x({ size: 13 }), label: i18n.t('필터 지우기'), onClick: () => setView({ hideOffline: false, hideIdle: false, unreadOnly: false }) }] : []),
   ]);
 }
-/** 화살표로 행 사이 이동 — ←→ 는 머리 접기/펼치기(Orca sidebar navigation). Enter·Space 는 각 행의 동작. */
+/** 화살표로 행 사이 이동 — ←→ 는 머리 접기/펼치기(참고 앱 sidebar navigation). Enter·Space 는 각 행의 동작. */
 function onListKey(e) {
   if (e.target.matches?.("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
   const rows = [...e.currentTarget.querySelectorAll(".pc-row, .bot-row, .host-head, .wsg-head, .wsg-child")];
@@ -747,7 +747,7 @@ function onListKey(e) {
     if (hostFolded().has(String(id)) === (e.key === "ArrowRight")) { e.preventDefault(); toggleHostFold(id); }
   }
 }
-// ── 머무르면 뜨는 요약(Orca WorktreeCard hover, 250ms) ─────────────────────────
+// ── 머무르면 뜨는 요약(참고 앱 WorktreeCard hover, 250ms) ─────────────────────────
 let hoverEl = null, hoverTimer = null;
 function closeHover() { clearTimeout(hoverTimer); hoverTimer = null; if (hoverEl) { hoverEl.remove(); hoverEl = null; } }
 function bindHover(row, w) {
@@ -904,7 +904,7 @@ function openWs(w) {
   S.setActive(w.id);
 }
 
-// ── 에이전트 행(orchestration-design.md §10, Orca 방식) — 로컬 행 아래 "에이전트 → 맡긴 워커" ─────────────
+// ── 에이전트 행(orchestration-design.md §10, 참고 앱 방식) — 로컬 행 아래 "에이전트 → 맡긴 워커" ─────────────
 //  한 줄 = [상태 표식][에이전트 로고] 이름 - 지금 하는 말 · 모델 · 경과 시간. 일을 시킨 에이전트가 부모, 워커가 자식이다.
 //  기본은 펼침이다(지금 돌아가는 것을 숨기지 않는다) — 접은 것만 기억한다.
 const orchFolded = new Set();
@@ -1058,7 +1058,7 @@ function wsGroup(w, g) {
     kids.className = "wsg-children";
     kids.appendChild(localRow(w));
     const ohost = hostOf(w);
-    //  작업 폴더 단위(Orca 와 같다): `로컬 · <브랜치>` 아래에는 그 폴더에서 도는 에이전트만, 다른 브랜치의 워커는 제 브랜치 줄 아래에.
+    //  작업 폴더 단위(참고 앱과 같다): `로컬 · <브랜치>` 아래에는 그 폴더에서 도는 에이전트만, 다른 브랜치의 워커는 제 브랜치 줄 아래에.
     const tree = agentTree(ohost, w);
     for (const r of tree) {
       kids.appendChild(agentSessionRow(w, r));

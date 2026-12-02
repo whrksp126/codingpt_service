@@ -1,6 +1,6 @@
 /**
  * usage-worker — 사용 통계 훑기(별도 스레드). 세션 파일에서 usage 숫자·모델·시각·폴더만 뽑는다.
- *  단가표는 Orca(MIT, Copyright (c) Orca contributors) claude-model-pricing.ts · codex-model-pricing.ts 에서 옮겼다.
+ *  단가표는 참고 앱(MIT, Copyright (c) 참고 앱 contributors) claude-model-pricing.ts · codex-model-pricing.ts 에서 옮겼다.
  *  단가를 모르는 모델은 비용을 추정하지 않는다(c=null).
  */
 const fs = require('fs');

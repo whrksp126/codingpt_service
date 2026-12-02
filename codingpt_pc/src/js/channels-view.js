@@ -1,5 +1,5 @@
-// channels-view.js — 봇 장소(state.view === "channels"). 2026-11-27 Orca Bots 구조 1:1 재구성.
-//  정본 Orca 화면: docs/assets/readme-features/bots.poster.jpg · src/renderer/src/components/bots 폴더.
+// channels-view.js — 봇 장소(state.view === "channels"). 2026-11-27 참고 앱 Bots 구조 1:1 재구성.
+//  정본 참고 앱 화면: docs/assets/readme-features/bots.poster.jpg · src/renderer/src/components/bots 폴더.
 //   · 사이드바 = sidebar.js 의 "봇" 섹션(botsForSidebar) — 아바타·상태 배지·이름·활동 줄.
 //   · 가운데 = 봇의 홈 채팅. 사람 말은 오른쪽 말풍선, 봇 말은 본문 그대로, 알림·자동 실행·할 일 변화는 아이콘 활동 줄.
 //   · 오른쪽 패널 = 탭 [홈 n] [자동화] [연결] + ⋯(설정). 홈 = 봇 머리(아바타·목적·실행 위치) + 결정 필요/진행/대기/계획/끝난 일,
@@ -736,7 +736,7 @@ function foldersOf(dev) {
   return (dev ? S.workspacesForDevice(dev) : []).filter((w) => w.localPath && !/(^|\/)\.codingpt\//.test(w.localPath))
     .map((w) => ({ cwd: w.localPath, name: S.wsDisplayName(w) })).filter((x, i, a) => a.findIndex((y) => y.cwd === x.cwd) === i);
 }
-/** 실행 위치 — PC · 폴더 · 권한 드롭다운 세 개(Orca "Runs on"). */
+/** 실행 위치 — PC · 폴더 · 권한 드롭다운 세 개(참고 앱 "Runs on"). */
 function runsOnFields(deviceId, cwd, mode) {
   const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
   const stale = deviceId != null && !pcs.some((d) => String(d.id) === String(deviceId));
@@ -783,7 +783,7 @@ function bindPicture(m, get, set) {
   });
 }
 
-/** 새 봇(Orca NewBotDialog): 사진·이름(제목형) · 목적 · 실행 위치 · 푸터 [템플릿][만들기]. tpl = 템플릿에서 왔으면. */
+/** 새 봇(참고 앱 NewBotDialog): 사진·이름(제목형) · 목적 · 실행 위치 · 푸터 [템플릿][만들기]. tpl = 템플릿에서 왔으면. */
 function openCreate(tpl) {
   const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
   let avatar = MASCOTS[Math.floor(Math.random() * MASCOTS.length)];

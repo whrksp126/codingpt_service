@@ -2,7 +2,7 @@
  * e2ee.js — CodingPT E2EE 암호 코어 (스위트 `cpt-e2ee/v1`)
  *
  * 설계 정본: docs/구현설계-2026-07-25/기능2-E2EE.md  §2 와이어 계약
- * 참조 설계: docs/cmux-orca-분석-2026-07-25/03-orca-아키텍처.md §5 (Orca mobile-e2ee v2)
+ * 참조 설계: 참고 앱 분석 문서(2026-07-25) §5 (참고 앱 mobile-e2ee v2)
  *
  * 이 파일은 **플랫폼 공용 스펙의 데몬(Node) 구현**이다. 같은 바이트를 모바일(@stablelib 순수 JS)과
  * PC(Rust)가 재현해야 하므로, 아래 "와이어 규칙"을 바꿀 때는 3구현체 + test/vectors/e2ee-v1.json 을
@@ -600,7 +600,7 @@ function routingCanonical(purpose, routing) {
  *   6 b64u(pubViewer) / 7 b64u(pubHost) / 8 b64u(nonceViewer) / 9 b64u(nonceHost)
  *   10 routingCanonical
  * transport(direct|relay|lan)와 hostDeviceId 가 들어 있으므로 릴레이/호스트 다운그레이드 공격은
- * confirm 불일치로 실패한다(Orca v2 의 transport 바인딩 이식).
+ * confirm 불일치로 실패한다(참고 앱 v2 의 transport 바인딩 이식).
  */
 function transcript(p) {
   const lines = [

@@ -1,4 +1,4 @@
-// ssh-view.js — 설정 > SSH 호스트(묶음 I #20). 그 PC 의 ssh 로 연결하고, 리눅스 서버에 CodingPT 서버(헤드리스)를 둔다. 구조는 Orca settings/ssh 를 따랐다.
+// ssh-view.js — 설정 > SSH 호스트(묶음 I #20). 그 PC 의 ssh 로 연결하고, 리눅스 서버에 CodingPT 서버(헤드리스)를 둔다. 구조는 참고 앱 settings/ssh 를 따랐다.
 import { api } from "./api.js";
 import { el, esc, btn, toast, ask, askText, openDialog } from "./git-dialogs.js";
 import { taskRpc, hostHasCap } from "./tasks-api.js";

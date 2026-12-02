@@ -1,5 +1,5 @@
 'use strict';
-// ios-keys.js — iOS 시뮬레이터 HID 글자(묶음 H #29). usage 표는 Orca emulator-keyboard-frame.ts(MIT).
+// ios-keys.js — iOS 시뮬레이터 HID 글자(묶음 H #29). usage 표는 참고 앱 emulator-keyboard-frame.ts(MIT).
 const ASCII = {};
 for (let i = 0; i < 26; i += 1) { ASCII[String.fromCharCode(97 + i)] = [4 + i, false]; ASCII[String.fromCharCode(65 + i)] = [4 + i, true]; }
 for (let i = 0; i < 10; i += 1) { ASCII['1234567890'[i]] = [30 + i, false]; ASCII['!@#$%^&*()'[i]] = [30 + i, true]; }

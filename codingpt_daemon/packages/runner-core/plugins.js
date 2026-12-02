@@ -1,5 +1,5 @@
 /**
- * plugins — Orca 공개 카탈로그의 플러그인(묶음 G-10). 설계·보안 = docs/plugin-design.md.
+ * plugins — 참고 앱 공개 카탈로그의 플러그인(묶음 G-10). 설계·보안 = docs/plugin-design.md.
  *  데몬은 플러그인 파일을 **실행하지 않는다**(require/eval 없음) — 내려받아 검사하고, 허락받은 것의 데이터를 화면에 내줄 뿐이다.
  *  설치는 카탈로그에 있고 해시가 맞는 것만. 쓸 때마다 무결성을 다시 본다.
  */
@@ -12,7 +12,7 @@ const { execFile } = require('child_process');
 const runtime = require('./runtime');
 
 const coded = (code, message) => Object.assign(new Error(message), { code });
-const ENGINE = '1.4.248';            // 맞춘 Orca 기준 버전
+const ENGINE = '1.4.248';            // 맞춘 참고 앱 기준 버전
 const CATALOG_URL = 'https://raw.githubusercontent.com/stablyai/orca-plugins/main/orca-catalog.json';
 const REPO = 'https://github.com/stablyai/orca-plugins.git';
 const MAX_FILES = 2000, MAX_BYTES = 50 * 1024 * 1024, MAX_DEPTH = 12, CHUNK = 512 * 1024, STORE_MAX = 1024 * 1024;
@@ -97,7 +97,7 @@ function checkRel(rel) {
   for (const x of seg) if (!x || x === '.' || x === '..' || /[<>:"|?*\u0000-\u001f]/.test(x) || /[. ]$/.test(x) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(x)) throw coded('PLUGIN_INVALID', '경로가 이상합니다: ' + x);
   return s;
 }
-/** Orca 와 같은 트리 해시(orca-plugin-tree-v1) — 카탈로그의 contentHash 와 견준다. 파일마다의 sha256 도 같이. */
+/** 참고 앱과 같은 트리 해시(orca-plugin-tree-v1) — 카탈로그의 contentHash 와 견준다. 파일마다의 sha256 도 같이. */
 function hashTree(dir) {
   const files = []; let total = 0, entries = 0;
   const walk = (d) => {

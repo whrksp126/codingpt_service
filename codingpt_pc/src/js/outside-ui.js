@@ -1,4 +1,4 @@
-// outside-ui.js — 봇 > 연결의 "바깥에서 부르기"(묶음 I #21). Slack·GitHub·Linear. 구조는 Orca BotSlackCard·Who can ask 를 따랐다.
+// outside-ui.js — 봇 > 연결의 "바깥에서 부르기"(묶음 I #21). Slack·GitHub·Linear. 구조는 참고 앱 BotSlackCard·Who can ask 를 따랐다.
 import { api } from "./api.js";
 import { el, esc, btn, toast, ask, askText, openDialog } from "./git-dialogs.js";
 import { taskRpc, isLocalHostId, hostHasCap } from "./tasks-api.js";

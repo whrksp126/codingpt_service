@@ -541,7 +541,7 @@ body.ws-dragging, body.ws-dragging * { cursor: grabbing !important; }
 .wsg-agent { padding-left: 34px; }
 /* 작업 폴더 줄(로컬 · 브랜치 · 작업) — 워크스페이스 머리 바로 아래 층이다. 접었다 펴는 묶음이라 깊이 들일 이유가 없다(2026-10-07 사용자 확정). */
 .wsg-local, .wsg-wt, .wsg-task { padding-left: 12px; }
-/* 에이전트 행(Orca 방식) — 한 줄: [상태 표식][로고] 이름 - 지금 하는 말 · 모델 · 경과 시간.
+/* 에이전트 행(참고 앱 방식) — 한 줄: [상태 표식][로고] 이름 - 지금 하는 말 · 모델 · 경과 시간.
    일을 시킨 에이전트 = 부모(왼쪽 2px 띠 + 옅은 면), 워커 = 자식(들여쓰기 + 가지 표시). 색은 상태 표식에만. */
 .wsg-ag { position: relative; min-height: 24px; gap: 5px; padding: 0 8px 0 34px; font-size: 11.5px; line-height: 1; color: var(--text3); }
 .wsg-ag .wsg-ic { color: var(--text3); }
@@ -560,7 +560,7 @@ body.ws-dragging, body.ws-dragging * { cursor: grabbing !important; }
 .ag-time, .ag-more { flex: none; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--dim); }
 .ag-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 4px; color: var(--dim); }
 .ag-btn:hover { background: var(--hover); color: var(--text); }
-/* 상태 표식 — Orca AgentStateDot 과 같은 어휘·같은 색(상태 신호). */
+/* 상태 표식 — 참고 앱 AgentStateDot 과 같은 어휘·같은 색(상태 신호). */
 .ag-glyph { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 12px; height: 12px; }
 .ag-glyph svg { width: 12px; height: 12px; display: block; }
 .ag-glyph .ag-pt { display: block; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--text3) 45%, transparent); }
@@ -914,7 +914,7 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-selec
 /* 열린 파일(active)·고른 항목(selected) = 같은 선택 워시(파란 기 제거). 키보드 커서는 전역 :focus-visible 링이 대신한다. */
 .ide-node.active { background: var(--selected); color: var(--text); }
 .ide-node.selected { background: var(--selected); color: var(--text); }
-/* git 표시(Orca·VS Code 와 같다) — 이름에 상태 색, 오른쪽 끝에 글자. 색은 상태 신호에만 쓴다. 무시된 것은 흐리게 기울인다. */
+/* git 표시(참고 앱·VS Code 와 같다) — 이름에 상태 색, 오른쪽 끝에 글자. 색은 상태 신호에만 쓴다. 무시된 것은 흐리게 기울인다. */
 .ide-node .ide-nname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ide-git { flex: none; margin-left: 6px; width: 12px; text-align: center; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; }
 .ide-node.git-M .ide-nname, .ide-node.git-M .ide-git, .ide-node.git-R .ide-nname, .ide-node.git-R .ide-git, .ide-node.git-C .ide-nname, .ide-node.git-C .ide-git { color: var(--warn); }
@@ -3827,8 +3827,8 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .bot-mcp-row em { display: block; font-style: normal; font-size: 11.5px; color: var(--text-dim, var(--dim)); }
 .tk-input.mono { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; }
 
-/* ══ Orca 구조 1:1(2026-11-27) — 사이드바 탐색·봇 섹션·PC 머리 / 봇 화면(가운데 홈 채팅 + 오른쪽 패널) / 새 봇 대화상자 ══
-   정본: Orca src/renderer/src/components/{sidebar,bots}. 색은 상태 신호(결정 필요=warn 점, 오류=error)만. */
+/* ══ 참고 앱 구조 1:1(2026-11-27) — 사이드바 탐색·봇 섹션·PC 머리 / 봇 화면(가운데 홈 채팅 + 오른쪽 패널) / 새 봇 대화상자 ══
+   정본: 참고 앱 src/renderer/src/components/{sidebar,bots}. 색은 상태 신호(결정 필요=warn 점, 오류=error)만. */
 .nav-row .nav-kbd { margin-left: auto; font-size: 11px; color: var(--dim); }
 .host-head { width: 100%; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 4px; margin-top: 2px;
   background: transparent; border: 0; border-radius: var(--r-sm); color: var(--text3); font-size: 12px; font-weight: 600; text-align: left; }
@@ -3837,7 +3837,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .host-head.pc-off { opacity: .45; }
 .host-fold, .host-ic { display: inline-flex; flex: none; color: var(--dim); }
 .host-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 봇 행(Orca BotSidebarRow): 아바타 28 · 이름 13/500 · 활동 줄 11.5 muted · 시각 */
+/* 봇 행(참고 앱 BotSidebarRow): 아바타 28 · 이름 13/500 · 활동 줄 11.5 muted · 시각 */
 .bot-row { width: 100%; display: flex; align-items: center; gap: 9px; padding: 5px 8px; margin-bottom: 1px; min-height: 42px;
   background: transparent; border: 0; border-radius: var(--r-md); text-align: left; color: var(--text2); }
 .bot-row:hover { background: var(--hover); }
@@ -3941,7 +3941,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .bc-send { width: 28px; height: 28px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--elevated2); color: var(--dim); cursor: pointer; }
 .bc-send.on { background: var(--text); color: var(--base); }
 .bc-foot { margin-top: 6px; padding-left: 4px; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 오른쪽 패널(Orca Home / Connectors / Chats) */
+/* 오른쪽 패널(참고 앱 Home / Connectors / Chats) */
 .bp-tabs { flex: none; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); }
 .bp-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text3); font: inherit; font-size: 12.5px; cursor: pointer; }
 .bp-tab:hover { color: var(--text2); background: var(--hover); }
@@ -4026,7 +4026,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .bp-mcp-name { display: flex; align-items: center; gap: 6px; }
 .bp-mcp-name b { font-size: 12.5px; color: var(--text); font-weight: 500; }
 .bp-mcp-row em { display: block; font-style: normal; font-size: 11px; color: var(--text3); }
-/* 새 봇·설정 대화상자(Orca NewBotDialog: 사진 버튼 + 제목형 이름) */
+/* 새 봇·설정 대화상자(참고 앱 NewBotDialog: 사진 버튼 + 제목형 이름) */
 .bm-modal .ch-modal-b { display: flex; flex-direction: column; gap: 12px; }
 .bm-modal.bm-wide { width: min(720px, calc(100vw - 32px)); }
 .bm-head { display: flex; align-items: center; gap: 12px; }
@@ -4113,7 +4113,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .conv-queue-row button:hover { background: var(--hover); color: var(--text); }
 .conv-queue-row button:disabled { opacity: .4; }
 
-/* ── 사이드바 여백(2026-11-30) — Orca SidebarNav/SidebarSectionHeader 지표: 바깥 8 · 행 h32 px8 gap8 r8 · 행 간격 2 · 섹션 위 8+h32 · 아이콘 16 ── */
+/* ── 사이드바 여백(2026-11-30) — 참고 앱 SidebarNav/SidebarSectionHeader 지표: 바깥 8 · 행 h32 px8 gap8 r8 · 행 간격 2 · 섹션 위 8+h32 · 아이콘 16 ── */
 .sb-list { padding: 8px 8px 10px; }
 .sb-list .pc-row { height: 32px; padding: 0 8px; gap: 8px; margin-bottom: 2px; border-radius: 8px; font-weight: 500; }
 .sb-list .pc-row .pc-ic { width: 16px; justify-content: center; }
@@ -4126,7 +4126,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .sb-list .ws-row { padding: 6px 8px; margin-bottom: 2px; border-radius: 8px; }
 .sb-me { padding-left: 16px; padding-right: 16px; }
 
-/* ── 어디든 이동(팔레트, 2026-11-30) — Orca worktree-jump 지표: 900px · 입력 48 · 행 px12 r8 · 섹션 11px · 바닥 힌트 ── */
+/* ── 어디든 이동(팔레트, 2026-11-30) — 참고 앱 worktree-jump 지표: 900px · 입력 48 · 행 px12 r8 · 섹션 11px · 바닥 힌트 ── */
 .cp-inputrow { flex: 0 0 48px; height: 48px; margin: 12px 12px 0; padding: 0 6px 0 14px; border: 1px solid var(--border-ctrl); border-radius: 8px; background: var(--hover); }
 .cp-inputrow .cp-input:focus { outline: none; }
 .cp-filter { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border-ctrl); border-radius: var(--r-sm); background: transparent; color: var(--text2); font-size: 12px; }
@@ -4175,7 +4175,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .cp-opt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cp-opt em { font-style: normal; color: var(--dim); font-size: 11px; } .cp-opt b { font-size: 10px; color: var(--text2); }
 .cp-opt.sel, .cp-opt:hover { background: var(--selected); } .cp-ck { display: inline-flex; flex: none; width: 14px; }
 
-/* ── 사이드바 2차(2026-11-30) — Orca SidebarHeader·Toolbar·카드·드롭 표시 ── */
+/* ── 사이드바 2차(2026-11-30) — 참고 앱 SidebarHeader·Toolbar·카드·드롭 표시 ── */
 .sb-foot { flex: none; display: flex; align-items: center; gap: 2px; padding-right: 8px; border-top: 1px solid var(--border); }
 .sb-foot .sb-me { flex: 1; min-width: 0; }
 .sb-foot-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text3); }
@@ -4200,7 +4200,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .sb-hover p { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--border); line-height: 1.45; }
 .ctx-head { padding: 5px 10px 3px; color: var(--text3); font-size: 11px; font-weight: 600; } .ctx-ck { width: 14px; }
 
-/* ── 탭·빈 칸(2026-11-30) — Orca SortableTab·SplitPaneLanding·RecentTabSwitcher 지표 ── */
+/* ── 탭·빈 칸(2026-11-30) — 참고 앱 SortableTab·SplitPaneLanding·RecentTabSwitcher 지표 ── */
 .ptab { min-width: 112px; max-width: 300px; flex: 0 0 auto; border-right: 1px solid var(--border); }
 .ptab .ptab-title { flex: 1 1 auto; }
 .pane-tabs .ptab.active:not(:only-child)::after { height: 2px; background: var(--text3); }
@@ -4243,7 +4243,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .stb-on { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; } .stb-on.on { background: var(--success); } .stb-need { padding: 0 5px; border-radius: 8px; background: var(--warn); color: #1a1a1a; font-size: 10px; line-height: 16px; }
 .stb-foot { margin-top: 4px; color: var(--text2); }
 
-/* ── Git 패널(git-panel.js · git-checks.js) + 합쳐 보기(git-diff-view.js) — 배치·수치는 Orca, 색·글꼴은 우리 토큰 ── */
+/* ── Git 패널(git-panel.js · git-checks.js) + 합쳐 보기(git-diff-view.js) — 배치·수치는 참고 앱, 색·글꼴은 우리 토큰 ── */
 :root { --git-lane-0: var(--info); --git-lane-1: var(--success); --git-lane-2: var(--warn); --git-lane-3: #bf7af0; --git-lane-4: var(--text3); }
 .git-panel { position: relative; flex: none; min-width: 260px; display: flex; border-left: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
 .git-grip { position: absolute; top: 0; left: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: var(--z-pane); }
@@ -4446,7 +4446,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .lin-c { font-size: 12px; color: var(--text2); white-space: pre-wrap; word-break: break-word; display: flex; flex-direction: column; }
 .lin-c b { color: var(--text); font-weight: 600; }
 
-/* ── 자동화 장소(automations-view.js) — Orca AutomationsPage 표·상세·편집 배치 ───────────────────────── */
+/* ── 자동화 장소(automations-view.js) — 참고 앱 AutomationsPage 표·상세·편집 배치 ───────────────────────── */
 .au-crumb { display: inline-flex; background: transparent; border: 0; color: var(--text3); font-size: 13px; padding: 2px 4px; border-radius: 4px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-crumb:hover { background: var(--hover); color: var(--text); }
 .au-tabs { display: inline-flex; gap: 2px; margin-left: 10px; }
@@ -4501,7 +4501,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .cu-ic { flex: none; color: var(--text3); display: inline-flex; } .cu-badge { font-style: normal; font-size: 10.5px; padding: 1px 7px; margin-left: 6px; border-radius: 99px; border: 1px solid var(--border-ctrl); color: var(--text3); } .cu-badge.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
 .cu-re { margin-left: 6px; vertical-align: middle; } .cu-log { max-height: 260px; overflow: auto; } .cu-l { display: flex; gap: 10px; padding: 6px 14px; font-size: 12px; color: var(--text3); } .cu-l b { color: var(--text2); font-weight: 500; } .cu-l em { color: var(--error); font-style: normal; margin-left: auto; }
 
-/* ── 묶음 F: 설정(Orca 구조 — 전체 화면 · 280px 사이드바 · 검색 · 저장소) ── */
+/* ── 묶음 F: 설정(참고 앱 구조 — 전체 화면 · 280px 사이드바 · 검색 · 저장소) ── */
 .sm-drag { flex: none; height: 36px; }
 .sm-back { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; margin-bottom: 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); font: inherit; font-size: 13px; text-align: left; }
 .sm-back:hover { background: var(--hover); color: var(--text); }

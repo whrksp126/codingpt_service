@@ -40,7 +40,7 @@ export function renderPlugins(root) {
     bar.append(q, seg, btn(t("새로고침"), "small ghost", () => void redraw(true))); body.append(bar);
     if (c.offline || c.stale) body.append(el("div", "sett-hint", esc(c.offline || t("인터넷에 연결되지 않아 저장해 둔 목록이에요"))));
     const list = el("div", "pl-list"); body.append(list);
-    body.append(el("div", "sett-hint", esc(t("목록은 공개 저장소 stablyai/orca-plugins 에서 이 PC 가 직접 받아요. 커밋과 해시가 맞는 것만 설치되고, 설치 전에 무엇을 할 수 있는지 보여요."))));
+    body.append(el("div", "sett-hint", esc(t("목록은 공개 플러그인 저장소에서 이 PC 가 직접 받아요. 커밋과 해시가 맞는 것만 설치되고, 설치 전에 무엇을 할 수 있는지 보여요."))));
     q.addEventListener("input", () => { query = q.value; draw(); });
     const draw = () => {
       list.innerHTML = "";

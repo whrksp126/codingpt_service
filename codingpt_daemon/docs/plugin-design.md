@@ -1,6 +1,6 @@
 # 플러그인 설계 (동등화 묶음 G-10, 2026-12-01)
 
-Orca 공개 카탈로그(`stablyai/orca-plugins`, `orca-catalog.json` v2)의 플러그인을 원본 그대로 설치한다. 우리 서버에 복제하지 않는다.
+참고 앱 공개 카탈로그(`stablyai/orca-plugins`, `orca-catalog.json` v2)의 플러그인을 원본 그대로 설치한다. 우리 서버에 복제하지 않는다.
 
 ## 1. 카탈로그 실측 (2026-12-01, 43개)
 | 실행 등급 | 개수 | 내용 | 지금 |
@@ -38,7 +38,7 @@ Orca 공개 카탈로그(`stablyai/orca-plugins`, `orca-catalog.json` v2)의 플
 `catalog {refresh}` · `inspect {id}`(내려받아 검사하고 무엇을 하는지) · `install {id, hash, confirm}` · `set {id, enabled}` · `remove {id, confirm}` · `list` · `data {id}`(테마·문법·아이콘) · `file {id, path, offset}`(화면 플러그인의 선언된 입구만) · `storage {id, op, key, value}`.
 구 데몬: 능력이 없으면 화면이 "그 PC 의 CodingPT 앱을 업데이트" 를 보인다. 구 앱: 메뉴가 없다.
 
-## 5. Orca 와 다른 것
+## 5. 참고 앱과 다른 것
 - 아무 git 주소나 로컬 폴더는 설치하지 않는다(카탈로그만). 개발용 폴더·npm 원천 없음.
 - `keybindings`·`languagePacks`·`commands`·`events`·`hooks`·`settings`·`statusBarItems`·`fonts`·배경 이미지는 받지 않는다(매니페스트에 있으면 그 항목만 "지원 안 됨").
 - 고를 테마는 이 PC 의 설정이다. 모르는 토큰은 건너뛴다.

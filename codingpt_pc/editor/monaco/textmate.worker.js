@@ -32,7 +32,7 @@ self.onmessage = async (ev) => {
     const data = [];
     let stack = INITIAL, pl = 0, pc = 0, beat = Date.now();
     for (let l = 0; l < lines.length; l++) {
-      if (lines[l].length > 1000) break;                   // 너무 긴 줄부터는 색 없이(Orca 와 같은 한도)
+      if (lines[l].length > 1000) break;                   // 너무 긴 줄부터는 색 없이(참고 앱과 같은 한도)
       const r = g.tokenizeLine(lines[l], stack, 50);
       if (r.stoppedEarly) break;
       stack = r.ruleStack;
