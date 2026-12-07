@@ -95,10 +95,10 @@ const RUN_FIELDS = ['id', 'idx', 'agent', 'branch', 'dir', 'cwd', 'baseSha', 'wo
   'terminalAlive', 'agentGone', 'trustPending', 'state', 'promptMode', 'promptDelivered', 'promptDeliveredAt',
   'launchedAt', 'copiedFiles', 'diff', 'commits', 'dirty', 'pushed', 'pr', 'op', 'lastOp',
   'lastTurnEndedAt', 'lastActivityAt', 'reviewNotifiedAt', 'lastTurnFailed', 'error', 'cleanup',
-  'createdAt', 'updatedAt', 'followup', 'steps', 'setup'];
+  'createdAt', 'updatedAt', 'followup', 'steps', 'setup', 'threadId'];
 // automation-design §4.2 — task.v1 **추가 전용** 필드(구 픽스처·구 클라엔 없다). 와이어에는 항상 싣는다(없으면 null).
 const OPTIONAL_TASK_FIELDS = ['origin', 'source'];
-const OPTIONAL_RUN_FIELDS = ['followup', 'steps', 'setup'];
+const OPTIONAL_RUN_FIELDS = ['followup', 'steps', 'setup', 'threadId'];   // threadId = 채팅으로 시작한 실행의 대화(conv)
 
 // ── 주입 ─────────────────────────────────────────────────────────────────────
 const noop = () => {};
@@ -343,7 +343,8 @@ async function refreshLive(tasks) {
         const cmd = info ? String(info.command || '').trim() : '';
         let att = { attached: false };
         try { att = dep('agentState').attachmentOf(r.tsession) || att; } catch (_) { /* noop */ }
-        gone = !!info && SHELLS.has(cmd) && !att.attached;
+        // 채팅으로 시작한 실행(threadId)은 터미널이 원래 셸이다 — 에이전트가 사라진 게 아니다.
+        gone = !r.threadId && !!info && SHELLS.has(cmd) && !att.attached;
       }
       liveCache.set(r.id, { terminalAlive: alive, agentGone: gone });
     }
@@ -561,6 +562,7 @@ async function createSync(p, opId, origin = null) {
   let base = p.base;
   const source = normSource(p.source);
   const blank = p.blank === true;   // 첫 지시 없이 시작(에이전트만 띄운다)
+  const chat = p.chat === true;     // 터미널(TUI) 대신 채팅(conv)으로 첫 지시를 보낸다 — 터미널은 셸로 남는다
   if (!(source && source.kind === 'pr') && !validBranchName(base)) throw codedError('BAD_PARAMS', 'base 브랜치 이름이 올바르지 않습니다');
   if (blank) p = { ...p, prompt: '' };
   else if (typeof p.prompt !== 'string' || !p.prompt.trim()) throw codedError('BAD_PARAMS', '프롬프트가 필요합니다');
@@ -649,7 +651,7 @@ async function createSync(p, opId, origin = null) {
     },
     base, workspaceId: p.workspaceId || null, state: 'open', winnerRunId: null, error: null,
     createdAt: now, updatedAt: now, closedAt: null, origin: origin || null, source,
-    opts: { copyEnv, fetch: doFetch, setup: p.setup === 'run' || p.setup === 'skip' ? p.setup : 'auto', blank },
+    opts: { copyEnv, fetch: doFetch, setup: p.setup === 'run' || p.setup === 'skip' ? p.setup : 'auto', blank, ...(chat ? { chat: true } : {}) },
     runs: agentList.map(({ id: agent, model, effort }, i) => {
       const idx = i + 1;
       const dirAbs = path.join(worktreesDir(), `${slug}-${t6}-${idx}`);
@@ -937,6 +939,28 @@ async function launchRun(t, r, { withPrompt }) {
   // 오케스트레이션 워커는 권한 확인 생략 옵션으로 띄운다(orch.permissionArgs — 참고 앱과 같은 기본값). 일반 작업은 종전대로.
   if (t.origin && t.origin.kind === 'orch') {
     try { modelArgs.unshift(...require('./orch').permissionArgs(r.agent)); } catch (_) { /* 구 번들 */ }
+  }
+  // 채팅으로 시작(이슈 시작 기본값) — TUI 를 띄우지 않고 그 작업 폴더에서 채팅 대화를 만든다.
+  //  만들지 못하면(채팅 꺼짐·구 conv 등) 종전 TUI 경로로 떨어진다(시작 자체는 실패시키지 않는다).
+  if (withPrompt && t.opts && t.opts.chat && !t.opts.blank && !r.threadId) {
+    try {
+      const res = await require('./conv').rpc('conv.create', {
+        cwd: r.cwd, agent: r.agent, text: t.prompt, clientId: `task-${t.id}-${r.id}`,
+        ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}),
+      });
+      r.threadId = (res && res.thread && res.thread.id) || null;
+    } catch (e) {
+      log(`[tasks] ${t.id}/${r.id} 채팅 시작 실패 → 터미널로: ${e && (e.code || e.message)}`);
+    }
+    if (r.threadId) {
+      step(t, r, 'agent', 'done');
+      r.state = 'running';
+      r.lastActivityAt = nowFn();
+      r.promptDelivered = true;
+      r.promptDeliveredAt = nowFn();
+      touch(t, r); save(); emit([t.id], 'run');
+      return;
+    }
   }
   if (withPrompt && t.opts && t.opts.blank) {
     mode = 'arg';   // 첫 지시 없이 — 전달할 것이 없으니 바로 '전달됨' 이다

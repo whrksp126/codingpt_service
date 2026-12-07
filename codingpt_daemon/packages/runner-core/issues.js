@@ -33,6 +33,7 @@ const inj = {
   tasks: null,            // tasks.js (internalCreate · _internals.load)
   taskGit: null,          // task-git.js (gh)
   launchPrompted: null,   // ({cwd, agent, model, prompt, name, issueId}) → {tid, tsession}
+  convCreate: null,       // conv.create 와 같은 계약 → {thread} — '지금 폴더에서 · 채팅' 시작
   onDone: null,           // ({id, key, link, cwd}) — 이슈가 완료로 **바뀐 순간** 한 번. 그 이슈가 남긴 흔적(터미널 이름·한 줄 메모)을 치운다(orch.js)
   absOf: null,            // (cwdRel) → 절대경로
   notify: () => {},       // 바뀜 신호(식별자만)
@@ -468,14 +469,22 @@ async function start(p = {}) {
   const agent = str(p.agent, 40, 'agent') || 'claude';
   const model = str(p.model, 80, 'model') || null;
   const prompt = promptOf(w, mode, agent);
+  // 보기 방식 — 기본은 채팅(2026-12-07 사용자 요청). 'tui' 를 명시하면 종전대로 터미널에서 띄운다.
+  const view = p.view === 'tui' ? 'tui' : 'chat';
   const link = { mode, cwd, agent, startedAt: inj.now() };
   if (mode === 'task') {
     if (!inj.tasks || typeof inj.tasks.internalCreate !== 'function') throw coded('START_FAILED', '이 PC 에서는 작업 폴더를 만들 수 없습니다');
-    const res = await inj.tasks.internalCreate({ repo: cwd, prompt, title: `${w.key} ${w.title}`.slice(0, 120), agents: [{ id: agent, model }] },
+    const res = await inj.tasks.internalCreate({ repo: cwd, prompt, title: `${w.key} ${w.title}`.slice(0, 120), agents: [{ id: agent, model }], ...(view === 'chat' ? { chat: true } : {}) },
       { kind: 'issue', planId: 'i' + crypto.randomBytes(8).toString('hex') });
     const t = res && res.task;
     if (!t) throw coded('START_FAILED', '작업을 만들지 못했습니다');
     link.taskId = t.id;
+  } else if (mode === 'terminal' && view === 'chat' && inj.convCreate) {
+    // 지금 폴더에서 · 채팅 — 터미널 없이 그 폴더의 채팅 대화로 시작한다.
+    const r2 = await inj.convCreate({ cwd, agent, ...(model ? { model } : {}), text: prompt, clientId: `issue-${w.id}-${link.startedAt}` });
+    const th = r2 && r2.thread;
+    if (!th || !th.id) throw coded('START_FAILED', '채팅 대화를 만들지 못했습니다');
+    link.threadId = th.id;
   } else {
     if (!inj.launchPrompted) throw coded('START_FAILED', '터미널 실행 경로가 없습니다');
     const term = await inj.launchPrompted({ cwd, agent, model, prompt, name: `${w.key} ${w.title}`.slice(0, 40), issueId: w.id });
@@ -490,7 +499,7 @@ async function start(p = {}) {
   save();
   changed([w.id]);
   if (p.markStarted === true && r.ext && r.ext.provider === 'linear') { await require('./linear').start(r.raw.linId).then(() => forgetExternal('linear')).catch(() => {}); }
-  return { issue: r.local ? wireLocal(r.local) : wireExt(r.ext.provider, r.cwd, r.raw), started: { mode, taskId: link.taskId || null, tid: link.tid == null ? null : link.tid, cwd } };
+  return { issue: r.local ? wireLocal(r.local) : wireExt(r.ext.provider, r.cwd, r.raw), started: { mode, taskId: link.taskId || null, tid: link.tid == null ? null : link.tid, threadId: link.threadId || null, cwd } };
 }
 
 // ── 흔적 정리용 조회(동기 — orch.js 가 메모·터미널 이름의 근거를 물을 때) ──────

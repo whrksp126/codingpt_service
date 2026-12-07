@@ -39,6 +39,8 @@ export default {
   "작업 폴더와 브랜치를 따로 만들어 에이전트를 띄워요. 지금 폴더는 그대로이고, 끝나면 확인한 뒤 합쳐요.": "Crea una carpeta de trabajo y una rama aparte para el agente. Tu carpeta actual no cambia; fusiona tras revisar.",
   "여러 에이전트로 나눠서": "Repartir entre agentes",
   "지금 폴더에서": "En la carpeta actual",
+  "채팅으로": "En el chat",
+  "터미널(TUI)로": "En la terminal (TUI)",
   "새 브랜치에서": "En una rama nueva",
   "왼쪽 파일 트리에서 찾아 열어 보세요": "Búscalo y ábrelo en el árbol de archivos de la izquierda",
   "파일을 열 수 없어요": "No se pudo abrir el archivo",

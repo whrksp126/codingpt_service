@@ -115,6 +115,23 @@ test('시작 — 새 터미널/오케스트레이션: 프롬프트로 에이전�
   await assert.rejects(M.issueStart({ id: c.id, mode: 'terminal' }), { code: 'BAD_PARAMS' });
 });
 
+test('시작 — 보기 방식: 기본은 채팅(task 는 chat 플래그, 지금 폴더는 conv 대화), tui 를 고르면 종전 터미널', async () => {
+  const before = launched.length;
+  const convCalls = [];
+  issues.configure({ convCreate: async (p) => { convCalls.push(p); return { thread: { id: 'th_1' } }; } });
+  try {
+    const a = await M.issueStart({ id: '#3', cwd: 'work/app', mode: 'terminal', agent: 'claude' });
+    assert.equal(a.started.threadId, 'th_1'); assert.equal(a.started.tid, null); assert.equal(a.issue.link.threadId, 'th_1');
+    assert.equal(convCalls[0].cwd, 'work/app'); assert.match(convCalls[0].text, /작업 #3/); assert.equal(launched.length, before);
+    const b = await M.issueStart({ id: '#3', cwd: 'work/app', mode: 'terminal', agent: 'claude', view: 'tui' });
+    assert.equal(b.started.tid, 55); assert.equal(launched.length, before + 1);
+    await M.issueStart({ id: '#3', cwd: 'work/app', mode: 'task' });
+    assert.equal(taskItems[taskItems.length - 1].p.chat, true);
+    await M.issueStart({ id: '#3', cwd: 'work/app', mode: 'task', view: 'tui' });
+    assert.equal(taskItems[taskItems.length - 1].p.chat, undefined);
+  } finally { issues.configure({ convCreate: null }); }
+});
+
 test('첨부 — 파일을 이 PC 에 복사하고, 시작할 때 본문의 자리를 실제 경로로 바꾼다', async () => {
   const img = path.join(HOME, 'shot.png'); fs.writeFileSync(img, Buffer.from('89504e47', 'hex'));
   const log = path.join(HOME, 'err.log'); fs.writeFileSync(log, 'boom');

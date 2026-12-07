@@ -39,6 +39,8 @@ export default {
   "작업 폴더와 브랜치를 따로 만들어 에이전트를 띄워요. 지금 폴더는 그대로이고, 끝나면 확인한 뒤 합쳐요.": "Crée un dossier de travail et une branche à part pour l'agent. Votre dossier actuel reste intact ; fusionnez après vérification.",
   "여러 에이전트로 나눠서": "Répartir entre agents",
   "지금 폴더에서": "Dans le dossier actuel",
+  "채팅으로": "Dans le chat",
+  "터미널(TUI)로": "Dans le terminal (TUI)",
   "새 브랜치에서": "Sur une nouvelle branche",
   "왼쪽 파일 트리에서 찾아 열어 보세요": "Trouvez-le et ouvrez-le dans l'arborescence à gauche",
   "파일을 열 수 없어요": "Impossible d'ouvrir le fichier",

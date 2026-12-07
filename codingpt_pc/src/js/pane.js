@@ -1094,6 +1094,12 @@ export class PaneView {
     this._modeGlyph = "";
     b.addEventListener("click", (e) => {
       e.stopPropagation();
+      // TUI → 채팅(v2) 이어가기 — 옛 채팅 보기(v1)가 꺼진 지금 TUI 쪽 토글의 정본 행동이다.
+      if (this._modeAdopt) {
+        const t = this.node.tabs?.[this.node.active];
+        if (t && isTermTab(t)) void this._adoptToChat(t);
+        return;
+      }
       this.toggleMode();
     });
     this._modeBtn = b;
@@ -1105,12 +1111,18 @@ export class PaneView {
     const b = this._modeBtn;
     if (!b) return;
     const st = this.modeToggleState();
-    b.classList.toggle("hidden", !st.on);
-    if (!st.on) return;
+    // 채팅 v2 로 이어가기(conv.adopt) — 채팅 탭의 "터미널에서 이어가기"의 반대 방향. 탭 우클릭 메뉴에만 있던 것을
+    //  같은 자리의 토글로 꺼낸다(2026-12-07 사용자 요청: TUI ↔ 채팅 쌍방 전환). 조건은 탭 메뉴와 같다.
+    const tab = this.node.tabs?.[this.node.active];
+    const adopt = !st.on && this.node.kind === "terminal" && !!tab && isTermTab(tab) && typeof tab.win === "number"
+      && this._agentOn(tab) && this.ctx.convGate?.() === true;
+    this._modeAdopt = adopt;
+    b.classList.toggle("hidden", !st.on && !adopt);
+    if (!st.on && !adopt) return;
     // ★ 채팅 모드를 **색으로** 표시하지 않는다(사용자 확정 2026-07-27). 액센트 배경은 "선택된 필터"처럼
     //  읽혀 상태와 행동이 헷갈렸다 → 상태 표현은 글리프 교체 하나로만 한다(같은 이유로 `.active` 도 제거).
     // 이름은 설정 항목과 **한 벌**이다 — 설정에서 켠 것이 화면의 무엇인지 이어지지 않으면 토글이다.
-    b.title = st.chat ? i18n.t('터미널(TUI) 보기') : i18n.t('채팅 모드로 보기 (베타)');
+    b.title = adopt ? i18n.t('채팅으로 이어가기') : st.chat ? i18n.t('터미널(TUI) 보기') : i18n.t('채팅 모드로 보기 (베타)');
     // ★ 글리프는 **실제로 바뀔 때만** 다시 쓴다(매번 쓰면 클릭이 죽는다 — ② 항).
     //  크기 16 = 워크스페이스 헤더 추가 버튼과 같은 값(앱은 자기 헤더 기준 19).
     const want = st.chat ? "term" : "chat";

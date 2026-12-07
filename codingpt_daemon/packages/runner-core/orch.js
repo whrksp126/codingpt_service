@@ -752,6 +752,7 @@ function issuesLib() {
   const lib = require('./issues');
   lib.configure({
     tasks: inj.tasks, taskGit: require('./task-git'), launchPrompted, now: nowFn, onDone: onIssueDone,
+    convCreate: (p) => require('./conv').rpc('conv.create', p),
     absOf: (rel) => require('./fs').safeResolve(rel || ''),
     notify: () => emit([], 'issues'),
   });

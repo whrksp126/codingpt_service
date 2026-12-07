@@ -242,6 +242,17 @@ export async function openRunTerminal(wsId, tid, { task = false } = {}) {
   const meta = state.workspaces.find((w) => w.id === wsId);
   if (!meta) { toast(tt("wsNotRegistered")); return false; }
   S.setActive(wsId, { allowTask: task || isTaskWorkspace(meta) });
+  // 채팅으로 시작한 실행(run.threadId) — 그 작업의 정본 화면은 터미널이 아니라 채팅 대화다.
+  const th = runThreadOf(wsId, tid);
+  if (th) {
+    const wv = await import("./workspace-view.js");
+    for (let i = 0; i < 8; i++) {
+      if (S.wsRuntime(wsId)?.layout) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    wv.openConvTab(th, "");
+    return true;
+  }
   if (tid == null) return true;
   // 리컨실러가 그 터미널을 레이아웃에 올리기 전일 수 있다 → 몇 번 재시도.
   for (let i = 0; i < 8; i++) {
@@ -249,6 +260,17 @@ export async function openRunTerminal(wsId, tid, { task = false } = {}) {
     await new Promise((r) => setTimeout(r, 250));
   }
   return true;
+}
+/** 그 워크스페이스(·터미널)의 실행이 채팅으로 시작했으면 그 대화 id. tid 가 없으면 워크스페이스의 첫 채팅 실행. */
+function runThreadOf(wsId, tid) {
+  for (const v of Object.values(state.tasks.byHost || {})) {
+    for (const t of v.items || []) {
+      for (const r of t.runs || []) {
+        if (r.workspaceId === wsId && r.threadId && (tid == null || r.tid === Number(tid))) return r.threadId;
+      }
+    }
+  }
+  return null;
 }
 function focusTid(wsId, tid) {
   const rt = S.wsRuntime(wsId);

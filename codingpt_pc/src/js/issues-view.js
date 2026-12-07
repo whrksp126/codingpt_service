@@ -24,6 +24,8 @@ const PRI_TEXT = { none: "없음", low: "낮음", medium: "보통", high: "높�
 const SRC_TEXT = { all: "전체", codingpt: "CodingPT", github: "GitHub", gitlab: "GitLab", linear: "Linear", jira: "Jira", notion: "Notion" };
 //  시작 방식 — "작업"은 Tasks 의 항목 이름이라(2026-10-23) 방식 이름은 "어디서·어떻게" 로 말한다. 고른 방식의 설명을 한 줄 붙인다.
 const MODE_TEXT = { task: "새 브랜치에서", terminal: "지금 폴더에서", orch: "여러 에이전트로 나눠서" };
+// 보기 방식 — 기본은 채팅(2026-12-07 사용자 요청). '여러 에이전트로 나눠서'(orch)는 워커가 터미널이라 무시된다.
+const START_VIEW_TEXT = { chat: "채팅으로", tui: "터미널(TUI)로" };
 const ERR_TEXT = { GH_AUTH: "GitHub 로그인이 필요해요(gh auth login)", GH_MISSING: "gh 가 설치되어 있지 않아요", ISSUES_DISABLED: "이 저장소는 이슈를 쓰지 않아요",
   NOT_GITHUB: "GitHub 저장소가 아니에요", ...START_ERR, DAEMON_OFFLINE: "PC 가 연결되어 있지 않아요", START_FAILED: "시작하지 못했어요" };
 const errText = (code) => t(ERR_TEXT[String(code || "")] || "문제가 생겼어요. 다시 시도해 주세요");
@@ -37,7 +39,7 @@ let dropHook = null;                      // 시트가 열려 있을 때 OS 파�
 export function issueSheetDrop(paths) { if (!dropHook) return false; dropHook(paths); return true; }
 const data = new Map();                   // host → { issues, sources, at, error, loading }
 const PREF_KEY = "cpt.issues.pref";
-let pref = { view: "list", source: "all", cwd: "", state: "open", sort: "updatedAt", dir: -1, start: { mode: "task", agent: "claude" } };
+let pref = { view: "list", source: "all", cwd: "", state: "open", sort: "updatedAt", dir: -1, start: { mode: "task", agent: "claude", view: "chat" } };
 try { pref = { ...pref, ...(JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}) }; } catch (_) { /* 기본값 */ }
 if (!VIEWS.includes(pref.view)) pref.view = "list";
 let query = "";
@@ -207,6 +209,7 @@ function moveIssue(x, status) {
   const h = curHost();
   const mode = (pref.start && pref.start.mode) || "task";
   const agent = (pref.start && pref.start.agent) || "claude";
+  const view = (pref.start && pref.start.view) || "chat";
   const bd = document.createElement("div");
   bd.className = "quit-guard-backdrop";
   bd.innerHTML = `<div class="quit-guard"><div class="qg-title">${esc(t("이 작업을 시작할까요?"))}</div>` +
@@ -219,7 +222,7 @@ function moveIssue(x, status) {
   const start = async () => {
     if (!x.cwd) { openSheet(x); return; }   // 어디서 시작할지 모르면 상세에서 고르게 한다
     x.status = status; drawBody();
-    const r = await act("orch.issueStart", { id: x.id, mode, agent, cwd: x.cwd }, t("시작했어요"));
+    const r = await act("orch.issueStart", { id: x.id, mode, agent, view, cwd: x.cwd }, t("시작했어요"));
     if (r && r.started) goTo(h, { ...r.started, cwd: x.cwd });
   };
   bd.addEventListener("click", (e) => {
@@ -453,6 +456,7 @@ function openSheet(issue) {
   const opt = (list, c, text) => list.map((v) => `<option value="${esc(v)}"${v === c ? " selected" : ""}>${esc(text(v))}</option>`).join("");
   const startAgent = (pref.start && pref.start.agent) || "claude";
   const startMode = (pref.start && pref.start.mode) || "task";
+  const startView = (pref.start && pref.start.view) || "chat";
   const field = (label, html) => `<label class="is-prop"><span class="is-prop-l">${esc(t(label))}</span>${html}</label>`;
   //  창 = 머리줄(번호 + 제목 — 여기서 바로 고친다 + 저장 표시) / 왼쪽 편집기(가득) / 오른쪽 속성 · 시작(삭제는 목록 우클릭).
   //  새 이슈에서는 번호·시작·삭제가 숨어 있다가, 이슈가 만들어지면(첫 입력) 나타난다.
@@ -474,6 +478,7 @@ function openSheet(issue) {
     `<div class="is-start"${cur ? "" : " hidden"}><span class="is-start-h">${esc(t("이 작업으로 시작"))}</span>` +
     `<select class="tk-input is-s-mode">${opt(["task", "terminal", "orch"], startMode, (v) => t(MODE_TEXT[v]))}</select>` +
     `<select class="tk-input is-s-agent">${opt(["claude", "codex", "gemini"], startAgent, (v) => agentName(v) || v)}</select>` +
+    `<select class="tk-input is-s-view">${opt(["chat", "tui"], startView, (v) => t(START_VIEW_TEXT[v]))}</select>` +
     (cur && cur.linId ? `<label class="tk-check"><input type="checkbox" class="is-s-mark"> ${esc(t("Linear 상태를 진행 중으로"))}</label>` : "") +
     `<button class="tv-btn is-go" data-s="start">${esc(t("시작"))}</button>` +
     (cur && cur.link ? `<button class="tv-btn ghost" data-s="goto">${esc(t("진행 중인 일 보기"))}</button>` : "") + `</div>` +
@@ -720,15 +725,15 @@ function openSheet(issue) {
     }
     if (k === "start") {
       if (busy) return;
-      const mode = q(".is-s-mode").value; const agent = q(".is-s-agent").value;
+      const mode = q(".is-s-mode").value; const agent = q(".is-s-agent").value; const view = q(".is-s-view")?.value || "chat";
       const cwd = cwdSel.value || (cur && cur.cwd) || "";
       if (!cwd) { toast(t("어느 워크스페이스에서 시작할지 골라 주세요")); cwdSel.focus(); return; }
-      pref.start = { mode, agent }; savePref();
+      pref.start = { mode, agent, view }; savePref();
       //  방금 고친 글로 시작해야 한다 — 먼저 끝까지 저장한다(창은 그대로).
       endTitle(true); bodyChanged(false);
       busy = true; b.disabled = true;
       const s1 = await saver.flush();
-      const r = s1.ok && s1.id ? await act("orch.issueStart", { id: s1.id, mode, agent, cwd, markStarted: !!q(".is-s-mark")?.checked }, t("시작했어요")) : (toast(errText("")), null);
+      const r = s1.ok && s1.id ? await act("orch.issueStart", { id: s1.id, mode, agent, view, cwd, markStarted: !!q(".is-s-mark")?.checked }, t("시작했어요")) : (toast(errText("")), null);
       busy = false; b.disabled = false;
       if (r && r.started) { close(); goTo(h, { ...r.started, cwd }); }
     }
@@ -745,5 +750,6 @@ function goTo(h, link) {
   if (!link) return;
   if (link.taskId) { openTasksDashboard({ taskId: link.taskId, host: h }); return; }
   const w = wsAll(h).find((y) => y.localPath === link.cwd);
+  if (w && link.threadId) { void openRunTerminal(w.id, null).then(() => import("./workspace-view.js")).then((m) => m.openConvTab(link.threadId, "")); return; }
   if (w && link.tid != null) void openRunTerminal(w.id, link.tid);
 }
