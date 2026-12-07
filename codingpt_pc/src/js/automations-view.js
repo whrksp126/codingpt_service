@@ -18,6 +18,7 @@ const host = () => Number(S.activeDeviceId());
 const when = (ms) => M.whenText(ms, Date.now(), i18n.getLang());
 const data = new Map();     // host → { items, paused, tz, error, at, loading }
 let el = null; let tab = "list"; let selId = null; let runId = null; let query = ""; let sort = "next";
+let flt = { status: "", last: "", agent: "" }; let rq = ""; let rst = "all"; let kbKey = null;   // 목록 필터 · 실행 기록 검색/상태 · 키보드 선택
 let runs = []; let detail = null; let runFull = null; let timer = null; let editor = null;
 
 const chip = (s) => `<span class="au-st ${s.tone}"><i></i>${esc(t(s.text))}</span>`;
@@ -68,12 +69,17 @@ export function mountAutomationsView(c) {
   el = c; el.className = "issues-view tasks-view au-view"; el.tabIndex = 0;
   attachInputUndo(el);
   el.addEventListener("keydown", (e) => {
+    if (onKbd(e)) return;
     if (e.key !== "Escape" || editor) return;
     if (runId) go({ run: null }); else if (selId) go({ id: null }); else closeAutomations();
   });
   el.addEventListener("click", onClick);
   el.addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-auto]"); if (r) { e.preventDefault(); menu(r.dataset.auto, e.clientX, e.clientY); } });
-  el.addEventListener("input", (e) => { if (e.target.classList.contains("au-q")) { query = e.target.value; drawBody(); } });
+  el.addEventListener("input", (e) => {
+    if (e.target.classList.contains("au-q")) { query = e.target.value; drawBody(); }
+    if (e.target.classList.contains("au-rq")) { rq = e.target.value; drawBody(); }
+  });
+  el.addEventListener("change", (e) => { if (e.target.classList.contains("au-rst")) { rst = e.target.value; drawBody(); } });
 }
 export function updateAutomationsView() {
   if (!el) return;
@@ -96,14 +102,15 @@ function draw() {
   if (!el || el.hidden) return;
   const d = data.get(host()) || { items: [] };
   const a = selId ? d.items.find((x) => x.id === selId) || (detail && detail.automation) : null;
-  const s = JSON.stringify([tab, selId, runId, a && a.name, d.paused, state.sidebarCollapsed, i18n.getLang()]);
+  const s = JSON.stringify([tab, selId, runId, a && a.name, d.paused, state.sidebarCollapsed, i18n.getLang(), flt]);
   if (s !== sig || !el.querySelector(".tv-top")) {
     sig = s;
     const crumbs = selId || runId
       ? `<button class="au-crumb" data-act="home">${esc(t("자동화"))}</button>${icons.chevronRight({ size: 12 })}${runId && a ? `<button class="au-crumb" data-act="back">${esc(a.name)}</button>${icons.chevronRight({ size: 12 })}` : ""}<span class="tv-title">${esc(runId ? t("실행") : a ? a.name : "")}</span>`
       : `<span class="tv-title">${esc(t("자동화"))}</span><span class="au-tabs"><button class="au-tab${tab === "list" ? " on" : ""}" data-tab="list">${esc(t("목록"))}</button><button class="au-tab${tab === "runs" ? " on" : ""}" data-tab="runs">${esc(t("실행 기록"))}</button></span>`;
     el.innerHTML = `<div class="tv-top">${crumbs}<span class="is-grow"></span>` +
-      (selId || runId ? "" : `<span class="is-qwrap">${icons.search({ size: 13 })}<input class="tk-input is-q au-q" placeholder="${esc(t("검색"))}" value="${esc(query)}"></span>`) +
+      (selId || runId || tab !== "list" ? "" : `<span class="is-qwrap">${icons.search({ size: 13 })}<input class="tk-input is-q au-q" placeholder="${esc(t("검색"))}" value="${esc(query)}"></span>` +
+        `<button class="tv-btn ghost au-fbtn" data-act="filter">${icons.listFilter({ size: 13 })}${esc(t("필터"))}${M.filterCount(flt) ? `<b>${M.filterCount(flt)}</b>` : ""}</button>`) +
       `<button class="ic-btn tv-ic" data-act="pauseAll" title="${esc(t(d.paused ? "모두 다시 시작" : "모두 멈추기"))}">${d.paused ? icons.play({ size: 14 }) : icons.pause({ size: 14 })}</button>` +
       `<button class="ic-btn tv-ic" data-act="refresh" title="${esc(t("새로고침"))}">${icons.refresh({ size: 14 })}</button>` +
       `<button class="ic-btn tv-ic" data-act="new" title="${esc(t("새 자동화"))}">${icons.plus({ size: 15 })}</button></div><div class="is-warn" hidden></div><div class="is-body au-body"></div>`;
@@ -123,9 +130,62 @@ function drawBody() {
   const top = body.scrollTop;
   if (runId) body.innerHTML = runHtml();
   else if (selId) body.innerHTML = detailHtml(d);
-  else if (tab === "runs") body.innerHTML = runsHtml(runs, true);
-  else body.innerHTML = listHtml(d);
+  else if (tab === "runs") { drawRuns(body); markKb(); return; }
+  else body.innerHTML = pillsHtml() + listHtml(d);
   body.scrollTop = top;
+  markKb();
+}
+// ── 목록 필터(참고 앱 AutomationListFilterMenu + 필터 알약) ──
+const FLT_TEXT = { status: "상태", last: "마지막 실행", agent: "에이전트" };
+const fltValText = (k, v) => k === "agent" ? (agentName(v) || v) : t((M.AUTO_FILTERS[k].find(([x]) => x === v) || [, v])[1]);
+function pillsHtml() {
+  const on = Object.keys(FLT_TEXT).filter((k) => flt[k]);
+  if (!on.length) return "";
+  return `<div class="au-pills">${on.map((k) => `<span class="au-pill"><span>${esc(t(FLT_TEXT[k]))}</span><b>${esc(fltValText(k, flt[k]))}</b><button class="ic-btn" data-unf="${k}" title="${esc(t("필터 지우기"))}">${icons.x({ size: 11 })}</button></span>`).join("")}` +
+    `<button class="tv-btn ghost au-pclear" data-unf="*">${esc(t("모두 지우기"))}</button></div>`;
+}
+function filterMenu(anchor) {
+  const r = anchor.getBoundingClientRect();
+  const agents = [...new Set(((data.get(host()) || {}).items || []).map((a) => a.agent))];
+  const blank = `<span style="display:inline-block;width:15px"></span>`;
+  const items = [];
+  const group = (k, list) => {
+    if (items.length) items.push({ type: "sep" });
+    for (const [v, n] of list) items.push({ icon: flt[k] === v ? icons.check({ size: 15 }) : blank, label: `${t(FLT_TEXT[k])} · ${n}`, onClick: () => { flt = { ...flt, [k]: flt[k] === v ? "" : v }; draw(); } });
+  };
+  group("status", M.AUTO_FILTERS.status.map(([v, n]) => [v, t(n)]));
+  group("last", M.AUTO_FILTERS.last.map(([v, n]) => [v, t(n)]));
+  if (agents.length > 1) group("agent", agents.map((v) => [v, agentName(v) || v]));
+  showPopupMenu(r.left, r.bottom + 4, items);
+}
+// ── 실행 기록 대시보드(참고 앱 AutomationRunsDashboard: 요약 카드 4장 · 검색 · 상태 필터 · 표) ──
+function drawRuns(body) {
+  const c = M.runCounts(runs, Date.now());
+  const card = (l, v) => `<div class="au-card"><span class="au-cap">${esc(t(l))}</span><b>${v}</b></div>`;
+  const cards = card("성공 · 24시간", c.ok24) + card("실패 · 24시간", c.fail24) + card("성공 · 7일", c.ok7) + card("실패 · 7일", c.fail7);
+  const list = M.filterRuns(runs, { status: rst, q: rq });
+  const table = !runs.length ? runsHtml([], true) : list.length ? runsHtml(list, true) : `<div class="tv-detail-empty">${esc(t("조건에 맞는 실행이 없어요"))}</div>`;
+  if (!body.querySelector(".au-rdash")) {
+    body.innerHTML = `<div class="au-rdash"><div class="au-cards"></div><div class="au-rbar"><span class="is-qwrap">${icons.search({ size: 13 })}<input class="tk-input is-q au-rq" placeholder="${esc(t("실행 검색"))}" value="${esc(rq)}"></span>` +
+      `<select class="tk-input is-sel au-rst">${M.RUN_FILTERS.map(([v, n]) => `<option value="${v}"${v === rst ? " selected" : ""}>${esc(t(n))}</option>`).join("")}</select></div><div class="au-rlist"></div></div>`;
+  }
+  body.querySelector(".au-cards").innerHTML = cards;
+  body.querySelector(".au-rlist").innerHTML = table;
+}
+// ── 키보드(참고 앱 automation-list-keyboard-navigation): ↑↓ 로 옮기고 Enter 로 연다 ──
+const kbRows = () => [...(el?.querySelectorAll(".au-body .au-row[data-auto], .au-body .au-row[data-run]") || [])];
+const keyOf = (r) => r.dataset.run || r.dataset.auto;
+function markKb() { for (const r of kbRows()) r.classList.toggle("kb", !!kbKey && keyOf(r) === kbKey); }
+function onKbd(e) {
+  if (editor || e.isComposing || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || "")) return false;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return false;
+  const rows = kbRows(); if (!rows.length) return false;
+  let i = rows.findIndex((r) => keyOf(r) === kbKey);
+  if (e.key === "Enter") { if (i < 0) return false; e.preventDefault(); rows[i].click(); return true; }
+  e.preventDefault();
+  i = i < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+  kbKey = keyOf(rows[i]); markKb(); rows[i].scrollIntoView({ block: "nearest" });
+  return true;
 }
 function listHtml(d) {
   if (d.error && !d.items.length) return "";
@@ -134,12 +194,12 @@ function listHtml(d) {
     return `<div class="au-tpls"><div class="au-tpls-h">${esc(t("템플릿으로 시작"))}</div>` + M.TEMPLATES.map((x) => `<button class="au-tpl" data-tpl="${x.id}"><span class="au-cap">${esc(t(x.category))}</span><b>${esc(t(x.label))}</b><span>${esc(t(x.desc))}</span></button>`).join("") +
       `<button class="tv-btn au-addnew" data-act="new">${icons.plus({ size: 14 })}${esc(t("새로 만들기"))}</button></div>`;
   }
-  const list = M.sortAutos(d.items, { field: sort, q: query });
+  const list = M.sortAutos(M.filterAutos(d.items, flt), { field: sort, q: query });
   const th = (k, n) => `<span${k ? ` class="au-sort" data-sort="${k}"` : ""}>${esc(t(n))}${k && sort === k ? " ↓" : ""}</span>`;
   return `<div class="au-tbl"><div class="au-grid au-head">${th("name", "이름")}${th("", "일정")}${th("", "워크스페이스")}${th("next", "다음 실행")}${th("last", "마지막 실행")}${th("", "상태")}${th("", "에이전트")}<span></span></div>` +
     list.map((a) => `<div class="au-grid au-row${a.enabled ? "" : " off"}" data-auto="${a.id}"><span class="au-name">${esc(a.name)}${a.createdBy && a.createdBy.kind === "agent" ? `<em title="${esc(t("에이전트가 만들었어요"))}">${icons.bot({ size: 11 })}</em>` : ""}</span><span>${esc(M.scheduleText(a.schedule.cron, t))}</span><span>${esc(a.workspaceName)}</span>` +
       `<span>${a.enabled && !d.paused ? esc(when(a.nextRunAt)) : "—"}</span><span>${a.lastRun ? esc(when(a.lastRun.startedAt)) : "—"}</span><span>${chip(M.autoState(a, d.paused))}</span><span class="au-ag">${agentMarkHtml(a.agent, { size: 14 }) || esc(a.agent)}</span>` +
-      `<button class="ic-btn" data-more="${a.id}" title="${esc(t("더 보기"))}">${icons.dots({ size: 14 })}</button></div>`).join("") + `</div>` + (list.length ? "" : `<div class="tv-detail-empty">${esc(t("찾는 자동화가 없어요"))}</div>`);
+      `<button class="ic-btn" data-more="${a.id}" title="${esc(t("더 보기"))}">${icons.dots({ size: 14 })}</button></div>`).join("") + `</div>` + (list.length ? "" : `<div class="tv-detail-empty">${esc(t("찾는 자동화가 없어요"))}${M.filterCount(flt) ? `<div><button class="tv-btn ghost" data-unf="*">${esc(t("필터 지우기"))}</button></div>` : ""}</div>`);
 }
 function runsHtml(list, named) {
   if (!list.length) return `<div class="tv-detail-empty">${esc(t("아직 실행한 적이 없어요"))}</div>`;
@@ -165,6 +225,7 @@ function detailHtml(d) {
   return `<div class="au-detail"><div class="au-dh"><div><div class="au-dt">${esc(a.name)} ${chip(M.autoState(a, d.paused))}</div><div class="au-dim">${esc(a.workspaceName)} · ${esc(a.repo)}</div></div><span class="is-grow"></span>` +
     `<button class="tv-btn" data-do="runNow"${a.live ? " disabled" : ""}>${icons.play({ size: 13 })}${esc(t("지금 실행"))}</button><button class="ic-btn" data-do="edit" title="${esc(t("고치기"))}">${icons.edit({ size: 14 })}</button><button class="ic-btn" data-do="toggle" title="${esc(t(a.enabled ? "끄기" : "켜기"))}">${a.enabled ? icons.pause({ size: 14 }) : icons.play({ size: 14 })}</button><button class="ic-btn au-danger" data-do="remove" title="${esc(t("삭제"))}">${icons.trash({ size: 14 })}</button></div>` +
     cuNote(a) +
+    (a.lastRun && a.lastRun.status === "failed" && a.offReason !== "failures" ? `<div class="au-note au-note-row"><span>${esc(t("지난 실행이 실패했어요."))} ${esc(t(M.runReason(a.lastRun)))}</span><button class="tv-btn ghost" data-run="${esc(a.lastRun.id)}" data-of="${esc(a.id)}">${esc(t("실행 보기"))}</button></div>` : "") +
     (a.offReason === "failures" ? `<div class="au-note">${esc(t("5번 잇달아 실패해서 꺼졌어요. 원인을 고친 뒤 다시 켜 주세요."))}</div>` : "") +
     `<div class="au-ms">${metric("일정", esc(M.scheduleText(a.schedule.cron, t)) + `<small>${esc(a.schedule.tz)}</small>`)}${metric("다음 실행", a.enabled && !d.paused ? esc(when(a.nextRunAt)) : esc(t("꺼짐")))}${metric("실행 위치", esc(t(a.mode === "new" ? "매번 새 작업 폴더" : "이 폴더에서")) + (a.mode === "new" && a.base ? `<small>${esc(a.base)}</small>` : ""))}` +
     `${a.mode === "existing" ? metric("세션", esc(t(a.reuse ? "살아 있으면 이어서" : "매번 새로"))) : ""}${metric("놓친 실행", a.graceMin ? esc(t("{n}분까지", { n: a.graceMin })) : esc(t("바로 건너뜀")))}${metric("검사 명령", a.precheck ? `<code>${esc(a.precheck.command)}</code>` : esc(t("없음")))}${metric("에이전트", `${agentMarkHtml(a.agent, { size: 13 }) || ""} ${esc(agentName(a.agent) || a.agent)}${a.model ? `<small>${esc(a.model)}</small>` : ""}`)}${metric("Computer Use", esc(t(a.computer ? "허용" : "안 씀")))}</div>` +
@@ -207,11 +268,13 @@ async function onClick(e) {
     const k = b.dataset.act;
     if (k === "new") return openEditor(null);
     if (k === "refresh") return void refreshAutomations();
+    if (k === "filter") { e.stopPropagation(); return filterMenu(b); }
     if (k === "cu") return void import("./settings.js").then((m) => m.openSettingsSection("computer"));
     if (k === "home") return void go({ id: null, run: null });
     if (k === "back") return void go({ run: null });
     if (k === "pauseAll") { const d = data.get(host()) || {}; await call("auto.pauseAll", { paused: !d.paused }); return void refreshAutomations(); }
   }
+  if ((b = q("[data-unf]"))) { const k = b.dataset.unf; flt = k === "*" ? { status: "", last: "", agent: "" } : { ...flt, [k]: "" }; return draw(); }
   if ((b = q("[data-tab]"))) return void go({ tab: b.dataset.tab });
   if ((b = q("[data-sort]"))) { sort = b.dataset.sort; return drawBody(); }
   if ((b = q("[data-tpl]"))) return openEditor(null, M.TEMPLATES.find((x) => x.id === b.dataset.tpl));

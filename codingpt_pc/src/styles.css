@@ -3486,6 +3486,15 @@ svg.mi { flex: none; display: block; }
 .is-group-h { font-size: 11.5px; font-weight: 600; color: var(--text3); padding: 8px 6px 6px; }
 .is-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; background: transparent; border: none; border-radius: var(--r-sm); color: var(--text); font-size: 13px; text-align: left; }
 .is-row:hover { background: var(--hover); }
+/* 행 바로 시작·이어서(참고 앱 Tasks 행 [Start ▾]) — 평소엔 흐리게, 행에 손이 가면 또렷하게 */
+.is-ract { flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--r-sm); opacity: .55; transition: opacity .12s; }
+.is-row:hover .is-ract, .is-tr:hover .is-ract, .kb .is-ract { opacity: 1; }
+.is-rbtn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; font-size: 11.5px; color: var(--text2); cursor: default; }
+.is-rbtn:hover { background: var(--hover); color: var(--text); }
+.is-rbtn.more { padding: 0 4px; border-left: 1px solid var(--border); }
+.is-td-act { width: 1%; white-space: nowrap; text-align: right; }
+.is-row.kb, .is-tr.kb td, .is-card.kb { background: var(--selected); }
+.au-row.kb { background: var(--selected); }
 .is-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-ws { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--dim); }
 /* 보드 */
@@ -4497,6 +4506,17 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .au-detail .au-tbl { min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; } .au-detail .au-row:last-child { border-bottom: 0; }
 .au-prompt summary { font-size: 12px; color: var(--text3); cursor: default; }
 .au-prompt pre, .au-out { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; padding: 10px 12px; margin: 8px 0 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); user-select: text; }
+/* 목록 필터 버튼·알약(참고 앱 AutomationListFilterMenu) · 실행 기록 대시보드 카드 */
+.au-fbtn { gap: 5px; height: 26px; } .au-fbtn b { font-size: 10px; font-weight: 600; line-height: 15px; padding: 0 5px; border-radius: 8px; background: var(--text); color: var(--bg); }
+.au-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px 4px; }
+.au-pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 2px 0 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 11.5px; color: var(--text3); }
+.au-pill b { font-weight: 500; color: var(--text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .au-pill .ic-btn { width: 18px; height: 18px; border-radius: 50%; }
+.au-pclear { height: 24px; font-size: 11.5px; }
+.au-rdash { display: flex; flex-direction: column; gap: 12px; padding: 14px 0 20px; }
+.au-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 14px; }
+.au-card { padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); } .au-card b { display: block; margin-top: 4px; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.au-rbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; } .au-rbar .is-qwrap { max-width: 320px; flex: 1; }
+.au-note-row { display: flex; align-items: center; gap: 10px; } .au-note-row > span { flex: 1; min-width: 0; }
 .au-out { font-family: var(--mono, ui-monospace, Menlo, monospace); max-height: 50vh; overflow: auto; margin: 0; }
 .wv-sheet.au-ed { width: min(1080px, calc(100vw - 32px)); max-width: none; height: min(880px, 90vh); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .au-ed .is-sh-head { padding: 10px 14px; border-bottom: 1px solid var(--border); } .au-ed-name { flex: 1; border: 0 !important; background: transparent !important; font-size: 15px; font-weight: 600; }

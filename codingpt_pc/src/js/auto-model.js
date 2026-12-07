@@ -88,6 +88,46 @@ export function sortAutos(items, { field = "next", q = "" } = {}) {
   return list.sort((a, b) => on(a) - on(b) || (a.nextRunAt || Infinity) - (b.nextRunAt || Infinity) || cp(a.name, b.name));
 }
 
+/** 목록 거르기(참고 앱 AutomationListFilterMenu: 상태 · 마지막 실행 · 에이전트). f = { status, last, agent } — 빈 값은 거르지 않음. */
+export const AUTO_FILTERS = { status: [["enabled", "켜짐"], ["paused", "꺼짐"]], last: [["failed", "실패"], ["succeeded", "성공"], ["never", "실행한 적 없음"]] };
+export function filterAutos(items, f) {
+  const o = f || {};
+  return (items || []).filter((a) => {
+    if (o.status === "enabled" && !a.enabled) return false;
+    if (o.status === "paused" && a.enabled) return false;
+    const st = a.lastRun && a.lastRun.status;
+    if (o.last === "never" && a.lastRun) return false;
+    if (o.last === "failed" && st !== "failed") return false;
+    if (o.last === "succeeded" && st !== "completed") return false;
+    if (o.agent && a.agent !== o.agent) return false;
+    return true;
+  });
+}
+export const filterCount = (f) => ["status", "last", "agent"].filter((k) => f && f[k]).length;
+
+/** 실행 기록 거르기·요약(참고 앱 AutomationRunsDashboard: 24시간·7일 성공/실패 카드 + 상태 필터 + 검색). */
+export const RUN_FILTERS = [["all", "모든 상태"], ["ok", "성공"], ["failed", "실패"], ["active", "진행 중"], ["skipped", "건너뜀"]];
+export function runKind(r) {
+  if (!r) return "skipped";
+  if (r.needsInput || isLive(r)) return "active";
+  if (r.status === "completed") return "ok";
+  if (r.status === "failed") return "failed";
+  return "skipped";
+}
+export function filterRuns(runs, { status = "all", q = "" } = {}) {
+  const s = String(q || "").trim().toLowerCase();
+  return (runs || []).filter((r) => (status === "all" || runKind(r) === status) && (!s || `${r.name || ""} ${r.error && r.error.message || ""}`.toLowerCase().includes(s)));
+}
+export function runCounts(runs, now) {
+  const c = { ok24: 0, fail24: 0, ok7: 0, fail7: 0 };
+  for (const r of runs || []) {
+    const age = now - (r.startedAt || 0); const k = runKind(r);
+    if (age > 7 * 864e5 || (k !== "ok" && k !== "failed")) continue;
+    if (k === "ok") { c.ok7++; if (age <= 864e5) c.ok24++; } else { c.fail7++; if (age <= 864e5) c.fail24++; }
+  }
+  return c;
+}
+
 export const GRACE = [[0, "바로 건너뜀"], [30, "30분"], [180, "3시간"], [720, "12시간"], [1440, "하루"]];
 export const TEMPLATES = [
   { id: "audit", category: "저장소 점검", label: "평일 저장소 점검", desc: "의존성·실패하는 테스트·위험한 변경을 평일마다 살펴요.", preset: "weekdays", time: "09:00", graceMin: 720,

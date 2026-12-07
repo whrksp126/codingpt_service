@@ -122,10 +122,18 @@ const stGlyph = (st) => st === "done" ? agentGlyphHtml("done") : `<span class="i
 const srcChip = (x) => x.source.provider === "codingpt" ? "" : `<span class="is-chip">${esc(SRC_TEXT[x.source.provider] || x.source.provider)}</span>`;
 const priChip = (x) => x.priority && x.priority !== "none" ? `<span class="is-pri ${x.priority}">${esc(t(PRI_TEXT[x.priority]))}</span>` : "";
 const linkMark = (x) => x.link ? `<span class="is-link" title="${esc(t(MODE_TEXT[x.link.mode] || ""))}">${agentMarkHtml(x.link.agent || "claude", { size: 12 }) || ""}</span>` : "";
+// 행 바로 시작·이어서(참고 앱 Tasks 행의 [Start ▾]/[Resume]) — 시트를 열지 않고 손이 가는 한 번.
+//  행이 <button> 이라 안쪽은 span(role=button) 이다(버튼 안 버튼은 파서가 바깥을 닫아 버린다).
+function rowActs(x) {
+  if (x.link) return `<span class="is-ract"><span role="button" class="is-rbtn" data-rs="goto" title="${esc(t("진행 중인 일 보기"))}">${esc(t("이어서"))}${icons.chevronRight({ size: 11 })}</span></span>`;
+  if (x.status === "done") return "";
+  return `<span class="is-ract"><span role="button" class="is-rbtn" data-rs="start" title="${esc(t("시작"))} · ${esc(t(MODE_TEXT[startPref().mode] || ""))}">${icons.play({ size: 10 })}${esc(t("시작"))}</span>` +
+    `<span role="button" class="is-rbtn more" data-rs="pick" title="${esc(t("시작 방식 고르기"))}">${icons.chevronDown({ size: 11 })}</span></span>`;
+}
 function rowHtml(h, x) {
   return `<button class="is-row" data-id="${esc(x.id)}">${stGlyph(x.status)}<span class="is-key">${esc(x.key)}</span>` +
     `<span class="is-title${x.title ? "" : " blank"}">${esc(titleOf(x))}</span>${linkMark(x)}${priChip(x)}${(x.labels || []).slice(0, 3).map((l) => `<span class="is-label">${esc(l)}</span>`).join("")}${srcChip(x)}` +
-    `<span class="is-ws">${esc(wsName(h, x.cwd))}</span></button>`;
+    `<span class="is-ws">${esc(wsName(h, x.cwd))}</span>${rowActs(x)}</button>`;
 }
 function cardHtml(h, x) {
   return `<div class="is-card" data-id="${esc(x.id)}"><div class="is-card-top"><span class="is-key">${esc(x.key)}</span>${linkMark(x)}${priChip(x)}${srcChip(x)}</div>` +
@@ -137,7 +145,7 @@ export function mountIssuesView(container) {
   el.className = "issues-view tasks-view";
   el.tabIndex = 0;
   attachInputUndo(el);   // 검색칸의 ⌘Z
-  el.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet) closeIssues(); });
+  el.addEventListener("keydown", onKey);
   el.addEventListener("click", onClick);
   el.addEventListener("contextmenu", onRowMenu);
   el.addEventListener("input", (e) => { if (e.target.classList?.contains("is-q")) { query = e.target.value; drawBody(); } });
@@ -207,9 +215,7 @@ function moveIssue(x, status) {
   const setOnly = () => { x.status = status; drawBody(); void act("orch.issueUpdate", { id: x.id, status }); };
   if (!(x.status === "todo" && status === "in_progress") || x.source?.provider && x.source.provider !== "codingpt") { setOnly(); return; }
   const h = curHost();
-  const mode = (pref.start && pref.start.mode) || "task";
-  const agent = (pref.start && pref.start.agent) || "claude";
-  const view = (pref.start && pref.start.view) || "chat";
+  const { mode, agent } = startPref();
   const bd = document.createElement("div");
   bd.className = "quit-guard-backdrop";
   bd.innerHTML = `<div class="quit-guard"><div class="qg-title">${esc(t("이 작업을 시작할까요?"))}</div>` +
@@ -219,12 +225,7 @@ function moveIssue(x, status) {
     `<button class="qg-btn qg-quit qg-confirm" data-k="start">${esc(t("시작"))}</button></div></div>`;
   const done = () => { bd.remove(); document.removeEventListener("keydown", onKey, true); };
   const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(); } else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(); void start(); } };
-  const start = async () => {
-    if (!x.cwd) { openSheet(x); return; }   // 어디서 시작할지 모르면 상세에서 고르게 한다
-    x.status = status; drawBody();
-    const r = await act("orch.issueStart", { id: x.id, mode, agent, view, cwd: x.cwd }, t("시작했어요"));
-    if (r && r.started) goTo(h, { ...r.started, cwd: x.cwd });
-  };
+  const start = () => startIssue(x);
   bd.addEventListener("click", (e) => {
     if (e.target === bd) { done(); return; }
     const k = e.target.closest?.("[data-k]")?.dataset.k;
@@ -235,6 +236,26 @@ function moveIssue(x, status) {
   document.addEventListener("keydown", onKey, true);
   document.body.appendChild(bd);
   setTimeout(() => bd.querySelector(".qg-confirm")?.focus(), 0);
+}
+
+/** 지난번에 고른 시작 방식(시트의 '이 작업으로 시작' 과 같은 값). */
+function startPref() { const p = pref.start || {}; return { mode: p.mode || "task", agent: p.agent || "claude", view: p.view || "chat" }; }
+/** 목록에서 바로 시작 — 어디서 시작할지 모르면 상세에서 고르게 한다. */
+async function startIssue(x, mode) {
+  if (!x.cwd) { openSheet(x); return; }
+  const h = curHost(); const p = startPref();
+  if (mode && mode !== p.mode) { pref.start = { ...p, mode }; savePref(); }
+  if (x.status === "todo" && x.source?.provider === "codingpt") { x.status = "in_progress"; drawBody(); }
+  const r = await act("orch.issueStart", { id: x.id, mode: mode || p.mode, agent: p.agent, view: p.view, cwd: x.cwd }, t("시작했어요"));
+  if (r && r.started) goTo(h, { ...r.started, cwd: x.cwd });
+}
+function pickStart(x, anchor) {
+  const r = anchor.getBoundingClientRect(); const p = startPref();
+  showPopupMenu(r.left, r.bottom + 4, [
+    ...["task", "terminal", "orch"].map((m) => ({ icon: m === p.mode ? icons.check({ size: 15 }) : `<span style="display:inline-block;width:15px"></span>`, label: t(MODE_TEXT[m]), onClick: () => void startIssue(x, m) })),
+    { type: "sep" },
+    { icon: icons.edit({ size: 15 }), label: t("열어서 고르기"), onClick: () => openSheet(x) },
+  ]);
 }
 
 let topSig = "";
@@ -303,7 +324,8 @@ function stateFilter(list) {
   if (pref.state === "open") return list.filter((x) => x.status !== "done");
   return list.filter((x) => x.status === pref.state);
 }
-function drawBody() {
+function drawBody() { drawBody0(); markKb(); }
+function drawBody0() {
   const body = el.querySelector(".is-body");
   if (!body) return;
   const h = curHost();
@@ -333,10 +355,10 @@ function drawBody() {
     const cols = [["key", "번호"], ["title", "제목"], ["status", "상태"], ["priority", "우선순위"], ["source", "출처"], ["cwd", "워크스페이스"], ["updatedAt", "바뀐 때"]];
     const rows = sortTable(list, pref.sort, pref.dir);
     body.className = "is-body table";
-    body.innerHTML = `<table class="is-table"><thead><tr>${cols.map(([k, n]) => `<th data-sort="${k}">${esc(t(n))}${pref.sort === k ? (pref.dir === 1 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    body.innerHTML = `<table class="is-table"><thead><tr>${cols.map(([k, n]) => `<th data-sort="${k}">${esc(t(n))}${pref.sort === k ? (pref.dir === 1 ? " ↑" : " ↓") : ""}</th>`).join("")}<th></th></tr></thead><tbody>` +
       rows.map((x) => `<tr class="is-tr" data-id="${esc(x.id)}"><td class="is-key">${esc(x.key)}</td><td class="is-td-title${x.title ? "" : " blank"}">${esc(titleOf(x))}</td>` +
         `<td><span class="is-cellst">${stGlyph(x.status)}${esc(t(ST_TEXT[x.status]))}</span></td><td>${priChip(x)}</td><td>${esc(SRC_TEXT[x.source.provider] || x.source.provider)}</td>` +
-        `<td>${esc(wsName(h, x.cwd))}</td><td class="is-when">${x.updatedAt ? new Date(x.updatedAt).toLocaleDateString(i18n.getLang()) : ""}</td></tr>`).join("") + `</tbody></table>`;
+        `<td>${esc(wsName(h, x.cwd))}</td><td class="is-when">${x.updatedAt ? new Date(x.updatedAt).toLocaleDateString(i18n.getLang()) : ""}</td><td class="is-td-act">${rowActs(x)}</td></tr>`).join("") + `</tbody></table>`;
     return;
   }
   body.className = "is-body list";
@@ -356,8 +378,35 @@ function onClick(e) {
   const th = e.target.closest?.("th[data-sort]");
   if (th) { if (pref.sort === th.dataset.sort) pref.dir = -pref.dir; else { pref.sort = th.dataset.sort; pref.dir = 1; } savePref(); drawBody(); return; }
   const row = e.target.closest?.("[data-id]");
-  if (row) { const x = (data.get(curHost())?.issues || []).find((y) => y.id === row.dataset.id); if (x) openSheet(x); }
+  if (!row) return;
+  const x = (data.get(curHost())?.issues || []).find((y) => y.id === row.dataset.id);
+  if (!x) return;
+  const rs = e.target.closest?.("[data-rs]");
+  if (rs) {
+    e.stopPropagation();
+    if (rs.dataset.rs === "goto") goTo(curHost(), x.link);
+    else if (rs.dataset.rs === "pick") pickStart(x, rs);
+    else void startIssue(x);
+    return;
+  }
+  openSheet(x);
 }
+// 키보드 — ↑↓ 로 행을 옮기고 Enter 로 연다(참고 앱 목록 키보드 탐색). 입력칸·시트 안에서는 끼어들지 않는다.
+let kbId = null;
+function onKey(e) {
+  if (e.key === "Escape" && !sheet) { closeIssues(); return; }
+  if (sheet || e.isComposing || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || "") || e.target.isContentEditable) return;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+  const rows = [...el.querySelectorAll(".is-row[data-id], .is-tr[data-id], .is-card[data-id]")];
+  if (!rows.length) return;
+  let i = rows.findIndex((r) => r.dataset.id === kbId);
+  if (e.key === "Enter") { if (i < 0) return; e.preventDefault(); const x = (data.get(curHost())?.issues || []).find((y) => y.id === kbId); if (x) openSheet(x); return; }
+  e.preventDefault();
+  i = i < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+  kbId = rows[i].dataset.id; markKb();
+  rows[i].scrollIntoView({ block: "nearest" });
+}
+function markKb() { el?.querySelectorAll(".kb").forEach((r) => r.classList.remove("kb")); if (kbId) el?.querySelector(`[data-id="${CSS.escape(kbId)}"]`)?.classList.add("kb"); }
 
 // ── 항목 메뉴(우클릭) ── 열기 · 상태 · 삭제. 삭제는 여기서만 한다(2026-10-28 사용자 요청 — 이슈 안이 아니라 Tasks 에서).
 function onRowMenu(e) {

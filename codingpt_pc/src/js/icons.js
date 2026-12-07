@@ -55,6 +55,7 @@ export const icons = {
   // 중단(채워진 네모) — 채팅 v2 전송 버튼이 작업 중에 바뀌는 모양. 선이 아니라 면이다(작아도 읽히게).
   stop: (o) => svg('<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>', o),
   // 대화 목록(시계 + 되감는 화살) — 채팅 v2 헤더.
+  listFilter: (o) => svg('<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>', o),
   history: (o) => svg('<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/>', o),
   pause: (o) => svg('<circle cx="12" cy="12" r="9"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/>', o),
   // git 브랜치(Feather git-branch) — 사이드바 작업 행·접힘 칩(agent-tasks-sidebar.md §3.1).
