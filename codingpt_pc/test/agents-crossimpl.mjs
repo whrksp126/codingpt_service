@@ -380,13 +380,12 @@ ok(/cpt\.chatBeta\.v1/.test(strip(read(path.join(PC, 'chat-model.js'))))
 const pcSet = strip(read(path.join(PC, 'settings.js')));
 const appSet = strip(read(path.join(APP, 'components/SettingsModal.tsx')));
 // 실험 기능이 생기면 PC 는 `베타` 표시를 달고, 앱은 BetaTag 를 되살린다. 지금(2026-10-02)은 둘 다 "준비 중" 안내만 둔다.
-ok(/베타/.test(pcSet) && /실험적 기능을 준비 중이에요/.test(appSet), '설정 화면이 베타임을 표시한다(양 플랫폼)');
+// 앱은 실험실 섹션 자체를 뺐다(App Store 2.2 Beta Testing 거절, 2026-10-02) — 앱 설정에 베타/실험 표기가 없어야 한다.
+ok(/베타/.test(pcSet) && !/key: 'lab'/.test(appSet) && !/BetaTag/.test(appSet), '앱 설정에는 베타·실험실 표기가 없다(스토어 2.2), PC 만 둔다');
 // ★ 베타 기능은 `실험실` 한 곳에 모은다(2026-08-14 사용자 확정: "베타 기능들 많아질 것 같다").
 //  각 기능 화면에 흩어지면 화면마다 "이건 정식인가 실험인가"를 다시 판단해야 한다.
-ok(/key: "lab", label: "실험실"/.test(pcSet) && /key: 'lab', label: '실험실'/.test(appSet),
-  '양 플랫폼 설정에 `실험실` 섹션이 있다');
-ok(/LAB_FEATURES/.test(pcSet) && /sec === 'lab'/.test(appSet),
-  '채팅 모드 토글이 실험실에서 그려진다');
+ok(/key: "lab", label: "실험실"/.test(pcSet), 'PC 설정에 `실험실` 섹션이 있다(앱은 스토어 심사 때문에 없음)');
+ok(/LAB_FEATURES/.test(pcSet), '실험 기능은 PC 실험실에서 그려진다');
 ok(!/chatBetaChk/.test(pcSet) && !/chatBetaOn.*\n.*AgentsCard|AgentsCard[\s\S]{0,200}chatBetaOn/.test(appSet),
   '에이전트 화면에는 더 이상 베타 토글이 없다(실험실로 이사 완료)');
 
