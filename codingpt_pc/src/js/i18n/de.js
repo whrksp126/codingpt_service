@@ -1410,6 +1410,8 @@ export default {
   "그 PC 의 CodingPT 앱을 업데이트하면 쓸 수 있어요": "Aktualisiere die CodingPT-App auf diesem PC, um das zu nutzen",
   "내려받기 페이지": "Download-Seite",
   "다른 PC 의 터미널은 그 워크스페이스에서 '터미널 추가' 로 여세요": "Für einen anderen PC öffne das Terminal in diesem Workspace über „Terminal hinzufügen“",
+  "로컬 모델": "Lokales Modell",
+  "터미널·채팅·작업·봇·자동화에서 에이전트를 '로컬 모델' 로 고르고 받아 둔 모델 중 하나를 고르면, 그 자리만 이 PC 의 모델로 돌아요(서브에이전트도 같은 모델). 원격 승인·알림이 그대로 되고, 로그인·구독 없이 대화가 이 PC 밖으로 나가지 않아요.": "Wähle in Terminal, Chat, Aufgabe, Bot oder Automatisierung den Agenten „Lokales Modell“ und eines deiner heruntergeladenen Modelle – nur diese Sitzung läuft dann mit dem Modell dieses PCs (Sub-Agenten nutzen dasselbe Modell). Fernfreigaben und Benachrichtigungen funktionieren wie gewohnt, und Gespräche verlassen diesen PC nie – ohne Anmeldung oder Abo.",
   "로컬 AI": "Lokale KI",
   "로컬 AI 상태를 읽지 못했어요": "Status der lokalen KI konnte nicht gelesen werden",
   "로컬 AI 엔진을 시작하지 못했어요": "Die lokale KI-Engine konnte nicht starten",

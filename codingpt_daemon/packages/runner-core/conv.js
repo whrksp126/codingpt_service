@@ -546,7 +546,8 @@ function onEngine(proc, ev) {
       if (!thread.x || !thread.x.started) { thread.x = { ...(thread.x || {}), started: true }; store.putThread(thread); }
       const fields = {};
       if (ev.mode && ev.mode !== thread.mode) fields.mode = ev.mode;
-      if (ev.model && ev.model !== thread.model) fields.model = ev.model;
+      // 로컬 모델 대화는 CLI 가 접두 없는 태그(qwen4:latest)를 알린다 — 'local:' 을 지우면 다음 기동이 클라우드로 붙는다.
+      if (ev.model && ev.model !== thread.model && !(thread.model && thread.model === 'local:' + ev.model)) fields.model = ev.model;
       if (Object.keys(fields).length) patch(id, fields, { event: true });
       // init 은 턴마다 온다 — 대기열의 메시지로 시작된 턴(우리가 연 적 없는 턴)도 여기서 열린다.
       //  보낸 것이 없는데 온 init 으로는 열지 않는다(닫아 줄 result 가 온다는 보장이 없다) — 그런 턴은 첫 출력이 연다.
@@ -1410,6 +1411,8 @@ async function externalThreads(rel, abs, limit) {
 }
 
 async function createThread(p) {
+  // 로컬 모델(agent 'local') → claude + local:<태그>(local-llm.resolveAgent). 대화의 model 이 local: 이라 화면은 로컬로 그린다.
+  if (p.agent === 'local') { const r = require('./local-llm').resolveAgent('local', p.model); p = { ...p, agent: r.agent, model: r.model }; }
   const { rel } = normCwd(p.cwd);
   const adapter = adapterOf(p.agent || 'claude');
   if (!adapter) throw coded('AGENT_UNAVAILABLE', '지원하지 않는 에이전트입니다');
@@ -1428,7 +1431,8 @@ async function createThread(p) {
   }
   const found = await adapter.locate();
   if (!found || !found.bin) throw coded('AGENT_UNAVAILABLE', '이 PC 에서 에이전트 실행 파일을 찾지 못했습니다');
-  if (await adapter.loginState() === 'out') throw coded('AGENT_NOT_LOGGED_IN', '에이전트에 로그인돼 있지 않습니다. PC 터미널에서 로그인한 뒤 다시 시도하세요');
+  const localModel = adapter.id === 'claude' && p.model && require('./local-llm').isLocalModel(String(p.model));
+  if (!localModel && await adapter.loginState() === 'out') throw coded('AGENT_NOT_LOGGED_IN', '에이전트에 로그인돼 있지 않습니다. PC 터미널에서 로그인한 뒤 다시 시도하세요');
   const thread = newThread({ id: crypto.randomUUID(), agent: adapter.id, cwd: rel, mode, model: p.model ? String(p.model).slice(0, 120) : null, owner: 'chat' });
   if (p.effort && require('./agent-models').valid(String(p.effort))) thread.effort = String(p.effort);
   if (clientId) thread.x.cid = clientId;
@@ -1621,6 +1625,9 @@ const HANDLERS = {
         ...(rich && rich.efforts && rich.efforts.length ? { efforts: rich.efforts, defaultEffort: rich.defaultEffort || null, defaultModel: rich.defaultModel || null } : {}),
       });
     }
+    // 로컬 모델 — claude 와 나란히 고르는 항목(실체는 claude). 받아 둔 모델이 있을 때만 고를 수 있다.
+    { const cl = agents.find((x) => x.id === 'claude');
+      try { const e = await require('./local-llm').agentEntry(!!(cl && cl.available)); if (e && cl) agents.push({ id: 'local', label: e.label, available: !!e.installed, modes: cl.modes.slice(), canFork: cl.canFork, version: cl.version, models: e.models, runAs: 'claude', ...(cl.efforts ? { efforts: cl.efforts, defaultEffort: cl.defaultEffort || null } : {}), defaultModel: e.defaultModel }); } catch (_) { /* 표시 보조 */ } }
     const modes = (adapterOf('claude') || { modes: [] }).modes;
     return { enabled: true, agents, modes, maxLive: MAX_LIVE, features: ['fork', 'vault', 'handoff'] };
   },

@@ -6,6 +6,7 @@
 // 변이는 전부 비동기 op(§2.12): `{accepted, opId}` 즉시 회신 → `run.op`/`lastOp` 로 마감. 시트는 accepted 뒤
 //  "진행 중…" 을 그리고 waitOp 가 lastOp 를 가져오면 코드별 문구로 닫거나 남는다. RPC 자체가 실패하면
 //  "확인 중…" 을 그리고 task.get 1회로 실제 결과를 그린다(호스트가 이미 끝냈을 수 있다 — §3.2).
+import { brandOf, localModelShort, isLocalModelId } from "./local-llm-model.js";
 import { renderSteps } from "./start-steps.js";
 import { setupStuck } from "./start-model.js";
 import { state } from "./state.js";
@@ -241,7 +242,7 @@ function runColumn(host, task, r, selected) {
   const winner = task.winnerRunId === r.id;
   const line = r.state === "review_ready" ? V.reviewLine(r) : tt(V.runStateKey(r.state));
   c.innerHTML =
-    `<div class="td-run-head">${agentMarkHtml(r.agent, { size: 14 }) || icons.terminal({ size: 14 })}`
+    `<div class="td-run-head">${agentMarkHtml(brandOf(r.agent, r.model), { size: 14 }) || icons.terminal({ size: 14 })}`
     + `<span>${esc(tt("runN", { n: r.idx }))} · ${esc(V.agentName(r.agent))}</span>`
     + (winner ? `<span class="td-chip">${esc(tt("winner"))}</span>` : "") + `</div>`
     + `<div class="td-run-line">${esc(line)}</div>`

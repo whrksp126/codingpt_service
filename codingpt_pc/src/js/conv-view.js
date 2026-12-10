@@ -52,6 +52,12 @@ const _bytes = createByteCache(48 * 1024 * 1024);
 
 // 갈래·이어가기로 막 만든 대화의 입력칸에 넣어 둘 글(threadId → 글). 그 대화를 여는 뷰가 한 번 꺼내 쓴다.
 const _seeds = new Map();
+// 빈 pane 의 "채팅 ›" 에서 고른 에이전트·모델 — 다음에 만들어지는 새 대화 탭이 한 번 가져간다(2026-12-11).
+let _pendingNew = null;
+export function presetNewChat(agent, model) {
+  _pendingNew = { agent: agent || "", model: model || "" };
+  try { if (agent) localStorage.setItem(AGENT_KEY, agent); } catch (_) { /* noop */ }
+}
 export function seedConvDraft(threadId, text) { if (threadId && text) _seeds.set(threadId, String(text)); }
 
 // ── 살아 있는 뷰 ──
@@ -86,6 +92,7 @@ export function convViewFor(threadId) {
   return null;
 }
 
+import { isLocalModelId } from "./local-llm-model.js";
 export class ConvView {
   /**
    * @param {HTMLElement} host `.pane-conv` 컨테이너(pane.js 가 소유·표시 전환)
@@ -121,6 +128,7 @@ export class ConvView {
     try { this._newAgent = localStorage.getItem(AGENT_KEY) || ""; } catch (_) { this._newAgent = ""; }
     this._newEffort = "";            // 새 대화의 추론 강도("" = CLI 기본값)
     this._newModel = "";             // 새 대화의 모델(모델 목록이 있을 때만 — 없으면 에이전트 기본값)
+    if (_pendingNew) { if (_pendingNew.agent) this._newAgent = _pendingNew.agent; this._newModel = _pendingNew.model || ""; _pendingNew = null; }
     this._find = null;               // 대화 안 검색 상태 { q, hits:[Range], cur }
     this._usageOpen = false;
     _live.add(this);
@@ -1257,7 +1265,8 @@ export class ConvView {
 
   /** 이 탭의 에이전트 — 대화가 있으면 그 대화의 것, 없으면 새 대화에 쓸 것. */
   _agentId() {
-    if (this.m.thread && this.m.thread.agent) return this.m.thread.agent;
+    // 로컬 모델 대화는 실체가 claude(+ model local:…) — 화면·모델 목록은 '로컬 모델' 로 다룬다.
+    if (this.m.thread && this.m.thread.agent) return isLocalModelId(this.m.thread.model) && this.m.thread.agent === "claude" && (this._caps && (this._caps.agents || []).some((a) => a.id === "local")) ? "local" : this.m.thread.agent;
     const agents = agentChoices(this._caps);
     return (agents.find((a) => a.id === this._newAgent) || agents[0] || { id: "claude" }).id;
   }
@@ -1393,6 +1402,7 @@ export class ConvView {
     const rows = agentChoices(this._caps).map((a) => ({ id: a.id, label: agentDisplayName(a.id) || a.label, on: a.id === cur }));
     if (!rows.length) return;
     this._openPick(this.agentEl, rows, (id) => {
+      if (id !== this._newAgent) this._newModel = "";   // 다른 에이전트의 모델(예: 로컬 모델 id)이 따라가지 않게
       this._newAgent = id;
       try { localStorage.setItem(AGENT_KEY, id); } catch (_) { /* noop */ }
       this.composer?.resetCommands();

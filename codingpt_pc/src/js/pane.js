@@ -34,7 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
-import { localModelsOf } from "./local-llm-model.js";
+import { localAgentOf, localModelsOf, localLaunch } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -1883,8 +1883,10 @@ export class PaneView {
   /** 빈 칸 — 무엇을 열지 고르는 자리(참고 앱 SplitPaneLanding). 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
   _paintEmptyState() {
     const off = !!this.ctx.hostOffline;
-    const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed).slice(0, 3);
-    const sig = JSON.stringify([off, agents.map((a) => a.id), hasClosed(this.ctx.wsId), this.ctx.paneCount?.() > 1, this.ctx.convGate?.() === true, i18n.getLang?.()]);
+    const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed && a.id !== "local").slice(0, 3);
+    const lAg = off ? null : localAgentOf(cachedAgents().agents);
+    const lModels = lAg && lAg.installed ? localModelsOf(lAg) : [];
+    const sig = JSON.stringify([off, agents.map((a) => a.id), lModels.map((m) => m.id), hasClosed(this.ctx.wsId), this.ctx.paneCount?.() > 1, this.ctx.convGate?.() === true, i18n.getLang?.()]);
     if (this._emptyOff === sig) return;   // 바뀔 때만 손댄다(매 렌더 DOM 수정 금지)
     this._emptyOff = sig;
     if (!this._emptyMsg) return;
@@ -1904,14 +1906,33 @@ export class PaneView {
       land.appendChild(b);
     };
     const open = (kind, extra) => this.ctx.onLanding?.(this.id, kind, extra);
-    for (const a of agents) {
-      row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
-      // 로컬 AI(설정 › 로컬 AI) — 기본 로컬 모델 하나만. 데몬이 실행 직전에 접속 env 를 얹는다.
-      const lm = a.id === "claude" ? localModelsOf(a)[0] : null;
-      if (lm) row(icons.cpu({ size: 16 }), lm.label, () => open("terminal", { launchAgent: "claude", launchArgs: ["--model", `'${lm.id}'`] }));
+    for (const a of agents) row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
+    // 로컬 모델(설정 › 로컬 AI 에서 받아 둔 것) — 하나면 바로, 여럿이면 이 PC 의 모델 중에서 고른다.
+    if (lModels.length) {
+      row(agentMarkHtml("local", { size: 16 }), lModels.length === 1 ? `${i18n.t('로컬 모델')} · ${lModels[0].label}` : i18n.t('로컬 모델') + " ›", () => {
+        if (lModels.length === 1) { open("terminal", localLaunch(lModels[0].id)); return; }
+        const b = land.querySelector(".pane-land-row.pl-local") || land;
+        const r = b.getBoundingClientRect();
+        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, lModels.map((lm) => ({ icon: agentMarkHtml("local", { size: 14 }), label: lm.label, onClick: () => open("terminal", localLaunch(lm.id)) }))));
+      });
+      land.lastElementChild?.classList.add("pl-local");
     }
     row(icons.terminal({ size: 16 }), i18n.t('터미널'), () => open("terminal"), "ws.addTerminal");
-    if (this.ctx.convGate?.() === true) row(icons.chat({ size: 16 }), i18n.t('채팅'), () => open("chat"));
+    // 채팅 — 터미널처럼 무엇과 대화할지 고른다(Claude·Codex·로컬 모델 › 이 PC 의 모델). 고를 것이 하나면 바로 연다.
+    if (this.ctx.convGate?.() === true) {
+      const CHAT_AGENTS = ["claude", "codex", "gemini"];
+      const chatAgents = off ? [] : cachedAgents().agents.filter((a) => a.installed && CHAT_AGENTS.includes(a.id));
+      const picks = [...chatAgents.map((a) => ({ icon: agentMarkHtml(a.id, { size: 14 }) || "", label: a.name, agent: a.id, model: "" })),
+        ...lModels.map((lm) => ({ icon: agentMarkHtml("local", { size: 14 }), label: `${lm.label} · ${i18n.t('로컬')}`, agent: "local", model: lm.id }))];
+      const openChat = (p) => { void import("./conv-view.js").then((m) => { if (p) m.presetNewChat(p.agent, p.model); open("chat"); }); };
+      row(icons.chat({ size: 16 }), picks.length > 1 ? i18n.t('채팅') + " ›" : i18n.t('채팅'), () => {
+        if (picks.length <= 1) { openChat(picks[0]); return; }
+        const b = land.querySelector(".pane-land-row.pl-chat") || land;
+        const r = b.getBoundingClientRect();
+        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, picks.map((p) => ({ icon: p.icon, label: p.label, onClick: () => openChat(p) }))));
+      });
+      land.lastElementChild?.classList.add("pl-chat");
+    }
     row(icons.globe({ size: 16 }), i18n.t('브라우저'), () => open("preview"), "ws.addPreview");
     row(icons.search({ size: 16 }), i18n.t('파일로 가기'), () => import("./palette.js").then((m) => m.openPalette()).catch(() => {}), "palette.open");
     row(icons.smartphone({ size: 16 }), i18n.t('모바일 화면'), () => open("emulator"));

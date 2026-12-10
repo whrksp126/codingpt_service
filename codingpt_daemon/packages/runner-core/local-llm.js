@@ -63,10 +63,7 @@ const CTX_CHOICES = [32768, 65536, 131072, 262144];
 
 function load() {
   const v = jsonStore.readJson(storeFile(), { fallback: () => ({}) }) || {};
-  const ok = (m) => typeof m === 'string' && TAG_RE.test(m) ? m : null;
   return {
-    mainModel: ok(v.mainModel),
-    subModel: ok(v.subModel),
     contextLength: CTX_CHOICES.includes(v.contextLength) ? v.contextLength : null,
   };
 }
@@ -157,14 +154,14 @@ const logFile = () => path.join(dataDir(), 'ollama.log');
 function serverEnv(s = load()) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^(CPT_|TMUX)/.test(k)) delete env[k];
-  const two = s.subModel && s.mainModel && s.subModel !== s.mainModel;
   return Object.assign(env, {
     OLLAMA_HOST: `${HOST}:${PORT}`,
     OLLAMA_CONTEXT_LENGTH: String(ctxOf(s)),
     OLLAMA_FLASH_ATTENTION: '1',
     OLLAMA_KV_CACHE_TYPE: 'q8_0',
     OLLAMA_KEEP_ALIVE: '30m',
-    OLLAMA_MAX_LOADED_MODELS: two ? '2' : '1',
+    // 터미널·채팅마다 다른 로컬 모델을 고를 수 있다 — 2개까지 함께 올려 두고 넘치면 Ollama 가 오래된 것부터 내린다.
+    OLLAMA_MAX_LOADED_MODELS: '2',
     // 메인 + 서브에이전트가 동시에 묻는다. 슬롯마다 KV 가 따로 잡히므로 2 로 묶는다(메모리 상한).
     OLLAMA_NUM_PARALLEL: '2',
   });
@@ -278,11 +275,6 @@ async function pull(tag) {
     job.done = true;
     if (!job.error && job.status !== '완료') job.status = '완료';
     if (job.error) job.status = '실패';
-    else {
-      // 처음 받은 모델이면 메인으로 정해 둔다(설정 한 단계를 줄인다).
-      const s = load();
-      if (!s.mainModel) save({ ...s, mainModel: tag });
-    }
   }).catch((e) => {
     job.done = true;
     job.status = ctl.signal.aborted ? '취소됨' : '실패';
@@ -299,11 +291,6 @@ async function remove(tag) {
   if (!TAG_RE.test(String(tag || ''))) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다');
   await start();
   await request('DELETE', '/api/delete', { model: tag }, { timeout: 30000 });
-  const s = load();
-  const next = { ...s };
-  if (s.mainModel === tag) next.mainModel = null;
-  if (s.subModel === tag) next.subModel = null;
-  save(next);
   pulls.delete(tag);
   return { ok: true };
 }
@@ -325,9 +312,12 @@ async function test(tag) {
 function isLocalModel(m) { return typeof m === 'string' && m.startsWith(PREFIX) && TAG_RE.test(m.slice(PREFIX.length)); }
 function tagOf(m) { return isLocalModel(m) ? m.slice(PREFIX.length) : null; }
 
-/** 그 모델로 claude 를 띄울 때 얹을 환경변수. 서브에이전트 모델은 설정(없으면 메인과 같게). */
+/**
+ * 그 모델로 claude 를 띄울 때 얹을 환경변수. 서브에이전트·작은 호출도 **사용자가 그 자리에서 고른 모델 하나**로 돈다
+ *  (2026-12-11 사용자 정정: 설정에 메인/서브 모델을 고정해 두는 것이 아니라, 터미널·채팅·작업·봇·자동화마다 고른다).
+ */
 function envFor(tag, s = load()) {
-  const sub = s.subModel || tag;
+  const sub = tag;
   return {
     ANTHROPIC_BASE_URL: baseUrl(),
     ANTHROPIC_AUTH_TOKEN: 'codingpt-local',
@@ -386,16 +376,64 @@ async function applySpawn(agentId, args, env) {
 
 /** agent-models.js 가 claude 모델 목록 끝에 붙일 항목 — 엔진이 꺼져 있으면 시도만 하고 조용히 빈 목록. */
 async function modelEntries() {
-  if (!(await ping())) {
-    // 엔진은 꺼져 있어도 설정에 고른 모델이 있으면 보인다(고르면 실행 직전에 켠다).
-    const s = load();
-    return [...new Set([s.mainModel].filter(Boolean))].map((t) => entry(t));
-  }
+  // 엔진이 꺼져 있어도 받아 둔 모델은 보인다(디스크 목록 — 고르면 실행 직전에 켠다).
+  if (!(await ping())) return diskTags().map((t) => entry(t));
   let list = [];
   try { list = await installedModels(); } catch (_) { list = []; }
-  const s = load();
-  list.sort((a, b) => (b.tag === s.mainModel) - (a.tag === s.mainModel));
   return list.map((m) => entry(m.tag, m));
+}
+
+/**
+ * 받아 둔 모델 — 서버 없이 Ollama 모델 폴더의 매니페스트를 읽는다(manifests/<registry>/<ns>/<name>/<tag>).
+ *  library 네임스페이스는 `<name>:<tag>`, 그 밖은 `<ns>/<name>:<tag>`(ollama list 와 같은 이름).
+ */
+function diskTags() {
+  const root = path.join(process.env.OLLAMA_MODELS || path.join(os.homedir(), '.ollama', 'models'), 'manifests', 'registry.ollama.ai');
+  const out = [];
+  const ls = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; } };
+  for (const ns of ls(root)) {
+    if (!ns.isDirectory()) continue;
+    for (const nm of ls(path.join(root, ns.name))) {
+      if (!nm.isDirectory()) continue;
+      for (const tg of ls(path.join(root, ns.name, nm.name))) {
+        if (!tg.isFile()) continue;
+        const tag = (ns.name === 'library' ? '' : ns.name + '/') + nm.name + ':' + tg.name;
+        if (TAG_RE.test(tag)) out.push(tag);
+      }
+    }
+  }
+  return out.sort();
+}
+
+/**
+ * 에이전트 목록에 얹는 "로컬 모델" 항목(2026-12-11) — claude·codex 와 나란히 고르는 자리. 실체는 claude 다
+ *  (runAs) — 고른 뒤에는 resolveAgent 가 `claude + local:<태그>` 로 바꿔 기존 배선(훅·승인·채팅·작업)을 그대로 탄다.
+ *  엔진(Ollama)이 없으면 installed=false(설정 › 로컬 AI 로 안내), claude CLI 가 없으면 역시 쓸 수 없다.
+ */
+async function agentEntry(claudeInstalled) {
+  if (process.platform === 'win32') return null;
+  const engine = !!findOllama();
+  let models = [];
+  if (engine) { try { models = await modelEntries(); } catch (_) { models = []; } }
+  return {
+    id: 'local', name: '로컬 모델', label: '로컬 모델', runAs: 'claude', local: true,
+    installed: !!(engine && claudeInstalled && models.length), engine, claude: !!claudeInstalled,
+    models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint })),
+    defaultModel: models[0] ? models[0].id : null,
+  };
+}
+
+/**
+ * 진입점 정규화 — agent 'local' 을 실제 실행 형태 `claude + local:<태그>` 로 바꾼다. 모델을 안 줬으면 받아 둔 첫 모델.
+ *  'local' 이 아니면 그대로. 터미널·채팅·작업·오케스트레이션·자동화·봇이 전부 이 한 함수를 지난다.
+ */
+function resolveAgent(agent, model) {
+  if (agent !== 'local') return { agent, model: model == null || model === '' ? null : model };
+  let m = model ? String(model).replace(/^'(.*)'$/, '$1') : '';
+  if (m && !isLocalModel(m)) m = TAG_RE.test(m) ? PREFIX + m : '';
+  if (!m) { const t = diskTags()[0]; m = t ? PREFIX + t : ''; }
+  if (!m) throw coded('BAD_PARAMS', '이 PC 에 받아 둔 로컬 모델이 없습니다(설정 › 로컬 AI 에서 받으세요)');
+  return { agent: 'claude', model: m };
 }
 function entry(tag, m) {
   const cat = CATALOG.find((c) => c.tag === tag);
@@ -426,7 +464,7 @@ async function status() {
       canBrew: !!findBrew(), download: 'https://ollama.com/download',
     },
     claude: { installed: claudeOk },
-    config: { mainModel: s.mainModel, subModel: s.subModel, contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES },
+    config: { contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES },
     models: installed.map((m) => { const c = CATALOG.find((x) => x.tag === m.tag); return { ...m, id: PREFIX + m.tag, fit: fitOf((c && c.memGB) || m.sizeGB, ram) }; }),
     loaded: version ? await loadedModels() : [],
     catalog: catalogFor(ram, installed),
@@ -447,17 +485,14 @@ async function rpcInstall(p) {
 async function rpcConfig(p) {
   const s = load();
   const next = { ...s };
-  const tagOk = (v) => v === null || v === '' || (typeof v === 'string' && TAG_RE.test(v));
-  if ('mainModel' in p) { if (!tagOk(p.mainModel)) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다'); next.mainModel = p.mainModel || null; }
-  if ('subModel' in p) { if (!tagOk(p.subModel)) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다'); next.subModel = p.subModel || null; }
   if ('contextLength' in p) {
     if (p.contextLength !== null && !CTX_CHOICES.includes(p.contextLength)) throw coded('BAD_PARAMS', '컨텍스트 길이가 올바르지 않습니다');
     next.contextLength = p.contextLength;
   }
   save(next);
   // 서버 설정(컨텍스트·동시 적재)이 바뀌었으면 우리 서버만 다시 띄운다(사용자 Ollama 는 건드리지 않는다).
-  const restarted = (s.contextLength !== next.contextLength || (s.subModel !== next.subModel)) ? await restartIfOwn() : false;
-  return { config: { mainModel: next.mainModel, subModel: next.subModel, contextLength: ctxOf(next) }, restarted };
+  const restarted = (s.contextLength !== next.contextLength) ? await restartIfOwn() : false;
+  return { config: { contextLength: ctxOf(next) }, restarted };
 }
 
 const HANDLERS = {
@@ -479,7 +514,7 @@ async function handle(method, params) {
 
 module.exports = {
   configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
-  isLocalModel, tagOf, envFor, launchLine, applySpawn, modelEntries, start, stop, ping, status,
+  isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
   PREFIX, CATALOG,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };

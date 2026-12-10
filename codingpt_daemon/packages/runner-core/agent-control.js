@@ -122,7 +122,8 @@ async function rpcStart(p) {
     const pr = await d.probe({ tsession: names[name].tsession });
     if (pr && pr.exists) throw codedError('AGENT_NAME_TAKEN', `이름 ${name} 은 이미 쓰고 있습니다`);
   }
-  const kind = String(p.kind || 'claude');
+  let kind = String(p.kind || 'claude');
+  if (kind === 'local') { const r = require('./local-llm').resolveAgent('local', p.model); kind = r.agent; p = { ...p, kind, model: r.model }; }
   let spec = null;
   try {
     const l = await d.agents.list();

@@ -99,7 +99,7 @@ export function filterAutos(items, f) {
     if (o.last === "never" && a.lastRun) return false;
     if (o.last === "failed" && st !== "failed") return false;
     if (o.last === "succeeded" && st !== "completed") return false;
-    if (o.agent && a.agent !== o.agent) return false;
+    if (o.agent && (/^local:/.test(a.model || "") ? "local" : a.agent) !== o.agent) return false;
     return true;
   });
 }

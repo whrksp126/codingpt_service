@@ -31,7 +31,8 @@ const LEVEL_ALIAS = {
 const LEVEL_LABEL = { info: '정보', success: '해결', warning: '경고', error: '오류', critical: '긴급' };
 const BYPASS_MODES = new Set(['bypassPermissions', 'dontAsk']);
 const AGENT_MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'dontAsk']);
-const AGENTS = new Set(['claude', 'codex']);
+const AGENTS = new Set(['claude', 'codex', 'local']);   // local = 그 PC 의 로컬 모델(데몬이 claude + 로컬 접속으로 실행)
+const MODEL_RE = /^[A-Za-z0-9._:\-\[\]\/]{1,120}$/;
 
 function relay() { return require('./daemonRelayService'); }          // lazy — 순환 require 회피
 function notifications() { return require('./notificationService'); }
@@ -57,7 +58,7 @@ function channelView(ch) {
     id: c.id, name: c.name, description: c.description || null,
     webhookUrl: webhookUrl(c.token),
     deviceId: c.device_id, cwd: c.cwd || null,
-    agent: c.agent, agentMode: c.agent_mode, useWorktree: !!c.use_worktree,
+    agent: c.agent, agentModel: c.agent_model || null, agentMode: c.agent_mode, useWorktree: !!c.use_worktree,
     muted: !!c.muted, createdVia: c.created_via,
     threadId: c.thread_id || null, agentState: c.agent_state || null,
     unreadCount: c.unread_count || 0,
@@ -206,6 +207,12 @@ function cleanAgent(v) {
   if (!AGENTS.has(a)) throw coded('BAD_REQUEST', `알 수 없는 에이전트입니다: ${a}`, 400);
   return a;
 }
+function cleanModel(v) {
+  if (v == null || v === '') return null;
+  const s = String(v).trim();
+  if (!MODEL_RE.test(s)) throw coded('BAD_REQUEST', '모델 이름이 올바르지 않습니다', 400);
+  return s;
+}
 function cleanCwd(v) {
   if (v == null || v === '') return null;
   const s = String(v).trim();
@@ -242,6 +249,7 @@ async function create(userId, input, { via = 'app', apiKeyId = null } = {}) {
     device_id: deviceId,
     cwd: deviceId ? cwd : null,
     agent: cleanAgent(b.agent),
+    agent_model: cleanModel(b.agentModel),
     agent_mode: cleanMode(b.agentMode),
     use_worktree: b.useWorktree === true,
     avatar: cleanAvatar(b.avatar),
@@ -263,6 +271,9 @@ async function update(userId, id, input) {
   if (b.description !== undefined) patch.description = b.description ? oneLine(b.description, 300) : null;
   if (b.muted !== undefined) patch.muted = !!b.muted;
   if (b.agent !== undefined) patch.agent = cleanAgent(b.agent);
+  if (b.agentModel !== undefined) patch.agent_model = cleanModel(b.agentModel);
+  //  AI(에이전트·모델)가 바뀌면 이어 가던 대화는 놓는다 — 다음 메시지부터 새 AI 로 연다(실행 중 프로세스는 바꿀 수 없다).
+  const aiChanged = (patch.agent !== undefined && patch.agent !== ch.agent) || (patch.agent_model !== undefined && patch.agent_model !== (ch.agent_model || null));
   if (b.agentMode !== undefined) patch.agent_mode = cleanMode(b.agentMode);
   if (b.useWorktree !== undefined) patch.use_worktree = !!b.useWorktree;
   if (b.avatar !== undefined) patch.avatar = cleanAvatar(b.avatar);
@@ -284,6 +295,7 @@ async function update(userId, id, input) {
     //  일할 곳이 바뀌면 이어 가던 대화는 놓는다(그 세션은 옛 PC·폴더에 있다)
     if (patch.device_id !== ch.device_id || patch.cwd !== ch.cwd) Object.assign(patch, { thread_id: null, agent_cursor: 0, agent_state: null });
   }
+  if (aiChanged) Object.assign(patch, { thread_id: null, agent_cursor: 0, agent_state: null });
   if (!Object.keys(patch).length) return ch;
   patch.updated_at = new Date();
   await ch.update(patch);
@@ -496,7 +508,7 @@ async function sendToAgent(userId, id, input) {
     }
     if (!threadId) {
       const r = await callPc(ch, 'ext.create', {
-        cwd: ch.cwd, agent: ch.agent, mode: ch.agent_mode, worktree: ch.use_worktree || undefined,
+        cwd: ch.cwd, agent: ch.agent, ...(ch.agent_model ? { model: ch.agent_model } : {}), mode: ch.agent_mode, worktree: ch.use_worktree || undefined,
         prompt: await buildPrompt(ch, alerts, text, true), title: oneLine(text, 40), clientId,
       }, 60000);
       threadId = r && r.session && r.session.id;

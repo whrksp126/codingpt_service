@@ -10,6 +10,7 @@
 //    runner_status online 전이(ui-channel → noteRunnerStatus) · 수동 [새로고침].
 //
 // 규율: 이모지 0 · 선택/활성은 무채색 명암(--hover) · 상태 점만 warn/error/cta · 문구는 text/tasks.js 의 §9 원문뿐.
+import { brandOf, localModelShort, isLocalModelId } from "./local-llm-model.js";
 import { AGENT_NAMES } from "./manage-model.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
@@ -658,7 +659,7 @@ function card(r) {
     : [task && task.title, run && run.branch].filter(Boolean).join(" · ");
   const st = statusOf(r);
   const who = r.kind === "task" ? (task.title || tt("title")) : agentName(r.agent || (r.live && r.live.agent));
-  const logo = r.kind === "task" ? tasksIcon({ size: 15 }) : (agentMarkHtml(r.agent || (r.live && r.live.agent), { size: 15 }) || icons.terminal({ size: 15 }));
+  const logo = r.kind === "task" ? tasksIcon({ size: 15 }) : (agentMarkHtml(brandOf(r.agent || (r.live && r.live.agent), r.model), { size: 15 }) || icons.terminal({ size: 15 }));
   c.innerHTML =
     `<div class="tvc-head"><span class="tvc-logo">${logo}</span>`
     + `<span class="tvc-who">${esc(who)}</span>`

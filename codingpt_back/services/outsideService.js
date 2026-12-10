@@ -282,7 +282,7 @@ async function runCall(ch, call) {
         try { await callPc(ch, 'ext.send', { id: threadId, text: prompt(ch, call, false), clientId }, 30000); } catch (e) { if (rpcCode(e) !== 'SESSION_NOT_FOUND') throw e; threadId = null; }
       }
       if (!threadId) {
-        const r = await callPc(ch, 'ext.create', { cwd: ch.cwd, agent: ch.agent, mode: BYPASS_MODES.has(ch.agent_mode) ? 'default' : ch.agent_mode, worktree: ch.use_worktree || undefined, prompt: prompt(ch, call, true), title: line(`${LABEL[call.provider]} · ${call.who}`, 40), clientId }, 60000);
+        const r = await callPc(ch, 'ext.create', { cwd: ch.cwd, agent: ch.agent, ...(ch.agent_model ? { model: ch.agent_model } : {}), mode: BYPASS_MODES.has(ch.agent_mode) ? 'default' : ch.agent_mode, worktree: ch.use_worktree || undefined, prompt: prompt(ch, call, true), title: line(`${LABEL[call.provider]} · ${call.who}`, 40), clientId }, 60000);
         threadId = r && r.session && r.session.id; cursor = 0;
         if (!threadId) throw coded('AGENT_UNAVAILABLE', '', 503);
       }

@@ -39,7 +39,22 @@ export function modelLabel(tag, catalog) {
   return c ? c.name : String(tag || "").replace(/:latest$/, "");
 }
 
-/** claude 모델 목록 중 로컬 모델(`local:` 접두) — 터미널 추가 메뉴용. 첫 항목이 기본 모델이다(데몬이 정렬). */
+/**
+ * "로컬 모델" 에이전트(데몬 agents.list / conv.caps 의 id 'local', 실체는 claude) — 2026-12-11.
+ *  고르는 자리(터미널·채팅·작업·봇·자동화)에서 claude·codex 와 나란히 보이고, 모델 = 이 PC 에 받아 둔 Ollama 모델.
+ */
+export const LOCAL_AGENT = "local";
+export function localAgentOf(agents) {
+  return (agents || []).find((a) => a && a.id === LOCAL_AGENT) || null;
+}
+/** 로컬 모델 목록(`local:` 접두 id) — 로컬 에이전트 항목이든, 옛 데몬의 claude 모델 목록이든. */
 export function localModelsOf(agent) {
   return ((agent && agent.models) || []).filter((m) => typeof m.id === "string" && m.id.startsWith("local:"));
 }
+export function isLocalModelId(m) { return typeof m === "string" && /^'?local:/.test(m); }
+/** 실행 기록(agent=claude, model=local:…)을 화면에 그릴 브랜드 — 로컬 모델이면 'local'(Ollama 로고). */
+export function brandOf(agent, model) { return isLocalModelId(model) ? LOCAL_AGENT : agent; }
+/** 'local:qwen4:latest' → 'qwen4' (목록 이름을 모를 때). */
+export function localModelShort(m) { return String(m || "").replace(/^'?local:/, "").replace(/'$/, "").replace(/:latest$/, ""); }
+/** 터미널 실행 인자 — 데몬이 'local' 을 claude + 접속 env 로 바꾼다. */
+export function localLaunch(modelId) { return { launchAgent: LOCAL_AGENT, launchArgs: ["--model", `'${modelId}'`] }; }

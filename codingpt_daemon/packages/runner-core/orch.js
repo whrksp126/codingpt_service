@@ -680,8 +680,9 @@ async function rpcWorkerStart(p, caller) {
   const reuseTid = p.terminal != null && p.terminal !== '' ? Number(p.terminal) : null;
   const placement = reuseTid != null ? 'current' : (p.worktree === 'new' ? 'worktree' : 'current');
   if (p.worktree != null && !['current', 'new'].includes(p.worktree)) throw codedError('BAD_PARAMS', '--worktree 는 current 또는 new 입니다');
-  const agent = str(p.agent, 40, 'agent') || (run.coordinator && run.coordinator.agent) || 'claude';
-  const model = str(p.model, 80, 'model');
+  let agent = str(p.agent, 40, 'agent') || (run.coordinator && run.coordinator.agent) || 'claude';
+  let model = str(p.model, 80, 'model');
+  if (agent === 'local') { const r = require('./local-llm').resolveAgent('local', model); agent = r.agent; model = r.model; }
   const effort = str(p.effort, 40, 'effort');
   if (reuseTid == null) {
     const spec = agentSpec(agent);
@@ -729,6 +730,7 @@ async function rpcWorkerStart(p, caller) {
 //  권한 확인 생략은 붙이지 않는다(워커가 아니다 — 사용자가 직접 보는 보통 에이전트다).
 async function launchPrompted({ cwd, agent, model, prompt, name, issueId }) {
   if (!inj.createTerminal || !inj.launch) throw codedError('START_FAILED', '터미널 실행 경로가 없습니다');
+  if (agent === 'local') { const r = require('./local-llm').resolveAgent('local', model); agent = r.agent; model = r.model; }
   const term = await inj.createTerminal({ cwd, name: name || agent });
   setLabel(term.tsession, { name: name || agent, cwd, tid: term.tid, kind: 'issue', issueId: issueId || null });
   fs.mkdirSync(orchDir(), { recursive: true, mode: 0o700 });

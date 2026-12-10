@@ -12,6 +12,7 @@ module.exports = (sequelize, DataTypes) => {
     cwd: { type: DataTypes.TEXT, allowNull: true },            // AI 가 일할 폴더(그 PC 의 절대경로)
     agent: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'claude' },
     agent_mode: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'default' },
+    agent_model: { type: DataTypes.STRING(120), allowNull: true }, // null = 에이전트 기본값 · 'local:<태그>' = 그 PC 의 로컬 모델
     use_worktree: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     muted: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     created_via: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'app' }, // app | api

@@ -1,10 +1,13 @@
 // automations-view.js — 자동화 장소(state.view === "automations"). 참고 앱 AutomationsPage 구조: 위 탭(자동화/실행 기록) · 표 · 상세 · 실행 상세 · 편집 대화상자.
 //  정본은 고른 PC 의 데몬(auto.*). automations.changed 와 30초 폴링으로 맞춘다.
+import { brandOf, localModelShort, isLocalModelId } from "./local-llm-model.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";
 import * as i18n from "./i18n/index.js";
 import { autoRpc, hostHasAuto, hostHasComputer } from "./automations-api.js";
+import { loadAgents } from "./agents-view.js";
+import { agentsRemote, isLocalHostId } from "./tasks-api.js";
 import { computerOf } from "./computer-settings.js";
 import { toast, openRunTerminal, openTasksDashboard, agentName } from "./tasks-view.js";
 import { attachInputUndo } from "./undo-history.js";
@@ -146,7 +149,7 @@ function pillsHtml() {
 }
 function filterMenu(anchor) {
   const r = anchor.getBoundingClientRect();
-  const agents = [...new Set(((data.get(host()) || {}).items || []).map((a) => a.agent))];
+  const agents = [...new Set(((data.get(host()) || {}).items || []).map((a) => brandOf(a.agent, a.model)))];
   const blank = `<span style="display:inline-block;width:15px"></span>`;
   const items = [];
   const group = (k, list) => {
@@ -198,7 +201,7 @@ function listHtml(d) {
   const th = (k, n) => `<span${k ? ` class="au-sort" data-sort="${k}"` : ""}>${esc(t(n))}${k && sort === k ? " ↓" : ""}</span>`;
   return `<div class="au-tbl"><div class="au-grid au-head">${th("name", "이름")}${th("", "일정")}${th("", "워크스페이스")}${th("next", "다음 실행")}${th("last", "마지막 실행")}${th("", "상태")}${th("", "에이전트")}<span></span></div>` +
     list.map((a) => `<div class="au-grid au-row${a.enabled ? "" : " off"}" data-auto="${a.id}"><span class="au-name">${esc(a.name)}${a.createdBy && a.createdBy.kind === "agent" ? `<em title="${esc(t("에이전트가 만들었어요"))}">${icons.bot({ size: 11 })}</em>` : ""}</span><span>${esc(M.scheduleText(a.schedule.cron, t))}</span><span>${esc(a.workspaceName)}</span>` +
-      `<span>${a.enabled && !d.paused ? esc(when(a.nextRunAt)) : "—"}</span><span>${a.lastRun ? esc(when(a.lastRun.startedAt)) : "—"}</span><span>${chip(M.autoState(a, d.paused))}</span><span class="au-ag">${agentMarkHtml(a.agent, { size: 14 }) || esc(a.agent)}</span>` +
+      `<span>${a.enabled && !d.paused ? esc(when(a.nextRunAt)) : "—"}</span><span>${a.lastRun ? esc(when(a.lastRun.startedAt)) : "—"}</span><span>${chip(M.autoState(a, d.paused))}</span><span class="au-ag">${agentMarkHtml(brandOf(a.agent, a.model), { size: 14 }) || esc(a.agent)}</span>` +
       `<button class="ic-btn" data-more="${a.id}" title="${esc(t("더 보기"))}">${icons.dots({ size: 14 })}</button></div>`).join("") + `</div>` + (list.length ? "" : `<div class="tv-detail-empty">${esc(t("찾는 자동화가 없어요"))}${M.filterCount(flt) ? `<div><button class="tv-btn ghost" data-unf="*">${esc(t("필터 지우기"))}</button></div>` : ""}</div>`);
 }
 function runsHtml(list, named) {
@@ -228,7 +231,7 @@ function detailHtml(d) {
     (a.lastRun && a.lastRun.status === "failed" && a.offReason !== "failures" ? `<div class="au-note au-note-row"><span>${esc(t("지난 실행이 실패했어요."))} ${esc(t(M.runReason(a.lastRun)))}</span><button class="tv-btn ghost" data-run="${esc(a.lastRun.id)}" data-of="${esc(a.id)}">${esc(t("실행 보기"))}</button></div>` : "") +
     (a.offReason === "failures" ? `<div class="au-note">${esc(t("5번 잇달아 실패해서 꺼졌어요. 원인을 고친 뒤 다시 켜 주세요."))}</div>` : "") +
     `<div class="au-ms">${metric("일정", esc(M.scheduleText(a.schedule.cron, t)) + `<small>${esc(a.schedule.tz)}</small>`)}${metric("다음 실행", a.enabled && !d.paused ? esc(when(a.nextRunAt)) : esc(t("꺼짐")))}${metric("실행 위치", esc(t(a.mode === "new" ? "매번 새 작업 폴더" : "이 폴더에서")) + (a.mode === "new" && a.base ? `<small>${esc(a.base)}</small>` : ""))}` +
-    `${a.mode === "existing" ? metric("세션", esc(t(a.reuse ? "살아 있으면 이어서" : "매번 새로"))) : ""}${metric("놓친 실행", a.graceMin ? esc(t("{n}분까지", { n: a.graceMin })) : esc(t("바로 건너뜀")))}${metric("검사 명령", a.precheck ? `<code>${esc(a.precheck.command)}</code>` : esc(t("없음")))}${metric("에이전트", `${agentMarkHtml(a.agent, { size: 13 }) || ""} ${esc(agentName(a.agent) || a.agent)}${a.model ? `<small>${esc(a.model)}</small>` : ""}`)}${metric("Computer Use", esc(t(a.computer ? "허용" : "안 씀")))}</div>` +
+    `${a.mode === "existing" ? metric("세션", esc(t(a.reuse ? "살아 있으면 이어서" : "매번 새로"))) : ""}${metric("놓친 실행", a.graceMin ? esc(t("{n}분까지", { n: a.graceMin })) : esc(t("바로 건너뜀")))}${metric("검사 명령", a.precheck ? `<code>${esc(a.precheck.command)}</code>` : esc(t("없음")))}${metric("에이전트", `${agentMarkHtml(brandOf(a.agent, a.model), { size: 13 }) || ""} ${esc(t(agentName(brandOf(a.agent, a.model))) || a.agent)}${a.model ? `<small>${esc(isLocalModelId(a.model) ? localModelShort(a.model) : a.model)}</small>` : ""}`)}${metric("Computer Use", esc(t(a.computer ? "허용" : "안 씀")))}</div>` +
     `<details class="au-prompt"><summary>${esc(t("프롬프트"))}</summary><pre>${esc(a.prompt)}</pre></details><div class="au-sec">${esc(t("실행 기록"))}</div>${runsHtml(rs, false)}</div>`;
 }
 function runHtml() {
@@ -299,13 +302,31 @@ export function openEditor(a, tpl) {
   const box = document.createElement("div"); box.className = "wv-sheet tk-sheet au-ed";
   const opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const f = (l, html) => `<label class="is-prop"><span class="is-prop-l">${esc(t(l))}</span>${html}</label>`;
+  // 로컬 모델 자동화는 claude + local:… 로 저장돼 있다 — 편집 화면에서는 '로컬 모델' 로 보인다.
+  if (d.agent === "claude" && isLocalModelId(d.model)) d.agent = "local";
+  // 에이전트·모델 — 그 PC 가 알려 준 목록(없으면 기본 3종 + 모델 직접 입력).
+  let agList = null;
+  void (isLocalHostId(state, h) ? loadAgents(false) : agentsRemote(h)).then((r) => {
+    agList = ((r && r.agents) || []).filter((x) => x && x.installed && ["claude", "codex", "gemini", "local"].includes(x.id));
+    if (box.isConnected) paint();
+  }).catch(() => {});
   let busy = false;
   let pt = null;   // paint() 가 preview() 를 부르므로 먼저 선언한다 — 뒤에 두면 창만 뜨고 버튼이 하나도 안 걸린다
+  function agentFields() {
+    const ags = agList && agList.length ? agList : ["claude", "codex", "gemini"].map((x) => ({ id: x }));
+    const agOpts = ags.map((x) => [x.id, t(agentName(x.id)) || x.id]);
+    if (!ags.some((x) => x.id === d.agent)) agOpts.unshift([d.agent, t(agentName(d.agent)) || d.agent]);
+    const cur = ags.find((x) => x.id === d.agent);
+    const models = (cur && Array.isArray(cur.models)) ? cur.models : [];
+    const mHtml = models.length
+      ? `<select class="tk-input" data-k="model">${opt([...(d.agent === "local" ? [] : [["", t("기본값")]]), ...(d.model && !models.some((m) => m.id === d.model) ? [[d.model, d.model]] : []), ...models.map((m) => [m.id, m.label])], d.model || (d.agent === "local" ? models[0].id : ""))}</select>`
+      : `<input class="tk-input" data-k="model" value="${esc(d.model)}">`;
+    return f("에이전트", `<select class="tk-input" data-k="agent">${opt(agOpts, d.agent)}</select>`) + f(models.length ? "모델" : "모델(비우면 기본값)", mHtml);
+  }
   function paint() {
     const comp = hostHasComputer(h) !== false;
     box.querySelector(".au-ed-side").innerHTML =
-      f("에이전트", `<select class="tk-input" data-k="agent">${opt(["claude", "codex", "gemini"].map((x) => [x, agentName(x) || x]), d.agent)}</select>`) +
-      f("모델(비우면 기본값)", `<input class="tk-input" data-k="model" value="${esc(d.model)}">`) +
+      agentFields() +
       f("워크스페이스", `<select class="tk-input" data-k="repo">${opt([...(wss.some((w) => w.localPath === d.repo) || !d.repo ? [] : [[d.repo, d.workspaceName]]), ...wss.map((w) => [w.localPath, S.wsDisplayName(w)])], d.repo)}</select>`) +
       f("실행 위치", `<select class="tk-input" data-k="mode">${opt([["new", t("매번 새 작업 폴더")], ["existing", t("이 폴더에서")]], d.mode)}</select>`) +
       (d.mode === "new" ? f("시작 브랜치(비우면 현재 브랜치)", `<input class="tk-input" data-k="base" value="${esc(d.base)}">`) + f("셋업 스크립트", `<select class="tk-input" data-k="setup">${opt([["auto", t("허락한 것만 실행")], ["skip", t("실행 안 함")]], d.setup)}</select>`) : f("세션", `<select class="tk-input" data-k="reuse">${opt([["", t("매번 새로")], ["1", t("살아 있으면 이어서")]], d.reuse ? "1" : "")}</select>`)) +
@@ -348,12 +369,13 @@ export function openEditor(a, tpl) {
     } catch (e) { busy = false; sync(); err.textContent = t(M.autoErr(e)); }
   }
   const opId = "pc-" + Math.random().toString(36).slice(2);
-  const REPAINT = new Set(["mode", "preset"]);
+  const REPAINT = new Set(["mode", "preset", "agent"]);
   const take = (e) => {
     const k = e.target.dataset.k; if (!k) return;
     const v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     if (k === "minute") d.time = "00:" + String(Math.max(0, Math.min(59, Number(v) || 0))).padStart(2, "0");
     else if (k === "reuse") d.reuse = v === "1";
+    else if (k === "agent") { d.agent = v; const ag = (agList || []).find((x) => x.id === v); d.model = v === "local" && ag && ag.models && ag.models[0] ? ag.models[0].id : ""; }
     else if (k === "repo") { const w = wss.find((x) => x.localPath === v); d.repo = v; if (w) { d.workspaceId = w.id; d.workspaceName = S.wsDisplayName(w); } } else d[k] = v;
     if (e.type === "change" && REPAINT.has(k)) paint(); else if (["custom", "minute", "time", "day"].includes(k)) preview();
     sync();

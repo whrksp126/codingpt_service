@@ -1,6 +1,6 @@
 // workspace-view.js — 활성 워크스페이스 헤더(폴더명) + 타일링 pane 그리드.
 //  각 pane 은 자체 탭 헤더(cmux식)를 가진다. tiling 트리를 DOM 으로 조립하고 PaneView 를 재사용.
-import { localModelsOf } from "./local-llm-model.js";
+import { localModelsOf, localLaunch } from "./local-llm-model.js";
 import { state, wsRuntime, activeWs, isLocal, isThisHost } from "./state.js";
 import * as S from "./state.js";
 import * as T from "./tiling.js";
@@ -954,7 +954,24 @@ function openAddMenu(anchor) {
   row(icons.smartphone, i18n.t('모바일 화면'), { onClick: () => smartAdd("emulator") });
   // 채팅(채팅 v2) — 그 PC 의 데몬과 서버가 **둘 다** conv.v1 을 광고할 때만 있다(chat-v2-design §9).
   //  모르는 동안에는 그리지 않는다: 눌러도 안 되는 메뉴보다 없는 메뉴가 낫다. 조회가 끝나면 다음에 열 때 나타난다.
-  if (convGate(activeWs()) === true) row(icons.chat, i18n.t('채팅'), { onClick: () => smartAdd("chat") });
+  if (convGate(activeWs()) === true) row(icons.chat, i18n.t('채팅'), {
+    // 무엇과 대화할지 — Claude·Codex·로컬 모델(받아 둔 모델마다 한 줄). 터미널 ›과 같은 하위 메뉴.
+    fill: (panel, done) => {
+      panel.innerHTML = "";
+      const item = (logo, label, agent, model) => {
+        const b = document.createElement("button");
+        b.className = "pv-menu-item";
+        b.innerHTML = `<span class="pvm-ic">${logo}</span><span class="pvm-label"></span>`;
+        b.querySelector(".pvm-label").textContent = label;
+        b.addEventListener("click", () => { done?.(); close(); void import("./conv-view.js").then((m) => { m.presetNewChat(agent, model); smartAdd("chat"); }); });
+        panel.appendChild(b);
+      };
+      const ags = cachedAgents().agents.filter((a) => a.installed);
+      for (const a of ags.filter((x) => ["claude", "codex", "gemini"].includes(x.id))) item(agentMarkHtml(a.id, { size: 15 }) || icons.chat({ size: 15 }), a.name, a.id, "");
+      for (const lm of localModelsOf(ags.find((x) => x.id === "local"))) item(agentMarkHtml("local", { size: 15 }), `${lm.label} · ${i18n.t('로컬')}`, "local", lm.id);
+      if (!panel.children.length) item(icons.chat({ size: 15 }), i18n.t('채팅'), "", "");
+    },
+  });
   else if (convGate(activeWs()) == null) void refreshHostCaps();
   row(icons.zap, i18n.t('빠른 명령'), { onClick: () => import("./quick-commands.js").then((m) => m.openQuickMenu(anchor, activeWs(), null)) });
   // 새 작업은 뺐다(2026-10-05 사용자 확정) — 이 메뉴는 "지금 화면에 표면을 더하는 곳"이고, 작업은
@@ -1000,11 +1017,14 @@ function openAddTermMenu(anchor, { into, onDone } = {}) {
     for (const a of cachedAgents().agents) {
       if (!a.installed) continue;
       const logo = agentMarkHtml(a.id, { size: 15 }) || icons.terminal({ size: 15 });
+      if (a.id === "local") {
+        // 로컬 모델 — 이 PC 에 받아 둔 모델마다 한 줄(로고 + 모델 이름).
+        for (const lm of localModelsOf(a)) row(`<span class="pvm-ic">${logo}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")} <small class="pvm-sub">${i18n.t('로컬')}</small></span>`,
+          () => smartAdd("terminal", localLaunch(lm.id)));
+        continue;
+      }
       row(`<span class="pvm-ic">${logo}</span><span class="pvm-label">${a.name}</span>`,
         () => smartAdd("terminal", { launchAgent: a.id }));
-      const lm = a.id === "claude" ? localModelsOf(a)[0] : null;
-      if (lm) row(`<span class="pvm-ic">${icons.cpu({ size: 15 })}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")}</span>`,
-        () => smartAdd("terminal", { launchAgent: "claude", launchArgs: ["--model", `'${lm.id}'`] }));
     }
   };
   paint();

@@ -8,7 +8,8 @@ import { errText } from "./text/tasks.js";
 import { openRunTerminal } from "./tasks-view.js";
 import { mount, scopeHost } from "./manage-view.js";
 import { loadAgents } from "./agents-view.js";
-import { FIT_TEXT, fmtGB, pullPct, ctxLabel, engineLine, activePulls, modelLabel } from "./local-llm-model.js";
+import { FIT_TEXT, fmtGB, pullPct, ctxLabel, engineLine, activePulls, modelLabel, localLaunch } from "./local-llm-model.js";
+import { agentMarkHtml } from "./icons.js";
 import * as i18n from "./i18n/index.js";
 const t = (s, v) => i18n.t(s, v);
 
@@ -69,14 +70,10 @@ export function renderLocalLlm(root) {
       const box = el("div", "sm-card2");
       if (!r.models.length) box.append(el("div", "sett-hint", esc(t("아직 받은 모델이 없어요. 아래 추천 모델에서 받으세요."))));
       for (const m of r.models) {
-        const main = r.config.mainModel === m.tag;
         const ld = r.loaded.find((x) => x.tag === m.tag);
-        const it = el("div", "sett-row mg-acct" + (main ? " on" : ""));
+        const it = el("div", "sett-row mg-acct");
         const desc = [fmtGB(m.sizeGB), m.params, m.quant, t(FIT_TEXT[m.fit]), ld ? t("메모리에 올라감 · GPU {n}%", { n: ld.gpuPct ?? "?" }) : null].filter(Boolean).join(" · ");
-        it.innerHTML = `<span class="mg-radio${main ? " on" : ""}" role="radio" aria-checked="${main}" tabindex="0" aria-label="${esc(m.tag)}"></span><span class="sett-copy"><span class="sett-label">${esc(modelLabel(m.tag, r.catalog))}${main ? ` <span class="mg-dim">${esc(t("기본"))}</span>` : ""}</span><span class="sett-desc">${esc(desc)}</span></span>`;
-        const pick = () => { if (!main) void act("task.llm.config", { mainModel: m.tag }, t("새로 여는 로컬 터미널부터 이 모델을 써요")); };
-        it.querySelector(".mg-radio").addEventListener("click", pick);
-        it.querySelector(".sett-copy").addEventListener("click", pick);
+        it.innerHTML = `<span class="mg-logo">${agentMarkHtml("local", { size: 18 })}</span><span class="sett-copy"><span class="sett-label">${esc(modelLabel(m.tag, r.catalog))}</span><span class="sett-desc">${esc(desc)}</span></span>`;
         const right = el("span", "mg-acts");
         right.append(btn(t("터미널에서 열기"), "small", () => openLocalTerminal(h, m.tag)));
         right.append(btn(t("시험"), "small ghost", async (ev) => {
@@ -132,15 +129,6 @@ export function renderLocalLlm(root) {
     if (r.models.length) {
       body.append(el("div", "sm-section-title", esc(t("실행 설정"))));
       const st = el("div", "sm-card2");
-      const sub = el("div", "sett-row");
-      sub.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("서브에이전트 모델"))}</span><span class="sett-desc">${esc(t("Claude 가 일을 나눠 맡기는 서브에이전트가 쓸 모델이에요. 메모리가 넉넉하지 않으면 메인과 같게 두세요."))}</span></span>`;
-      const sel = el("select", "sett-select");
-      sel.append(new Option(t("메인 모델과 같게"), ""));
-      for (const m of r.models) sel.append(new Option(modelLabel(m.tag, r.catalog), m.tag));
-      sel.value = r.config.subModel || "";
-      sel.addEventListener("change", () => void act("task.llm.config", { subModel: sel.value || null }));
-      sub.append(sel);
-      st.append(sub);
       const cx = el("div", "sett-row");
       cx.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("컨텍스트 길이"))}</span><span class="sett-desc">${esc(t("한 번에 기억하는 대화 길이예요. 길수록 메모리를 더 써요. 이 PC 기본값: {n}", { n: ctxLabel(r.config.contextDefault) }))}</span></span>`;
       const cs = el("select", "sett-select");
@@ -152,7 +140,7 @@ export function renderLocalLlm(root) {
       body.append(st);
     }
 
-    body.append(el("div", "sm-section-note", esc(t("새 작업·채팅·터미널 추가에서 모델을 '(로컬)' 로 고르면 이 PC 의 모델로 Claude Code 가 돌아요. 원격 승인·알림·서브에이전트가 그대로 되고, 로그인·구독 없이 대화가 이 PC 밖으로 나가지 않아요."))));
+    body.append(el("div", "sm-section-note", esc(t("터미널·채팅·작업·봇·자동화에서 에이전트를 '로컬 모델' 로 고르고 받아 둔 모델 중 하나를 고르면, 그 자리만 이 PC 의 모델로 돌아요(서브에이전트도 같은 모델). 원격 승인·알림이 그대로 되고, 로그인·구독 없이 대화가 이 PC 밖으로 나가지 않아요."))));
     body.append(btn(t("상태 새로고침"), "small ghost", redraw));
 
     // 받는 중이면 진행률을 다시 읽는다(화면이 닫히면 멈춘다).
@@ -177,5 +165,5 @@ async function openLocalTerminal(h, tag) {
   if (state.activeWsId !== ws.id) S.setActive(ws.id);
   S.setView("workspace");
   const wv = await import("./workspace-view.js");
-  wv.smartAdd("terminal", { launchAgent: "claude", launchArgs: ["--model", `'local:${tag}'`] });
+  wv.smartAdd("terminal", localLaunch(`local:${tag}`));
 }

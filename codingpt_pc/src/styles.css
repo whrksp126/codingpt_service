@@ -4828,3 +4828,9 @@ button svg { flex: none; }
 .ext-docs:hover { color: var(--text); }
 .ext-create-row { justify-content: flex-end; }
 .ext-input { width: min(260px, 100%); }
+
+/* 로컬 모델(Ollama 로고) — 설정 › 로컬 AI 의 받은 모델 행 · 터미널 추가 메뉴의 '로컬' 꼬리표 */
+.mg-logo { display: inline-flex; align-items: center; justify-content: center; width: 22px; flex: 0 0 22px; margin-right: 10px; color: var(--text); }
+.pvm-sub { margin-left: 6px; font-size: 11px; color: var(--dim); }
+.bm-agent-row { margin-top: 6px; align-items: center; }
+.bm-ag-logo { display: inline-flex; width: 18px; justify-content: center; color: var(--text); }

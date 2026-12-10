@@ -68,6 +68,7 @@ function normalize(d) {
   const tz = cron.validTz(sch.tz) ? sch.tz : cron.systemTz();
   const expr = str(sch.cron, 200, '일정', true);
   cron.validate(expr, tz, { now: now() });
+  if (d.agent === 'local') { const r = require('./local-llm').resolveAgent('local', d.model); d = { ...d, agent: r.agent, model: r.model }; }
   if (!AGENTS[d.agent]) throw coded('BAD_PARAMS', '쓸 수 없는 에이전트입니다');
   const model = d.model ? String(d.model) : null;
   if (model && !require('./agent-models').valid(model)) throw coded('BAD_PARAMS', '모델이 올바르지 않습니다');

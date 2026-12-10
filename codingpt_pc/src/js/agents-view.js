@@ -60,7 +60,8 @@ let openPanelId = null;
  */
 export function renderAgentList(container, opt) {
   const o = opt || {};
-  const source = o.items || cached.agents;
+  // 로컬 모델(id 'local')은 설치할 CLI 가 아니다 — 설정 › 로컬 AI 가 관리한다.
+  const source = (o.items || cached.agents).filter((a) => a && a.id !== "local");
   const { main, more } = splitAgents(source, o.q ? o.q() : "");
   const items = [...main, ...(showMore ? more : [])];
   container.innerHTML = "";

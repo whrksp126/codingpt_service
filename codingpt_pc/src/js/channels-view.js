@@ -11,7 +11,10 @@ import { renderOutside } from "./outside-ui.js";
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { api } from "./api.js";
-import { icons } from "./icons.js";
+import { icons, agentMarkHtml } from "./icons.js";
+import { loadAgents } from "./agents-view.js";
+import { agentsRemote, isLocalHostId } from "./tasks-api.js";
+import { localModelShort } from "./local-llm-model.js";
 import * as i18n from "./i18n/index.js";
 import { renderMarkdown } from "./chat-md.js";
 const toast = (msg) => { import("./workspace-view.js").then((m) => m.wvToast(msg)).catch(() => {}); };
@@ -131,11 +134,18 @@ function agentGuideText(ch) {
     "문서의 규칙(실패는 무시·타임아웃 3초·dedupeKey 로 반복 묶기·비밀값/개인정보 제외)대로 붙이고, 테스트 알림 한 건을 보내 확인한 뒤 어떤 상황에 무엇을 보내게 했는지 표로 알려 줘.",
   ].join("\n");
 }
+/** 봇이 쓰는 AI — 'Claude' · 'Codex · gpt-5.5' · '로컬 모델 · qwen4'. */
+function botAgentText(ch) {
+  const a = ch.agent || "claude";
+  const nm = a === "local" ? t("로컬 모델") : a === "codex" ? "Codex" : "Claude";
+  const md = ch.agentModel ? (a === "local" ? localModelShort(ch.agentModel) : ch.agentModel) : "";
+  return md ? `${nm} · ${md}` : nm;
+}
 function deviceName(id) { const d = S.pcDevices().find((x) => String(x.id) === String(id)); return d ? d.name : null; }
 function runsOnText(ch) {
   if (!ch.deviceId || !ch.cwd) return t("일할 곳을 정하지 않았어요");
   const dn = deviceName(ch.deviceId);
-  return [dn || t("연결이 끊긴 PC"), ch.cwd.split("/").pop(), "Claude", t((MODE_OPTS.find((m) => m[0] === ch.agentMode) || MODE_OPTS[0])[1])].join(" · ");
+  return [dn || t("연결이 끊긴 PC"), ch.cwd.split("/").pop(), botAgentText(ch), t((MODE_OPTS.find((m) => m[0] === ch.agentMode) || MODE_OPTS[0])[1])].join(" · ");
 }
 
 // ── 데이터 ──
@@ -737,7 +747,8 @@ function foldersOf(dev) {
     .map((w) => ({ cwd: w.localPath, name: S.wsDisplayName(w) })).filter((x, i, a) => a.findIndex((y) => y.cwd === x.cwd) === i);
 }
 /** 실행 위치 — PC · 폴더 · 권한 드롭다운 세 개(참고 앱 "Runs on"). */
-function runsOnFields(deviceId, cwd, mode) {
+const BOT_AGENTS = ["claude", "codex", "local"];
+function runsOnFields(deviceId, cwd, mode, agent = "claude", model = "") {
   const pcs = S.pcDevices().filter((d) => d.runnerKind !== "cloud");
   const stale = deviceId != null && !pcs.some((d) => String(d.id) === String(deviceId));
   const f = foldersOf(deviceId);
@@ -746,20 +757,56 @@ function runsOnFields(deviceId, cwd, mode) {
   return `<div class="bm-runs"><label class="bm-lbl">${esc(t("실행 위치"))}</label><div class="bm-runs-row">` +
     `<select class="tk-input" name="device">${opt("", t("정하지 않음 — 알림만 받기"), deviceId == null ? "" : deviceId)}${stale ? opt(deviceId, t("연결이 끊긴 PC"), deviceId) : ""}${pcs.map((d) => opt(d.id, `${d.name}${d.online ? "" : ` (${t("꺼져 있음")})`}`, deviceId)).join("")}</select>` +
     `<select class="tk-input" name="cwd"${deviceId == null ? " disabled" : ""}>${f.length ? f.map((x) => opt(x.cwd, x.name, cwd || f[0].cwd)).join("") : opt("", deviceId == null ? t("폴더") : t("워크스페이스가 없어요"), "")}</select>` +
-    `<select class="tk-input" name="mode"${deviceId == null ? " disabled" : ""}>${MODE_OPTS.map(([v, n]) => opt(v, t(n), mode || "default")).join("")}</select></div></div>`;
+    `<select class="tk-input" name="mode"${deviceId == null ? " disabled" : ""}>${MODE_OPTS.map(([v, n]) => opt(v, t(n), mode || "default")).join("")}</select></div>` +
+    // 어떤 AI 로 일할지 — 그 PC 에 있는 것 중에서(Claude·Codex·로컬 모델 › 받아 둔 모델). 목록은 bindRunsOn 이 채운다.
+    `<div class="bm-runs-row bm-agent-row" data-agent="${esc(agent || "claude")}" data-model="${esc(model || "")}"><span class="bm-ag-logo">${agentMarkHtml(agent || "claude", { size: 16 }) || ""}</span>` +
+    `<select class="tk-input" name="agent"${deviceId == null ? " disabled" : ""}>${BOT_AGENTS.map((v) => opt(v, v === "local" ? t("로컬 모델") : v === "codex" ? "Codex" : "Claude", agent || "claude")).join("")}</select>` +
+    `<select class="tk-input" name="model"${deviceId == null ? " disabled" : ""}>${opt(model || "", model ? (agent === "local" ? localModelShort(model) : model) : t("기본 모델"), model || "")}</select></div></div>`;
+}
+/** 그 PC 의 에이전트 목록(설치·모델)으로 에이전트/모델 칸을 채운다. 옛 데몬·꺼진 PC 면 지금 값만 남긴다. */
+async function fillBotAgents(m, deviceId) {
+  const row = m.querySelector(".bm-agent-row");
+  if (!row || deviceId == null) return;
+  let list = null;
+  try { const r = isLocalHostId(state, deviceId) ? await loadAgents(false) : await agentsRemote(deviceId); list = (r && r.agents) || []; } catch (_) { return; }
+  if (!row.isConnected) return;
+  const agSel = row.querySelector("[name=agent]");
+  const mSel = row.querySelector("[name=model]");
+  const avail = list.filter((a) => a && a.installed && BOT_AGENTS.includes(a.id));
+  const paintModels = () => {
+    const a = agSel.value;
+    row.querySelector(".bm-ag-logo").innerHTML = agentMarkHtml(a, { size: 16 }) || "";
+    const ag = avail.find((x) => x.id === a);
+    const models = (ag && ag.models) || [];
+    const cur = row.dataset.agent === a ? row.dataset.model : "";
+    const opts = [...(a === "local" ? [] : [["", t("기본 모델")]]), ...(cur && !models.some((x) => x.id === cur) ? [[cur, a === "local" ? localModelShort(cur) : cur]] : []), ...models.map((x) => [x.id, x.label])];
+    mSel.innerHTML = opts.map(([v, n]) => opt(v, n, cur || (opts[0] ? opts[0][0] : ""))).join("");
+    mSel.disabled = !opts.length;
+  };
+  if (avail.length) {
+    const cur = agSel.value;
+    agSel.innerHTML = avail.map((a) => opt(a.id, a.id === "local" ? t("로컬 모델") : a.name || a.id, cur)).join("") + (avail.some((a) => a.id === cur) ? "" : opt(cur, cur === "local" ? t("로컬 모델") : cur, cur));
+  }
+  agSel.addEventListener("change", paintModels);
+  paintModels();
 }
 function bindRunsOn(m) {
   const dev = m.querySelector("[name=device]");
   dev.addEventListener("change", () => {
     const d = dev.value ? Number(dev.value) : null;
-    m.querySelector(".bm-runs").outerHTML = runsOnFields(d, null, m.querySelector("[name=mode]").value);
+    m.querySelector(".bm-runs").outerHTML = runsOnFields(d, null, m.querySelector("[name=mode]").value, m.querySelector("[name=agent]")?.value || "claude", "");
     bindRunsOn(m);
   });
+  const d0 = dev.value ? Number(dev.value) : null;
+  void fillBotAgents(m, d0);
 }
 function readRunsOn(m) {
   const d = m.querySelector("[name=device]").value;
   const deviceId = d ? Number(d) : null;
-  return { deviceId, cwd: deviceId ? cwdToWire(m.querySelector("[name=cwd]").value || null) : null, agentMode: m.querySelector("[name=mode]").value };
+  const ag = m.querySelector("[name=agent]");
+  const md = m.querySelector("[name=model]");
+  return { deviceId, cwd: deviceId ? cwdToWire(m.querySelector("[name=cwd]").value || null) : null, agentMode: m.querySelector("[name=mode]").value,
+    ...(deviceId && ag ? { agent: ag.value || "claude", agentModel: (md && md.value) || null } : {}) };
 }
 function pictureButton(avatar) {
   return `<button type="button" class="bm-pic" data-pic title="${esc(t("프로필 바꾸기"))}">${botAvatarHtml({ avatar }, 56)}<i class="bm-pic-edit">${icons.edit({ size: 11 })}</i></button>`;
@@ -835,7 +882,7 @@ function openSettings(ch) {
     `<textarea class="tk-input bm-purpose" name="purpose" rows="2" maxlength="300" placeholder="${esc(t("무슨 일을 맡길까요?"))}">${esc(ch.description || "")}</textarea>` +
     `<label class="bm-lbl">${esc(t("성격·일하는 방식(SOUL)"))}</label><textarea class="tk-input" name="soul" rows="4" maxlength="8000" placeholder="${esc(t("비워 두면 봇이 첫 일을 마친 뒤 스스로 적어요"))}">${esc(ch.soul || "")}</textarea>` +
     `<label class="bm-lbl">${esc(t("기억(MEMORY)"))}</label><textarea class="tk-input mono" name="memory" rows="4" placeholder="${esc(t("봇이 배운 규칙·선호가 줄 단위로 쌓여요"))}">${esc(ch.memory || "")}</textarea>` +
-    runsOnFields(ch.deviceId, ch.cwd, ch.agentMode) +
+    runsOnFields(ch.deviceId, ch.cwd, ch.agentMode, ch.agent || "claude", ch.agentModel || "") +
     `<label class="bp-check"><input type="checkbox" name="worktree"${ch.useWorktree ? " checked" : ""}><span>${esc(t("새 브랜치에서 작업"))}<em>${esc(t("지금 작업 중인 폴더를 건드리지 않아요(git 저장소만)"))}</em></span></label>` +
     `<label class="bp-check"><input type="checkbox" name="muted"${ch.muted ? " checked" : ""}><span>${esc(t("푸시 끄기"))}<em>${esc(t("알림은 쌓이고 폰은 울리지 않아요"))}</em></span></label>` +
     `<div class="ch-modal-f"><button class="btn ghost danger" data-del>${esc(t("봇 지우기"))}</button><span class="is-grow"></span><button class="btn primary" data-save>${esc(t("저장"))}</button></div>`);

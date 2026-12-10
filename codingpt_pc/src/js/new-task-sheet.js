@@ -61,7 +61,8 @@ export function agentModelRow(a, sel, onChange, opt = {}) {
     return f;
   };
   const cur = models.find((m) => m.id === sel.model);
-  const defName = a.defaultModel || "";
+  // 로컬 모델은 id(local:…) 대신 이름으로 — "기본값" = 받아 둔 첫 모델.
+  const defName = a.id === "local" ? ((models[0] && models[0].label) || "") : (a.defaultModel || "");
   const modelOpts = [["", defName ? tt("modelDefaultN", { name: defName }) : tt("modelDefault")]]
     .concat(models.map((m) => [m.id, m.hint ? `${m.label} · ${m.hint}` : m.label]));
   // 강도 선택지 — 선택한 모델이 자기 목록(codex)을 가지면 그것, 아니면 에이전트 공통(claude).

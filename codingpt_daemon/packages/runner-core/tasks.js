@@ -570,7 +570,9 @@ async function createSync(p, opId, origin = null) {
   if (p.title != null && (typeof p.title !== 'string' || p.title.length > TITLE_MAX)) throw codedError('BAD_PARAMS', 'title 이 올바르지 않습니다');
   if (!Array.isArray(p.agents) || !p.agents.length) throw codedError('BAD_PARAMS', '에이전트를 1개 이상 선택하세요');
   const agentList = [];
-  for (const a of p.agents) {
+  for (let a of p.agents) {
+    // 로컬 모델(agent 'local') → claude + local:<태그>
+    if (a && a.id === 'local') { const r = require('./local-llm').resolveAgent('local', a.model); a = { ...a, id: r.agent, model: r.model }; }
     const id = a && typeof a.id === 'string' ? a.id : '';
     const count = a && a.count == null ? 1 : a && a.count;
     if (!TASK_AGENTS.has(id)) throw codedError('BAD_PARAMS', `작업에 쓸 수 없는 에이전트입니다: ${id}`);

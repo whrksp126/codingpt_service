@@ -2,16 +2,16 @@
 // ── 공용
 /** 에이전트 이름(데몬 카탈로그와 같은 id). */
 export const AGENT_NAMES = {
-  claude: "Claude", codex: "Codex", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "OpenCode", copilot: "GitHub Copilot", amp: "Amp", droid: "Droid",
+  claude: "Claude", codex: "Codex", local: "로컬 모델", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "OpenCode", copilot: "GitHub Copilot", amp: "Amp", droid: "Droid",
   grok: "Grok", antigravity: "Antigravity", kimi: "Kimi", "qwen-code": "Qwen Code", kiro: "Kiro", pi: "Pi", goose: "Goose", aider: "Aider", crush: "Crush",
   cline: "Cline", kilo: "Kilo Code", auggie: "Auggie", continue: "Continue", codebuff: "Codebuff", "mistral-vibe": "Mistral Vibe",
 };
 /** 작업을 맡길 수 있는 에이전트(프롬프트를 실행 인자로 받는 것). 데몬 TASK_AGENTS 와 같다. */
-export const TASK_AGENT_IDS = ["claude", "codex", "gemini", "cursor-agent", "opencode", "copilot", "droid", "grok", "antigravity", "pi"];
-const OLD_TASK_AGENTS = ["claude", "codex", "gemini"];
+export const TASK_AGENT_IDS = ["claude", "codex", "local", "gemini", "cursor-agent", "opencode", "copilot", "droid", "grok", "antigravity", "pi"];
+const OLD_TASK_AGENTS = ["claude", "codex", "local", "gemini"];
 /** 그 PC 의 에이전트 목록에서 작업에 쓸 수 있는 것. 구 데몬은 promptArg 를 싣지 않는다 → 예전 셋만. */
 export function taskAgentsOf(list) {
-  return (list || []).filter((a) => a && TASK_AGENT_IDS.includes(a.id) && (OLD_TASK_AGENTS.includes(a.id) || a.promptArg === true));
+  return (list || []).filter((a) => a && TASK_AGENT_IDS.includes(a.id) && (OLD_TASK_AGENTS.includes(a.id) || a.promptArg === true) && (a.id !== "local" || a.installed));
 }
 /** 설치 목록 나누기 — 앞(설치됨 + 늘 보이는 것) / 더 보기. */
 export function splitAgents(list, q) {

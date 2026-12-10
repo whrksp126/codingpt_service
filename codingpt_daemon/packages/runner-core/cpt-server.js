@@ -285,6 +285,9 @@ async function handleAgentsRpc(cmd, a) {
         return d ? { ...i, models: d.models, efforts: d.efforts, defaultModel: d.defaultModel, defaultEffort: d.defaultEffort } : i;
       } catch (_) { return i; }
     })) : items;
+    // 로컬 모델 — claude·codex 와 나란히 고르는 항목(local-llm.agentEntry). 실체는 claude 라 claude 설치가 전제.
+    { const llm = lazyMod('./local-llm'); const cl = withModels.find((i) => i.id === 'claude');
+      if (llm && llm.agentEntry) { try { const e = await llm.agentEntry(!!(cl && cl.installed)); if (e) withModels.push({ ...e, path: cl && cl.path, wired: cl && cl.wired }); } catch (_) { /* 표시 보조 */ } } }
     return { agents: withModels, onboardedAt: agentsLib.onboardedAt() };
   }
   if (cmd === 'agents.wire') {
@@ -342,7 +345,18 @@ async function settleShellPrompt(target, budgetMs = 4000) {
 }
 
 async function launchAgentInTerminal(agentsLib, a) {
-  const id = String(a.id || a.agent || '').trim();
+  let id = String(a.id || a.agent || '').trim();
+  // 로컬 모델(agent 'local') → claude + `--model 'local:<태그>'`(아래 launchLine 이 접속 env 로 바꾼다).
+  if (id === 'local') {
+    const llm = lazyMod('./local-llm');
+    if (!llm || !llm.resolveAgent) throw new Error('이 데몬은 로컬 모델을 지원하지 않습니다(PC 앱 업데이트 필요)');
+    const args = Array.isArray(a.args) ? a.args.slice() : [];
+    const i = args.indexOf('--model');
+    const r = llm.resolveAgent('local', i >= 0 ? args[i + 1] : (a.model || null));
+    if (i >= 0) args.splice(i, 2);
+    a = { ...a, id: 'claude', agent: 'claude', args: ['--model', `'${r.model}'`, ...args] };
+    id = 'claude';
+  }
   const items = await agentsLib.list({ version: false });
   const hit = items.find((x) => x.id === id);
   if (!hit) throw new Error('알 수 없는 에이전트입니다: ' + id);
