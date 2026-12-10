@@ -39,6 +39,7 @@ import { renderShares } from "./share-ui.js";
 import { renderSsh } from "./ssh-view.js";
 import { renderPlugins } from "./plugins/plugins-view.js";
 import { renderAccounts, renderUsage, renderCleanup, renderResources, renderGuide, renderRepo, hostBar, scopeHost, guideFacts, guideLast } from "./manage-view.js";
+import { renderLocalLlm } from "./local-llm-view.js";
 import { agentsRemote, isLocalHostId } from "./tasks-api.js";
 import { NOTIF_PREFS, getNotifPref, setNotifPref } from "./notification-prefs.js";
 import { editorPrefs, setEditorPref } from "./editor/editor-prefs.js";
@@ -74,6 +75,7 @@ const NAV = [
   { key: "plugins", label: "플러그인", group: "일반", icon: "layers", keywords: "plugin 테마 theme 문법 syntax 아이콘 편집기 확장 extension" },
   { key: "agents", label: "에이전트", group: "에이전트", icon: "bot", keywords: "AI CLI Claude Codex Gemini Copilot Cursor OpenCode 설치 연결" },
   { key: "accounts", label: "AI 계정", group: "에이전트", icon: "user", keywords: "로그인 전환 account switch 구독 회사 개인" },
+  { key: "localai", label: "로컬 AI", group: "에이전트", icon: "cpu", keywords: "로컬 LLM local model 모델 Ollama Qwen 오프라인 offline 내 PC GPU" },
   { key: "skills", label: "스킬", group: "에이전트", icon: "list", keywords: "skill SKILL.md 스킬 안내" },
   { key: "computer", label: "Computer Use", group: "에이전트", icon: "crosshair", keywords: "컴퓨터 조작 앱 손쉬운 사용 화면 기록 접근성 accessibility 멈춤 자동화" },
   { key: "usage", label: "사용 통계", group: "에이전트", icon: "zap", keywords: "토큰 비용 token usage cost 모델 한도" },
@@ -93,6 +95,7 @@ const NAV = [
 const ENTRIES = {
   agents: [["에이전트 설치", "에이전트를 설치하고 연결해요"]],
   accounts: [["계정 더하기", "회사·개인 계정을 나눠 써요"]],
+  localai: [["추천 모델", "이 PC 메모리에 맞는 모델"], ["서브에이전트 모델", ""], ["컨텍스트 길이", ""]],
   usage: [["하루 사용량", "날마다 쓴 토큰"], ["모델", "모델별 토큰"], ["토큰 구성", "입력·출력·캐시"]],
   appearance: [["언어", "앱에 표시되는 언어예요."], ["테마", "시스템 설정을 따르거나 라이트·다크"], ["인터페이스 글꼴", ""], ["코드·터미널 글꼴", ""], ["터미널 스타일", ""], ["새 편집기", "Monaco 이전 편집기 CodeMirror"], ["긴 줄 바꿈", "word wrap"], ["미니맵", "minimap"]],
   dictation: [["받아쓰기", "말한 글을 초점이 있는 곳에"]],
@@ -171,7 +174,7 @@ export function updateSettings() {
   root.classList.toggle("hidden", !show);
   if (!show) {
     opened = false;
-    if (contentEl.dataset.sec && ["accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
+    if (contentEl.dataset.sec && ["accounts", "localai", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"].includes(contentEl.dataset.sec)) { contentEl.innerHTML = ""; contentEl.dataset.sec = ""; } // 닫힌 화면이 계속 조회하지 않게
     stopWebLogin();
     closeAgentPanels();   // 설치 패널의 xterm/PTY 스트림 정리(닫힌 화면이 스트림을 붙들지 않게)
     // 단축키 화면이 keydown 을 물고 있으면 설정을 닫아도 앱이 먹통이다.
@@ -281,7 +284,7 @@ function renderSection(force) {
   //  리스너가 누적됐다. 라이브 값이 필요한 섹션(connection/mobile/기본)은 각자 가드가 있다.
   //  ★ 2026-12-02: 플러그인·스킬·공유·SSH·받아쓰기도 여기에 — 빠져 있어서 emit 마다 통째로 다시 그려
   //   스크롤이 맨 위로 튀고 검색 칸이 비워졌다(사용자 실기 보고). 다섯 다 스스로 다시 그린다(hostBar·draw).
-  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer", "accounts", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"];
+  const BUILD_ONCE = ["lab", "system", "shortcuts", "appearance", "notifications", "supporter", "computer", "accounts", "localai", "usage", "cleanup", "resources", "guide", "plugins", "skills", "shares", "ssh", "dictation"];
   if (!force && (BUILD_ONCE.includes(section) || section.startsWith("repo:")) && contentEl.dataset.sec === section) return;
   contentEl.dataset.sec = section;
   if (section === "connection") {
@@ -300,7 +303,7 @@ function renderSection(force) {
       ensureAccountCard(); // 프로필 지연 로드 반영(닉네임 재바인딩 포함)
       renderE2ee();        // 기기 목록 + 암호화 상태(한 섹션 — 2026-07-27 통합)
     }
-  } else if (["dictation", "skills", "shares", "ssh", "plugins", "accounts", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
+  } else if (["dictation", "skills", "shares", "ssh", "plugins", "accounts", "localai", "usage", "cleanup", "resources", "guide"].includes(section) || section.startsWith("repo:")) {
     contentEl.innerHTML = "<div></div>";
     const box = contentEl.firstChild;
     const ws = repoOf(section);
@@ -310,6 +313,7 @@ function renderSection(force) {
     else if (section === "ssh") renderSsh(box);
     else if (section === "plugins") renderPlugins(box);
     else if (section === "accounts") renderAccounts(box);
+    else if (section === "localai") renderLocalLlm(box);
     else if (section === "usage") renderUsage(box);
     else if (section === "cleanup") renderCleanup(box);
     else if (section === "resources") renderResources(box);

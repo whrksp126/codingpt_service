@@ -135,14 +135,16 @@ async function runText(agent, prompt, { model, effort, signal } = {}) {
   const spec = ((require('./agents').CATALOG || []).find((c) => c.id === agent.id) || {}).headless;
   if (!spec) throw codedError('AGENT_UNAVAILABLE', '그 에이전트로는 초안을 쓸 수 없습니다');
   const base = await tg.baseTools();
-  const env = { ...base.env };
+  let env = { ...base.env };
   delete env.TMUX;
   for (const k of Object.keys(env)) if (/^CPT_/.test(k)) delete env[k];   // 우리 터미널 좌표를 넘기지 않는다
   Object.assign(env, require('./accounts').envAll(env));
   env.CPT_HOOKS_DISABLED = '1';
-  const args = spec.args.slice();
+  let args = spec.args.slice();
   const sel = { model: model || (agent.id === 'claude' ? 'sonnet' : undefined), effort: effort || (agent.id === 'gemini' ? undefined : 'low') };
   try { args.push(...require('./agent-models').headlessArgs(agent.id, sel)); } catch (_) { /* 기본 모델 */ }
+  // 로컬 모델(local-llm.js) — `local:<태그>` 면 엔진을 켜고 접속 env 를 얹는다.
+  { const l = await require('./local-llm').applySpawn(agent.id, args, env); args = l.args; env = l.env; }
   let input = null; let outFile = null;
   if (spec.parse === 'claude-json') { args.push('--settings', '{"disableAllHooks":true}'); input = prompt; } else if (spec.parse === 'last-message') {
     outFile = path.join(path.dirname(headlessCwd()), `${crypto.randomUUID()}.txt`);

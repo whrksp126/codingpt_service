@@ -1,5 +1,6 @@
 // workspace-view.js — 활성 워크스페이스 헤더(폴더명) + 타일링 pane 그리드.
 //  각 pane 은 자체 탭 헤더(cmux식)를 가진다. tiling 트리를 DOM 으로 조립하고 PaneView 를 재사용.
+import { localModelsOf } from "./local-llm-model.js";
 import { state, wsRuntime, activeWs, isLocal, isThisHost } from "./state.js";
 import * as S from "./state.js";
 import * as T from "./tiling.js";
@@ -1001,6 +1002,9 @@ function openAddTermMenu(anchor, { into, onDone } = {}) {
       const logo = agentMarkHtml(a.id, { size: 15 }) || icons.terminal({ size: 15 });
       row(`<span class="pvm-ic">${logo}</span><span class="pvm-label">${a.name}</span>`,
         () => smartAdd("terminal", { launchAgent: a.id }));
+      const lm = a.id === "claude" ? localModelsOf(a)[0] : null;
+      if (lm) row(`<span class="pvm-ic">${icons.cpu({ size: 15 })}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")}</span>`,
+        () => smartAdd("terminal", { launchAgent: "claude", launchArgs: ["--model", `'${lm.id}'`] }));
     }
   };
   paint();

@@ -55,7 +55,7 @@ function blocked(box) {
   return !!why;
 }
 /** 화면 틀 — 다시 그리기·늦은 응답 버리기를 한 곳에서. draw(body, alive) */
-function mount(root, draw, host = true) {
+export function mount(root, draw, host = true) {
   let gen = 0;
   const redraw = () => {
     const my = ++gen;

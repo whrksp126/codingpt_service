@@ -107,14 +107,23 @@ function codexInfo() {
 /** { models:[{id,label,hint,efforts?,defaultEffort?}], efforts:[], defaultModel, defaultEffort } — 모름이면 null. */
 async function describe(id, bin) {
   const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.info;
+  if (hit && Date.now() - hit.at < TTL_MS) return withLocal(id, hit.info);
   let info = null;
   try {
     if (id === 'claude') info = await claudeInfo(bin);
     else if (id === 'codex') info = codexInfo();
   } catch (_) { info = null; }
   cache.set(id, { at: Date.now(), info });
-  return info;
+  return withLocal(id, info);
+}
+
+// 로컬 모델(local-llm.js) — 캐시 밖에서 매번 붙인다(받기·지우기가 즉시 보여야 한다. 바이너리 스캔은 비싸 캐시에 둔다).
+async function withLocal(id, info) {
+  if (id !== 'claude' || !info) return info;
+  let extra = [];
+  try { extra = await require('./local-llm').modelEntries(); } catch (_) { extra = []; }
+  if (!extra.length) return info;
+  return { ...info, models: [...info.models.filter((m) => !m.local), ...extra] };
 }
 
 /** 런치 인자 — 값은 검증 후 작은따옴표로 감싼다(셸 한 줄에 그대로 붙는다). 모르거나 비었으면 []. */

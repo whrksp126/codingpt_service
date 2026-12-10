@@ -407,7 +407,9 @@ async function launchAgentInTerminal(agentsLib, a) {
   // Agent Tasks(설계 §2.5 10, 부록 Z B-2) — 작업 run 에 한해 런치 인자를 붙인다(프롬프트 파일 cat 치환).
   //  일반 `agents.launch` 는 args 가 없어 동작이 그대로다("런치 인자 없음" 원칙 유지).
   const extra = Array.isArray(a.args) ? a.args.filter((x) => typeof x === 'string' && x) : [];
-  const line = extra.length ? command + ' ' + extra.join(' ') : command;
+  let line = extra.length ? command + ' ' + extra.join(' ') : command;
+  // 로컬 모델(`--model 'local:…'`) — 엔진을 켜고 그 한 줄에만 접속 env 를 얹는다(local-llm.js).
+  { const llm = lazyMod('./local-llm'); const l = llm ? await llm.launchLine(id, command, extra) : null; if (l) line = l; }
   await termBackend.sendKeys(target, { keys: [line], literal: true });
   await termBackend.sendKeys(target, { keys: ['Enter'] });
   return { ok: true, ready, index: tid, command };
@@ -488,6 +490,7 @@ function wireStartWork() {
   };
   lib.configure({ quick: quickRun });
   { const acc = lazyMod('./accounts'); if (acc) acc.configure({ openTerminal: quickRun }); }
+  { const llm = lazyMod('./local-llm'); if (llm) llm.configure({ openTerminal: quickRun }); }
   { const sh = lazyMod('./ssh-hosts'); if (sh) sh.configure({ openTerminal: quickRun }); }
   return lib;
 }
@@ -507,6 +510,12 @@ function handleTaskRpc(method, params, meta) {
     const nt = lazyMod('./notes');
     if (!nt) return Promise.reject(Object.assign(new Error('이 데몬은 이 기능을 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
     return nt.handle(method, params || {});
+  }
+  if (method.startsWith('task.llm.')) {
+    const llm = lazyMod('./local-llm');
+    if (!llm) return Promise.reject(Object.assign(new Error('이 데몬은 로컬 AI 를 지원하지 않습니다(PC 앱 업데이트 필요)'), { code: 'START_UNSUPPORTED' }));
+    wireStartWork();
+    return llm.handle(method, params || {});
   }
   if (/^task\.(acct|usage|clean|res)\./.test(method)) {
     const man = lazyMod('./manage');

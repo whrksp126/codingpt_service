@@ -1,0 +1,485 @@
+'use strict';
+/**
+ * local-llm.js — 이 PC 에서 도는 로컬 AI 모델(Ollama)로 Claude Code 를 그대로 쓰게 한다(2026-12-10, 작업 #36).
+ *
+ * 왜 "새 에이전트" 가 아니라 "claude 의 모델 하나" 인가:
+ *  Claude Code 는 ANTHROPIC_BASE_URL 로 다른 서버에 붙을 수 있고, Ollama(0.14+)·llama.cpp 는 Anthropic Messages API
+ *  (/v1/messages)를 그대로 받는다(2026-12-10 실측: claude 2.1.339 → ollama 0.40.21, qwen3:0.6b 로 응답 정상).
+ *  그러면 claude 에 이미 붙어 있는 것 — 훅 7종·원격 승인·채팅 모드·statusLine·서브에이전트·오케스트레이션 — 이
+ *  **전부 무수정으로** 로컬 모델에서 돈다. 새 CLI 를 붙이면 그 배선을 처음부터 다시 만들어야 한다('launch' 등급).
+ *
+ * 모델 ID 규칙: claude 의 모델 목록에 `local:<ollama 태그>` 로 얹는다(agent-models.js). 이 값이 어느 경로로 오든
+ *  (터미널 런치 · 채팅 · 작업 · 오케스트레이션 · 헤드리스) 실행 직전에 이 모듈이 `--model <태그>` + 환경변수로 바꾼다.
+ *
+ * 환경변수(claude 2.1.339 바이너리에서 이름 확인):
+ *  · ANTHROPIC_BASE_URL/AUTH_TOKEN/API_KEY=''  → 우리가 띄운 Ollama. 토큰은 자리 채우기(Ollama 는 무시).
+ *    사용자의 claude.ai 로그인(키체인)은 **읽지도 건드리지도 않는다** — 이 세션만 다른 서버를 본다.
+ *  · ANTHROPIC_DEFAULT_{OPUS,SONNET,FABLE}_MODEL=메인, HAIKU·CLAUDE_CODE_SUBAGENT_MODEL=서브 + _FORCE=1
+ *    → 서브에이전트(Task)·제목 생성 같은 작은 호출이 claude-haiku 로 나가 404 나는 것을 막는다.
+ *  · CLAUDE_CODE_MAX_CONTEXT_TOKENS=실제 창 — 모르는 모델이면 claude 가 1M 으로 가정해 자동 압축을 안 한다(실측
+ *    modelUsage.contextWindow=1000000). 서버 num_ctx 와 같게 맞춘다.
+ *
+ * 엔진 = CodingPT 전용 Ollama 서버(127.0.0.1:11435). 사용자가 따로 쓰는 Ollama(11434)와 모델 폴더(~/.ollama/models)는
+ *  공유하되(다운로드 중복 없음) 서버 설정은 우리가 정한다 — 컨텍스트 길이·flash attention·KV q8 은 Claude Code 의
+ *  큰 시스템 프롬프트(~14k 토큰, 실측)를 48GB 기기에 넣는 데 필요하고, 사용자 Ollama 앱 설정에 기대면 기본 창이
+ *  작아 첫 요청부터 잘린다.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn, execFileSync } = require('child_process');
+const runtime = require('./runtime');
+const jsonStore = require('./json-store');
+
+const PORT = Number(process.env.CPT_LLM_PORT) || 11435;
+const HOST = '127.0.0.1';
+const PREFIX = 'local:';
+const TAG_RE = /^[a-z0-9][a-z0-9._\-/]{0,79}(:[A-Za-z0-9._\-]{1,60})?$/;
+
+const coded = (code, message) => Object.assign(new Error(message), { code });
+
+/**
+ * 추천 모델 — 2026-12-10 ollama.com/library 태그 페이지에서 크기를 확인한 것만 싣는다(사용자 PC 가 받을 이름이다).
+ *  minRam 은 "편하게 도는" 기준이다. sizeGB 는 다운로드 크기 ≈ 적재 메모리.
+ */
+const CATALOG = [
+  // memGB = 실제 적재 메모리(2026-12-11 M4 Max 실측: ollama 0.40.21 mlx 러너, 컨텍스트 64K → 24.5GB·100% GPU, 생성 68 tok/s).
+  //  n-gram 임베딩(20.5B)이 다운로드에는 들지만 GPU 에는 안 올라가 다운로드 크기보다 훨씬 작다 → 48GB 맥에 들어간다.
+  { tag: 'qwen4:latest', name: 'Qwen4 35B-A3B', sizeGB: 36, memGB: 25, family: 'Qwen4', desc: '2026-12 공개. 코딩·도구 사용·추론(MoE, 토큰당 약 3B 활성). 48GB 이상 권장', ctxMax: 1048576 },
+  { tag: 'qwen3.6:35b-a3b-coding', name: 'Qwen3.6 35B-A3B Coding', sizeGB: 24, family: 'Qwen3.6', desc: '코딩 특화. 32GB 기기에 알맞음', ctxMax: 262144 },
+  { tag: 'gpt-oss:20b', name: 'gpt-oss 20B', sizeGB: 14, family: 'gpt-oss', desc: '24GB 기기용. 빠름', ctxMax: 131072 },
+  { tag: 'qwen3.5:9b', name: 'Qwen3.5 9B', sizeGB: 7, family: 'Qwen3.5', desc: '16GB 기기용. 가벼운 작업', ctxMax: 262144 },
+];
+
+// ── 저장소: <stateDir>/local-llm.json ──────────────────────────────────────────
+const storeFile = () => path.join(runtime.stateDir(), 'local-llm.json');
+const dataDir = () => path.join(runtime.stateDir(), 'local-llm');
+
+function ramGB() { return Math.round(os.totalmem() / (1 << 30)); }
+/** 기기 RAM 에 맞춘 기본 컨텍스트 — Claude Code 시스템 프롬프트만 ~14k 라 32k 미만은 쓸 수 없다. */
+function defaultCtx(ram = ramGB()) { return ram >= 96 ? 131072 : ram >= 40 ? 65536 : 32768; }
+const CTX_CHOICES = [32768, 65536, 131072, 262144];
+
+function load() {
+  const v = jsonStore.readJson(storeFile(), { fallback: () => ({}) }) || {};
+  const ok = (m) => typeof m === 'string' && TAG_RE.test(m) ? m : null;
+  return {
+    mainModel: ok(v.mainModel),
+    subModel: ok(v.subModel),
+    contextLength: CTX_CHOICES.includes(v.contextLength) ? v.contextLength : null,
+  };
+}
+function save(s) {
+  fs.mkdirSync(runtime.stateDir(), { recursive: true });
+  jsonStore.writeJsonAtomic(storeFile(), s);
+}
+function ctxOf(s = load()) { return s.contextLength || defaultCtx(); }
+
+// ── 엔진 찾기 ───────────────────────────────────────────────────────────────
+//  Homebrew(/opt/homebrew/bin) · 공식 앱(Ollama.app 안의 CLI) · 리눅스 설치 스크립트(/usr/local/bin). 데몬 PATH 는 앱이
+//  띄운 /usr/bin:/bin 뿐이라 agents.js 의 탐색 규칙(로그인 셸 PATH ∪ 표준 위치)을 그대로 쓴다.
+let inj = { openTerminal: null, request: null, findBin: null };
+function configure(o = {}) { inj = { ...inj, ...o }; return module.exports; }
+
+function findOllama() {
+  if (inj.findBin) return inj.findBin('ollama');
+  const agents = require('./agents');
+  const extra = ['/Applications/Ollama.app/Contents/Resources', path.join(os.homedir(), 'Applications', 'Ollama.app', 'Contents', 'Resources')];
+  return agents.findBin('ollama', [...agents.searchDirs([]), ...extra]);
+}
+function findBrew() {
+  if (process.platform !== 'darwin') return null;
+  for (const p of ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) { try { fs.accessSync(p, fs.constants.X_OK); return p; } catch (_) { /* 다음 */ } }
+  return null;
+}
+const versionCache = new Map();
+function binVersion(bin) {
+  if (!bin) return null;
+  if (versionCache.has(bin)) return versionCache.get(bin);
+  let v = null;
+  try {
+    const out = execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] });
+    const m = String(out).match(/\d+\.\d+\.\d+/);
+    v = m ? m[0] : null;
+  } catch (e) {
+    // 서버가 안 떠 있으면 "Warning: could not connect" 와 함께 client version 을 stderr 로 낸다.
+    const m = String((e && (e.stderr || e.stdout)) || '').match(/client version is (\d+\.\d+\.\d+)/);
+    v = m ? m[1] : null;
+  }
+  versionCache.set(bin, v);
+  return v;
+}
+
+// ── HTTP ───────────────────────────────────────────────────────────────────
+function baseUrl() { return `http://${HOST}:${PORT}`; }
+function request(method, p, body, { timeout = 4000, onLine, signal } = {}) {
+  if (inj.request) return inj.request(method, p, body, { timeout, onLine });
+  return new Promise((resolve, reject) => {
+    const data = body == null ? null : Buffer.from(JSON.stringify(body));
+    const req = http.request({ host: HOST, port: PORT, path: p, method, headers: data ? { 'content-type': 'application/json', 'content-length': data.length } : {} }, (res) => {
+      let buf = '';
+      let all = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => {
+        if (!onLine) { all += c; return; }
+        buf += c;
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim();
+          buf = buf.slice(i + 1);
+          if (line) { try { onLine(JSON.parse(line)); } catch (_) { /* 깨진 줄은 건너뛴다 */ } }
+        }
+      });
+      res.on('end', () => {
+        if (onLine && buf.trim()) { try { onLine(JSON.parse(buf.trim())); } catch (_) { /* noop */ } }
+        let j = null;
+        try { j = all ? JSON.parse(all) : null; } catch (_) { j = null; }
+        if (res.statusCode >= 400) return reject(coded('LLM_HTTP', (j && j.error) || `엔진이 ${res.statusCode} 로 답했습니다`));
+        resolve(j);
+      });
+    });
+    req.on('error', (e) => reject(coded('LLM_OFFLINE', e.message)));
+    if (timeout) req.setTimeout(timeout, () => req.destroy(new Error('timeout')));
+    if (signal) signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true });
+    if (data) req.write(data);
+    req.end();
+  });
+}
+async function ping() {
+  try { const j = await request('GET', '/api/version', null, { timeout: 1500 }); return (j && j.version) || '?'; } catch (_) { return null; }
+}
+
+// ── 서버 수명 ───────────────────────────────────────────────────────────────
+//  분리(detached) 실행 — 데몬이 업데이트로 재시작돼도 모델이 메모리에서 내려가지 않는다. 메모리는 KEEP_ALIVE 로 돌려준다.
+const pidFile = () => path.join(dataDir(), 'ollama.pid');
+const logFile = () => path.join(dataDir(), 'ollama.log');
+function serverEnv(s = load()) {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^(CPT_|TMUX)/.test(k)) delete env[k];
+  const two = s.subModel && s.mainModel && s.subModel !== s.mainModel;
+  return Object.assign(env, {
+    OLLAMA_HOST: `${HOST}:${PORT}`,
+    OLLAMA_CONTEXT_LENGTH: String(ctxOf(s)),
+    OLLAMA_FLASH_ATTENTION: '1',
+    OLLAMA_KV_CACHE_TYPE: 'q8_0',
+    OLLAMA_KEEP_ALIVE: '30m',
+    OLLAMA_MAX_LOADED_MODELS: two ? '2' : '1',
+    // 메인 + 서브에이전트가 동시에 묻는다. 슬롯마다 KV 가 따로 잡히므로 2 로 묶는다(메모리 상한).
+    OLLAMA_NUM_PARALLEL: '2',
+  });
+}
+let starting = null;
+async function start() {
+  if (await ping()) return { running: true, already: true };
+  if (starting) return starting;
+  starting = (async () => {
+    const bin = findOllama();
+    if (!bin) throw coded('LLM_NOT_INSTALLED', 'Ollama 가 설치돼 있지 않습니다');
+    fs.mkdirSync(dataDir(), { recursive: true });
+    const fd = fs.openSync(logFile(), 'a');
+    const child = spawn(bin, ['serve'], { env: serverEnv(), detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+    child.unref();
+    try { fs.closeSync(fd); } catch (_) { /* noop */ }
+    try { fs.writeFileSync(pidFile(), String(child.pid)); } catch (_) { /* noop */ }
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (await ping()) return { running: true, pid: child.pid };
+    }
+    let tail = '';
+    try { tail = fs.readFileSync(logFile(), 'utf8').slice(-400); } catch (_) { /* noop */ }
+    throw coded('LLM_START_FAILED', '로컬 AI 엔진을 시작하지 못했습니다' + (tail ? `: ${tail.trim().split('\n').pop()}` : ''));
+  })();
+  try { return await starting; } finally { starting = null; }
+}
+function ownPid() {
+  try { const pid = Number(fs.readFileSync(pidFile(), 'utf8')); if (pid > 0) { process.kill(pid, 0); return pid; } } catch (_) { /* 없음 */ }
+  return null;
+}
+async function stop() {
+  const pid = ownPid();
+  if (pid) { try { process.kill(pid, 'SIGTERM'); } catch (_) { /* noop */ } }
+  try { fs.rmSync(pidFile(), { force: true }); } catch (_) { /* noop */ }
+  for (let i = 0; i < 20 && (await ping()); i++) await new Promise((r) => setTimeout(r, 200));
+  return { running: !!(await ping()) };
+}
+async function restartIfOwn() {
+  if (!ownPid()) return false;
+  await stop();
+  await start();
+  return true;
+}
+
+// ── 모델 ───────────────────────────────────────────────────────────────────
+async function installedModels() {
+  const j = await request('GET', '/api/tags', null, { timeout: 4000 });
+  return (j && Array.isArray(j.models) ? j.models : [])
+    .filter((m) => m && typeof m.name === 'string' && TAG_RE.test(m.name))
+    .map((m) => ({
+      tag: m.name,
+      sizeGB: Math.round(((m.size || 0) / 1e9) * 10) / 10,
+      params: (m.details && m.details.parameter_size) || null,
+      quant: (m.details && m.details.quantization_level) || null,
+      family: (m.details && m.details.family) || null,
+      modifiedAt: m.modified_at || null,
+    }));
+}
+async function loadedModels() {
+  try {
+    const j = await request('GET', '/api/ps', null, { timeout: 3000 });
+    return (j && Array.isArray(j.models) ? j.models : []).map((m) => ({
+      tag: m.name, sizeGB: Math.round(((m.size || 0) / 1e9) * 10) / 10,
+      gpuPct: m.size ? Math.round(((m.size_vram || 0) / m.size) * 100) : null, ctx: m.context_length || null, until: m.expires_at || null,
+    }));
+  } catch (_) { return []; }
+}
+
+/** 기기 메모리 대비 판정 — Apple 실리콘은 GPU 가 통합 메모리의 약 75% 까지 쓴다(그 이상이면 CPU 로 일부 넘어가 느려진다). */
+function fitOf(sizeGB, ram = ramGB()) {
+  const need = sizeGB + 3; // KV(q8)·런타임 여유
+  if (need <= ram * 0.75) return 'good';
+  if (need <= ram - 6) return 'tight';
+  return 'no';
+}
+function catalogFor(ram = ramGB(), installed = []) {
+  const have = new Set(installed.map((m) => m.tag));
+  const rows = CATALOG.map((c) => ({ ...c, fit: fitOf(c.memGB || c.sizeGB, ram), installed: have.has(c.tag) }));
+  // 추천 = 편하게 도는 것 중 가장 큰 것(카탈로그 순서 = 품질 순). 없으면 빠듯한 것 중 첫째.
+  const pick = rows.find((r) => r.fit === 'good') || rows.find((r) => r.fit === 'tight');
+  if (pick) pick.recommended = true;
+  return rows;
+}
+
+// ── 다운로드(pull) 작업 ─────────────────────────────────────────────────────
+const pulls = new Map(); // tag → { tag, status, total, completed, error, done, startedAt, ctl }
+function pullView(p) { return { tag: p.tag, status: p.status, total: p.total, completed: p.completed, error: p.error, done: p.done, startedAt: p.startedAt }; }
+async function pull(tag) {
+  if (!TAG_RE.test(String(tag || ''))) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다');
+  const cur = pulls.get(tag);
+  if (cur && !cur.done) return pullView(cur);
+  await start();
+  const layers = new Map();
+  const ctl = new AbortController();
+  const job = { tag, status: '받는 중', total: 0, completed: 0, error: null, done: false, startedAt: Date.now(), ctl };
+  pulls.set(tag, job);
+  request('POST', '/api/pull', { model: tag, stream: true }, {
+    timeout: 0, signal: ctl.signal,
+    onLine: (l) => {
+      if (l.error) { job.error = String(l.error).slice(0, 300); return; }
+      if (l.digest && l.total) {
+        layers.set(l.digest, { total: l.total, completed: l.completed || 0 });
+        let t = 0; let c = 0;
+        for (const v of layers.values()) { t += v.total; c += v.completed; }
+        job.total = t; job.completed = c;
+      }
+      if (l.status) job.status = l.status === 'success' ? '완료' : /^pulling/.test(l.status) ? '받는 중' : /verifying/.test(l.status) ? '확인 중' : /writing/.test(l.status) ? '저장 중' : job.status;
+    },
+  }).then(() => {
+    job.done = true;
+    if (!job.error && job.status !== '완료') job.status = '완료';
+    if (job.error) job.status = '실패';
+    else {
+      // 처음 받은 모델이면 메인으로 정해 둔다(설정 한 단계를 줄인다).
+      const s = load();
+      if (!s.mainModel) save({ ...s, mainModel: tag });
+    }
+  }).catch((e) => {
+    job.done = true;
+    job.status = ctl.signal.aborted ? '취소됨' : '실패';
+    if (!ctl.signal.aborted) job.error = (e && e.message) || '다운로드 실패';
+  });
+  return pullView(job);
+}
+function cancelPull(tag) {
+  const job = pulls.get(tag);
+  if (job && !job.done) job.ctl.abort();
+  return { ok: true };
+}
+async function remove(tag) {
+  if (!TAG_RE.test(String(tag || ''))) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다');
+  await start();
+  await request('DELETE', '/api/delete', { model: tag }, { timeout: 30000 });
+  const s = load();
+  const next = { ...s };
+  if (s.mainModel === tag) next.mainModel = null;
+  if (s.subModel === tag) next.subModel = null;
+  save(next);
+  pulls.delete(tag);
+  return { ok: true };
+}
+
+/** 짧게 한 번 생성해 본다 — 모델을 메모리에 올리고(첫 실행 대기 제거) 속도를 잰다. */
+async function test(tag) {
+  if (!TAG_RE.test(String(tag || ''))) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다');
+  await start();
+  const t0 = Date.now();
+  // 속도는 출력이 어느 정도 길어야 잴 수 있다(한 단어 응답은 첫 토큰 지연이 섞여 1~2 tok/s 로 나온다 — 실측).
+  const j = await request('POST', '/api/generate', { model: tag, prompt: 'Count from 1 to 60, numbers separated by spaces. Output only the numbers.', stream: false, think: false, options: { num_predict: 160 } }, { timeout: 230000 });
+  const evalTps = j && j.eval_count >= 16 && j.eval_duration ? Math.round(j.eval_count / (j.eval_duration / 1e9)) : null;
+  const loadSec = j && j.load_duration ? Math.round(j.load_duration / 1e8) / 10 : null;
+  const loaded = (await loadedModels()).find((m) => m.tag === tag) || null;
+  return { ok: true, text: String((j && j.response) || '').trim().slice(0, 120), tokensPerSec: evalTps, loadSec, totalSec: Math.round((Date.now() - t0) / 100) / 10, loaded };
+}
+
+// ── claude 연결 ─────────────────────────────────────────────────────────────
+function isLocalModel(m) { return typeof m === 'string' && m.startsWith(PREFIX) && TAG_RE.test(m.slice(PREFIX.length)); }
+function tagOf(m) { return isLocalModel(m) ? m.slice(PREFIX.length) : null; }
+
+/** 그 모델로 claude 를 띄울 때 얹을 환경변수. 서브에이전트 모델은 설정(없으면 메인과 같게). */
+function envFor(tag, s = load()) {
+  const sub = s.subModel || tag;
+  return {
+    ANTHROPIC_BASE_URL: baseUrl(),
+    ANTHROPIC_AUTH_TOKEN: 'codingpt-local',
+    ANTHROPIC_API_KEY: '',
+    ANTHROPIC_MODEL: tag,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: tag,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: tag,
+    ANTHROPIC_DEFAULT_FABLE_MODEL: tag,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: sub,
+    CLAUDE_CODE_SUBAGENT_MODEL: sub,
+    CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1',
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ctxOf(s)),
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    // 로컬 첫 요청은 모델 적재 + 시스템 프롬프트 처리로 수십 초가 걸린다(기본 타임아웃이면 재시도 폭주).
+    API_TIMEOUT_MS: '1800000',
+  };
+}
+
+/** args 안의 `--model local:x`(따옴표 유무 무관)를 찾아 태그로 바꾼다. 없으면 null. */
+function splitArgs(args) {
+  if (!Array.isArray(args)) return null;
+  const i = args.findIndex((a) => a === '--model');
+  if (i < 0 || i + 1 >= args.length) return null;
+  const raw = String(args[i + 1]).replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
+  const tag = tagOf(raw);
+  if (!tag) return null;
+  const out = args.slice();
+  out[i + 1] = /^'/.test(String(args[i + 1])) ? `'${tag}'` : tag;
+  return { tag, args: out };
+}
+
+const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+/**
+ * 터미널 한 줄 — `claude --model 'local:qwen4:latest' …` → `env ANTHROPIC_BASE_URL='…' … claude --model 'qwen4:latest' …`.
+ *  `env` 가 PATH 로 claude 를 찾으므로 우리 래퍼(훅 주입)는 그대로 탄다. 로컬 모델이 아니면 null(줄을 그대로 쓴다).
+ */
+async function launchLine(agentId, command, args) {
+  if (agentId !== 'claude') return null;
+  const hit = splitArgs(args);
+  if (!hit) return null;
+  if (process.platform === 'win32') throw coded('LLM_UNSUPPORTED', '이 기능은 아직 macOS·리눅스에서만 됩니다');
+  await start();
+  const env = envFor(hit.tag);
+  const pre = Object.entries(env).map(([k, v]) => `${k}=${shq(v)}`).join(' ');
+  return `env ${pre} ${command} ${hit.args.join(' ')}`;
+}
+
+/** 셸을 거치지 않는 실행(채팅·헤드리스) — args 를 고치고 env 에 얹는다. 로컬이 아니면 그대로. */
+async function applySpawn(agentId, args, env) {
+  if (agentId !== 'claude') return { args, env, local: false };
+  const hit = splitArgs(args);
+  if (!hit) return { args, env, local: false };
+  await start();
+  return { args: hit.args, env: { ...(env || process.env), ...envFor(hit.tag) }, local: true, tag: hit.tag };
+}
+
+/** agent-models.js 가 claude 모델 목록 끝에 붙일 항목 — 엔진이 꺼져 있으면 시도만 하고 조용히 빈 목록. */
+async function modelEntries() {
+  if (!(await ping())) {
+    // 엔진은 꺼져 있어도 설정에 고른 모델이 있으면 보인다(고르면 실행 직전에 켠다).
+    const s = load();
+    return [...new Set([s.mainModel].filter(Boolean))].map((t) => entry(t));
+  }
+  let list = [];
+  try { list = await installedModels(); } catch (_) { list = []; }
+  const s = load();
+  list.sort((a, b) => (b.tag === s.mainModel) - (a.tag === s.mainModel));
+  return list.map((m) => entry(m.tag, m));
+}
+function entry(tag, m) {
+  const cat = CATALOG.find((c) => c.tag === tag);
+  const label = cat ? cat.name : tag.replace(/:latest$/, '');
+  return { id: PREFIX + tag, label: `${label} (로컬)`, hint: `이 PC 에서 실행 · Ollama${m && m.params ? ` · ${m.params}` : ''}`, local: true };
+}
+
+// ── 상태 ───────────────────────────────────────────────────────────────────
+function chipName() {
+  try { return execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch (_) { return os.cpus()[0] ? os.cpus()[0].model : null; }
+}
+async function status() {
+  const bin = findOllama();
+  const version = await ping();
+  const s = load();
+  let installed = [];
+  if (version) { try { installed = await installedModels(); } catch (_) { installed = []; } }
+  let claudeOk = false;
+  try { claudeOk = !!require('./agents').resolveBinSync('claude'); } catch (_) { claudeOk = false; }
+  const ram = ramGB();
+  return {
+    platform: process.platform,
+    supported: process.platform !== 'win32',
+    ram, chip: chipName(),
+    engine: {
+      kind: 'ollama', installed: !!bin, path: bin, version: version || binVersion(bin),
+      running: !!version, managed: !!ownPid(), baseUrl: baseUrl(), port: PORT,
+      canBrew: !!findBrew(), download: 'https://ollama.com/download',
+    },
+    claude: { installed: claudeOk },
+    config: { mainModel: s.mainModel, subModel: s.subModel, contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES },
+    models: installed.map((m) => { const c = CATALOG.find((x) => x.tag === m.tag); return { ...m, id: PREFIX + m.tag, fit: fitOf((c && c.memGB) || m.sizeGB, ram) }; }),
+    loaded: version ? await loadedModels() : [],
+    catalog: catalogFor(ram, installed),
+    pulls: [...pulls.values()].map(pullView),
+  };
+}
+
+// ── RPC(task.llm.*) ────────────────────────────────────────────────────────
+async function rpcInstall(p) {
+  if (findOllama()) return { already: true };
+  const brew = findBrew();
+  if (!brew) return { url: 'https://ollama.com/download' };
+  if (!inj.openTerminal) throw coded('START_UNSUPPORTED', '터미널을 열 수 없습니다');
+  const r = await inj.openTerminal({ command: { action: 'terminal-command', label: 'Ollama 설치', command: `${brew} install ollama`, appendEnter: true }, cwd: typeof p.cwd === 'string' ? p.cwd : '', tid: null });
+  versionCache.clear();
+  return { tid: r && r.tid != null ? r.tid : null };
+}
+async function rpcConfig(p) {
+  const s = load();
+  const next = { ...s };
+  const tagOk = (v) => v === null || v === '' || (typeof v === 'string' && TAG_RE.test(v));
+  if ('mainModel' in p) { if (!tagOk(p.mainModel)) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다'); next.mainModel = p.mainModel || null; }
+  if ('subModel' in p) { if (!tagOk(p.subModel)) throw coded('BAD_PARAMS', '모델 이름이 올바르지 않습니다'); next.subModel = p.subModel || null; }
+  if ('contextLength' in p) {
+    if (p.contextLength !== null && !CTX_CHOICES.includes(p.contextLength)) throw coded('BAD_PARAMS', '컨텍스트 길이가 올바르지 않습니다');
+    next.contextLength = p.contextLength;
+  }
+  save(next);
+  // 서버 설정(컨텍스트·동시 적재)이 바뀌었으면 우리 서버만 다시 띄운다(사용자 Ollama 는 건드리지 않는다).
+  const restarted = (s.contextLength !== next.contextLength || (s.subModel !== next.subModel)) ? await restartIfOwn() : false;
+  return { config: { mainModel: next.mainModel, subModel: next.subModel, contextLength: ctxOf(next) }, restarted };
+}
+
+const HANDLERS = {
+  'task.llm.status': () => status(),
+  'task.llm.install': rpcInstall,
+  'task.llm.start': () => start(),
+  'task.llm.stop': () => stop(),
+  'task.llm.pull': (p) => pull(String(p.tag || '')),
+  'task.llm.cancel': (p) => cancelPull(String(p.tag || '')),
+  'task.llm.remove': (p) => { if (p.confirm !== true) throw coded('CONFIRM_REQUIRED', '확인이 필요합니다'); return remove(String(p.tag || '')); },
+  'task.llm.test': (p) => test(String(p.tag || '')),
+  'task.llm.config': rpcConfig,
+};
+async function handle(method, params) {
+  const h = HANDLERS[method];
+  if (!h) throw coded('BAD_PARAMS', '알 수 없는 명령입니다: ' + method);
+  return h(params && typeof params === 'object' && !Array.isArray(params) ? params : {});
+}
+
+module.exports = {
+  configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
+  isLocalModel, tagOf, envFor, launchLine, applySpawn, modelEntries, start, stop, ping, status,
+  PREFIX, CATALOG,
+  _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
+};

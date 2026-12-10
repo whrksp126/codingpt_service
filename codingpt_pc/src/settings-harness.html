@@ -30,6 +30,12 @@
       if (cmd === 'auto_local' && args.cmd === 'computer.status') return { enabled: true, stopped: false, appScope: window.__cuScope || (location.search.includes('list') ? 'list' : 'all'), apps: window.__cuApps || [], log: [], active: null, permissions: { accessibility: 'granted', screenshots: 'granted' } };
       if (cmd === 'auto_local' && args.cmd === 'computer.set') { if (args.args && args.args.appScope) window.__cuScope = args.args.appScope; if (args.args && args.args.apps) window.__cuApps = args.args.apps; return {}; }
       if (cmd === 'auto_local' && args.cmd === 'computer.apps') return { apps: [{ id: 'com.apple.calculator', name: 'Calculator' }, { id: 'com.apple.Notes', name: 'Notes' }] };
+      // `?llm` = 로컬 AI 화면을 실제 local-llm.js 로 — 브리지(node, 127.0.0.1:8898)가 task.llm.* 만 받는다(Ollama 만 건드림).
+      if (location.search.includes('llm') && cmd === 'task_local' && String(args.cmd).startsWith('task.llm.')) {
+        const r = await fetch('http://127.0.0.1:8898', { method: 'POST', body: JSON.stringify(args) }).then((x) => x.json());
+        if (r.error) throw r.error;
+        return r.ok;
+      }
       // `?fx` = 실제 데몬에서 떠 둔 읽기 응답(__fx.json, 커밋하지 않는다)으로 데이터가 있는 화면을 본다.
       if (location.search.includes('fx')) {
         window.__fxData = window.__fxData || await fetch('__fx.json').then((r) => r.json()).catch(() => ({}));

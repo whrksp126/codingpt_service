@@ -423,6 +423,16 @@ async function ensureProc(thread) {
   const resume = !fork && (!!x.started || (!adapter.ownId && !!adapter.sessionFile(abs, thread.id)) || (!!adapter.ownId && !!x.sid && !!adapter.sessionFile(abs, x.sid)));
   let env = null;
   try { env = await deps.env(adapter); } catch (_) { env = null; }
+  // 로컬 모델(local-llm.js) — `local:<태그>` 면 엔진을 켜고 이 프로세스만 로컬 서버를 보게 env 를 얹는다.
+  let model = thread.model || null;
+  if (adapter.id === 'claude' && model) {
+    const llm = require('./local-llm');
+    if (llm.isLocalModel(model)) {
+      try { await llm.start(); } catch (e) { throw coded('START_FAILED', `로컬 AI 엔진을 켜지 못했습니다: ${(e && e.message) || e}`); }
+      env = { ...(env || process.env), ...llm.envFor(llm.tagOf(model)) };
+      model = llm.tagOf(model);
+    }
+  }
 
   const proc = {
     id: thread.id, adapter, engine: null,
@@ -434,7 +444,7 @@ async function ensureProc(thread) {
   };
   proc.engine = adapter.start({
     bin: found.bin, cwd: abs, sessionId: adapter.ownId ? (x.sid || null) : thread.id, resume, ...(fork ? { fork } : {}),
-    mode: thread.mode || 'default', model: thread.model || null, effort: thread.effort || null, env,
+    mode: thread.mode || 'default', model, effort: thread.effort || null, env,
     // 새 대화의 첫 응답에서만 제목을 쓰게 한다(이미 제목이 있거나 이어가는 대화면 시키지 않는다).
     askTitle: !resume && !fork && !thread.titleSet && !thread.aiTitled,
   }, (ev) => onEngine(proc, ev));
@@ -1769,7 +1779,13 @@ const HANDLERS = {
     }
     if (p.model != null) {
       const model = String(p.model).slice(0, 120);
-      if (proc && !proc.exited) {
+      // 클라우드 ↔ 로컬을 넘나들면 접속 서버(env)가 바뀌어야 한다 — 실행 중 프로세스로는 못 바꾸니 내려 두고 다음 메시지에 새로 띄운다.
+      const llm = require('./local-llm');
+      const cross = proc && !proc.exited && thread.agent !== 'codex' && (llm.isLocalModel(model) || llm.isLocalModel(thread.model || '')) && model !== thread.model;
+      if (cross) {
+        if (!proc.turnOpen) await stopProc(proc, 'model');
+        else notice(thread.id, 'info', 'MODEL_NEXT_START', '모델 변경은 다음 시작부터 적용됩니다');
+      } else if (proc && !proc.exited) {
         try { await proc.engine.setModel(model); } catch (_) {
           notice(thread.id, 'info', 'MODEL_NEXT_START', '모델 변경은 다음 시작부터 적용됩니다');
         }

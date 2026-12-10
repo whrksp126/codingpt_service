@@ -80,6 +80,7 @@ export const icons = {
   x: (o) => svg('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>', o),
   splitRight: (o) => svg('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="13" y1="4" x2="13" y2="20"/>', o),
   splitDown: (o) => svg('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/>', o),
+  cpu: (o) => svg('<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>', o),
   monitor: (o) => svg('<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8.5" y1="20" x2="15.5" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>', o),
   smartphone: (o) => svg('<rect x="6.5" y="3" width="11" height="18" rx="2.4"/><line x1="10.5" y1="18" x2="13.5" y2="18"/>', o),
   // 게스트 OS 로고(면 로고 — 라인 아이콘 아님). 에이전트 PC 종류 선택(macOS/Linux)에 쓴다.

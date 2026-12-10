@@ -527,10 +527,11 @@ async function runHeadless(planner, instruction, catalog, planId) {
   if (!spec) throw codedError('PLANNER_UNAVAILABLE', '헤드리스 실행 규칙이 없습니다');
   ensureDir(dispatchDir());
   ensureDir(plannerCwd());
-  const env = await plannerEnv();
+  let env = await plannerEnv();
   const user = userPrompt(catalog, instruction);
   let args = spec.args.slice();
   args.push(...require('./agent-models').headlessArgs(planner.id, planner));
+  try { const l = await require('./local-llm').applySpawn(planner.id, args, env); args = l.args; env = l.env; } catch (e) { throw codedError('PLANNER_FAILED', (e && e.message) || '로컬 AI 엔진 오류'); }
   let input = null;
   let outFile = null;
   if (spec.parse === 'claude-json') { args.push(spec.sysFlag, SYS_PROMPT); input = user; } else if (spec.parse === 'last-message') {

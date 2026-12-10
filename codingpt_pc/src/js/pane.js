@@ -34,6 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
+import { localModelsOf } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -1903,7 +1904,12 @@ export class PaneView {
       land.appendChild(b);
     };
     const open = (kind, extra) => this.ctx.onLanding?.(this.id, kind, extra);
-    for (const a of agents) row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
+    for (const a of agents) {
+      row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
+      // 로컬 AI(설정 › 로컬 AI) — 기본 로컬 모델 하나만. 데몬이 실행 직전에 접속 env 를 얹는다.
+      const lm = a.id === "claude" ? localModelsOf(a)[0] : null;
+      if (lm) row(icons.cpu({ size: 16 }), lm.label, () => open("terminal", { launchAgent: "claude", launchArgs: ["--model", `'${lm.id}'`] }));
+    }
     row(icons.terminal({ size: 16 }), i18n.t('터미널'), () => open("terminal"), "ws.addTerminal");
     if (this.ctx.convGate?.() === true) row(icons.chat({ size: 16 }), i18n.t('채팅'), () => open("chat"));
     row(icons.globe({ size: 16 }), i18n.t('브라우저'), () => open("preview"), "ws.addPreview");

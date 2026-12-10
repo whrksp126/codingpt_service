@@ -1200,6 +1200,9 @@ const TASK_RPC_OK = new Map([
   ['task.outside.status', 20000], ['task.outside.slack.forget', 20000], ['task.ssh.list', 15000], ['task.ssh.add', 15000], ['task.ssh.remove', 15000], ['task.ssh.restore', 15000], ['task.ssh.check', 60000], ['task.ssh.trust', 90000], ['task.ssh.open', 30000], ['task.ssh.plan', 40000], ['task.ssh.install', 45000], ['task.ssh.op', 15000], ['task.ssh.service', 60000], ['task.ssh.uninstall', 45000],
   ['task.notes.list', 15000], ['task.notes.save', 15000], ['task.notes.remove', 15000], ['task.skill.list', 20000], ['task.skill.get', 15000], ['task.skill.remove', 20000],
   ['task.acct.list', 25000], ['task.acct.add', 15000], ['task.acct.login', 30000], ['task.acct.select', 15000], ['task.acct.rename', 15000], ['task.acct.remove', 30000], ['task.usage.stats', 20000], ['task.clean.scan', 60000], ['task.clean.remove', 15000], ['task.clean.job', 15000], ['task.clean.store', 60000], ['task.res.list', 15000],
+  // 로컬 AI(daemon local-llm.js) — 시험(test)은 큰 모델을 메모리에 올리느라 길다.
+  ['task.llm.status', 20000], ['task.llm.install', 30000], ['task.llm.start', 20000], ['task.llm.stop', 15000], ['task.llm.pull', 25000],
+  ['task.llm.cancel', 15000], ['task.llm.remove', 40000], ['task.llm.test', 240000], ['task.llm.config', 25000],
 ]);
 //  daemonRelayService.callRpc 의 타임아웃 reject 문구(code 없음). 문구 비교는 이 한 곳뿐 — 릴레이는 무수정 원칙이라
 //  코드를 붙일 수 없어 여기서 TIMEOUT 으로 접는다. 문구가 바뀌면 task-route.test.js 가 깨진다(실제 릴레이로 검증).
