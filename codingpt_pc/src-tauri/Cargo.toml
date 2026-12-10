@@ -1,6 +1,6 @@
 [package]
 name = "codingpt_pc"
-version = "0.1.446"
+version = "0.1.447"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
