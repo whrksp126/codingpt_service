@@ -127,6 +127,10 @@ function launchArgs(agentId, sel) {
   if (agentId === 'claude') {
     if (model) a.push('--model', q(model));
     if (effort) a.push('--effort', q(effort));
+  } else if (agentId === 'opencode') {
+    // 로컬 모델 host(2026-12-12) — 모델은 'local:<태그>' 내부 형식으로 받는다. TUI 런치(launchLine)는 --model 을
+    //  걷어내고 config 로 보내고(Root 에 --model 플래그 없음), 헤드리스(applySpawn)는 'ollama/<태그>' 로 바꾼다.
+    if (model) a.push('--model', q(model));
   } else if (agentId === 'codex') {
     if (model) a.push('-m', q(model));
     if (effort) a.push('-c', `'model_reasoning_effort="${effort}"'`);

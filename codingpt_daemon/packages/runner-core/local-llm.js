@@ -112,6 +112,9 @@ function load() {
   const v = jsonStore.readJson(storeFile(), { fallback: () => ({}) }) || {};
   return {
     contextLength: CTX_CHOICES.includes(v.contextLength) ? v.contextLength : null,
+    // 로컬 엔진(2026-12-12): 'claude'=안정(claude CLI host) · 'opencode'=포크 host. 기본 claude — opencode 배선(승인 브릿지·
+    //  채팅 어댑터)이 완성될 때까지 기본값을 바꾸지 않는다(resolveAgent 만 타고 돈다).
+    engine: v.engine === 'opencode' ? 'opencode' : 'claude',
   };
 }
 function save(s) {
@@ -123,7 +126,7 @@ function ctxOf(s = load()) { return s.contextLength || defaultCtx(); }
 // ── 엔진 찾기 ───────────────────────────────────────────────────────────────
 //  Homebrew(/opt/homebrew/bin) · 공식 앱(Ollama.app 안의 CLI) · 리눅스 설치 스크립트(/usr/local/bin). 데몬 PATH 는 앱이
 //  띄운 /usr/bin:/bin 뿐이라 agents.js 의 탐색 규칙(로그인 셸 PATH ∪ 표준 위치)을 그대로 쓴다.
-let inj = { openTerminal: null, request: null, findBin: null };
+let inj = { openTerminal: null, request: null, findBin: null, findOpencodeBin: null };
 function configure(o = {}) { inj = { ...inj, ...o }; return module.exports; }
 
 function findOllama() {
@@ -400,11 +403,45 @@ function splitArgs(args) {
 }
 
 const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+
+// ── opencode 엔진(2026-12-12) — 로컬 모델의 포크 host. 배선 형식은 2026-12-12 실측 정본 ──────────────
+//  `OPENCODE_CONFIG_DIR` + 전용 디렉토리의 opencode.jsonc(provider baseURL) + 모델:
+//   · TUI(Root)  — --model 플래그 없음 → 모델은 config 의 "model" 키(2026-12-12 실측: commands.ts Root).
+//   · 헤드리스(run) — `--model ollama/<태그>`(실측 SHIP_OK). config 는 baseURL 만.
+//  baseURL 에 /v1 — opencode 의 ollama 프로바이더는 OpenAI 호환 패키지로 붙는다(발견 시 /v1·/api 접미사를 벗긴다).
+//  ⚠ 클라우드 폴백 함정(실측): 설정한 모델을 못 찾고 auth.json 에 클라우드 키가 있으면 **조용히 클라우드 모델로**
+//   폴백한다. 우리 배선은 모델 목록을 올라마에서 읽으므로 정상 경로에선 발화하지 않는다(모델 삭제 + 클라우드 키 공존 시만).
+function findOpencode() {
+  if (inj.findOpencodeBin) return inj.findOpencodeBin();
+  try { return require('./agents').resolveBinSync('opencode') || null; } catch (_) { return null; }
+}
+function opencodeDir() { return path.join(dataDir(), 'opencode'); }
+/** 이번 실행의 config 를 쓴다(모델은 실행마다 바뀔 수 있어 항상 다시 쓴다 — 전용 디렉토리라 repo·사용자 설정 무접촉). */
+function writeOpencodeConfig(tag) {
+  const dir = opencodeDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const cfg = { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` } } } };
+  fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n');
+  return dir;
+}
+
 /**
  * 터미널 한 줄 — `claude --model 'local:qwen4:latest' …` → `env ANTHROPIC_BASE_URL='…' … claude --model 'qwen4:latest' …`.
  *  `env` 가 PATH 로 claude 를 찾으므로 우리 래퍼(훅 주입)는 그대로 탄다. 로컬 모델이 아니면 null(줄을 그대로 쓴다).
  */
 async function launchLine(agentId, command, args) {
+  if (agentId === 'opencode') {
+    const hit = splitArgs(args);
+    if (!hit) return null;
+    if (process.platform === 'win32') throw coded('LLM_UNSUPPORTED', '이 기능은 아직 macOS·리눅스에서만 됩니다');
+    await start();
+    // TUI(Root) 에는 --model 플래그가 없다(2026-12-12 실측: commands.ts Root = directory/continue/session/prompt)
+    //  → 모델은 config 파일(opencode.jsonc) 로 주고, 줄에서는 --model 을 걷어낸다.
+    const dir = writeOpencodeConfig(hit.tag);
+    const out = [];
+    for (let i = 0; i < hit.args.length; i++) { if (hit.args[i] === '--model') { i++; continue; } out.push(hit.args[i]); }
+    return `env OPENCODE_CONFIG_DIR=${shq(dir)} ${command}${out.length ? ' ' + out.join(' ') : ''}`;
+  }
   if (agentId !== 'claude') return null;
   const hit = splitArgs(args);
   if (!hit) return null;
@@ -417,6 +454,17 @@ async function launchLine(agentId, command, args) {
 
 /** 셸을 거치지 않는 실행(채팅·헤드리스) — args 를 고치고 env 에 얹는다. 로컬이 아니면 그대로. */
 async function applySpawn(agentId, args, env) {
+  if (agentId === 'opencode') {
+    const hit = splitArgs(args);
+    if (!hit) return { args, env, local: false };
+    await start();
+    const dir = writeOpencodeConfig(hit.tag);
+    // 헤드리스(run) 는 --model 을 받는다(실측) — 'local:<태그>' 를 'ollama/<태그>' 로 바꾼다.
+    const out = hit.args.slice();
+    const i = out.findIndex((a) => a === '--model');
+    if (i >= 0) out[i + 1] = `ollama/${hit.tag}`;
+    return { args: out, env: { ...(env || process.env), OPENCODE_CONFIG_DIR: dir }, local: true, tag: hit.tag };
+  }
   if (agentId !== 'claude') return { args, env, local: false };
   const hit = splitArgs(args);
   if (!hit) return { args, env, local: false };
@@ -456,26 +504,33 @@ function diskTags() {
 }
 
 /**
- * 에이전트 목록에 얹는 "로컬 모델" 항목(2026-12-11) — claude·codex 와 나란히 고르는 자리. 실체는 claude 다
- *  (runAs) — 고른 뒤에는 resolveAgent 가 `claude + local:<태그>` 로 바꿔 기존 배선(훅·승인·채팅·작업)을 그대로 탄다.
- *  엔진(Ollama)이 없으면 installed=false(설정 › 로컬 AI 로 안내), claude CLI 가 없으면 역시 쓸 수 없다.
+ * 에이전트 목록에 얹는 "로컬 모델" 항목(2026-12-11) — claude·codex 와 나란히 고르는 자리. 실체는 고른 엔진
+ *  (runAs: claude|opencode) — 고른 뒤에는 resolveAgent 가 `<엔진> + local:<태그>` 로 바꿔 기존 배선을 탄다.
+ *  엔진(Ollama)이 없으면 installed=false(설정 › 로컬 AI 로 안내). runAs 에 맞는 호스트 CLI(claude 또는 opencode)가
+ *  없으면 역시 쓸 수 없다 — config `engine` 이 어느 쪽을 가리키는지로 판정한다(2026-12-12).
  */
 async function agentEntry(claudeInstalled) {
   if (process.platform === 'win32') return null;
   const engine = !!findOllama();
+  const oc = !!findOpencode();
   let models = [];
   if (engine) { try { models = await modelEntries(); } catch (_) { models = []; } }
+  const s = load();
+  const useOC = s.engine === 'opencode' && oc;   // opencode 엔진을 쓰려면 바이너리가 있어야 한다(없으면 claude 로 폴백)
   return {
-    id: 'local', name: '로컬 모델', label: '로컬 모델', runAs: 'claude', local: true,
-    installed: !!(engine && claudeInstalled && models.length), engine, claude: !!claudeInstalled,
+    id: 'local', name: '로컬 모델', label: '로컬 모델', runAs: useOC ? 'opencode' : 'claude', local: true,
+    installed: !!(engine && (useOC ? oc : claudeInstalled) && models.length),
+    engine, claude: !!claudeInstalled, opencode: oc, engineKind: s.engine,
     models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint, brand: m.brand || null })),
     defaultModel: models[0] ? models[0].id : null,
   };
 }
 
 /**
- * 진입점 정규화 — agent 'local' 을 실제 실행 형태 `claude + local:<태그>` 로 바꾼다. 모델을 안 줬으면 받아 둔 첫 모델.
+ * 진입점 정규화 — agent 'local' 을 실제 실행 형태(`<엔진> + local:<태그>`) 로 바꾼다. 모델을 안 줬으면 받아 둔 첫 모델.
  *  'local' 이 아니면 그대로. 터미널·채팅·작업·오케스트레이션·자동화·봇이 전부 이 한 함수를 지난다.
+ *  엔진(2026-12-12): config `engine`='opencode' 이고 opencode 바이너리 있으면 opencode, 아니면 claude(기본·안정).
+ *  모델은 어느 엔진이든 내부 형식 `local:<태그>` 그대로 — 'ollama/<태그>' 변환은 런치 경계(launchLine/applySpawn)에서만.
  */
 function resolveAgent(agent, model) {
   if (agent !== 'local') return { agent, model: model == null || model === '' ? null : model };
@@ -483,6 +538,8 @@ function resolveAgent(agent, model) {
   if (m && !isLocalModel(m)) m = TAG_RE.test(m) ? PREFIX + m : '';
   if (!m) { const t = diskTags()[0]; m = t ? PREFIX + t : ''; }
   if (!m) throw coded('BAD_PARAMS', '이 PC 에 받아 둔 로컬 모델이 없습니다(설정 › 로컬 AI 에서 받으세요)');
+  const s = load();
+  if (s.engine === 'opencode' && findOpencode()) return { agent: 'opencode', model: m };
   return { agent: 'claude', model: m };
 }
 function entry(tag, m) {
@@ -515,7 +572,8 @@ async function status() {
       canBrew: !!findBrew(), download: 'https://ollama.com/download',
     },
     claude: { installed: claudeOk },
-    config: { contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES },
+    opencode: { installed: !!findOpencode() },
+    config: { contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES, engine: s.engine },
     models: installed.map((m) => { const c = CATALOG.find((x) => x.tag === m.tag); return { ...m, id: PREFIX + m.tag, fit: fitOf((c && c.memGB) || m.sizeGB, ram) }; }),
     loaded: version ? await loadedModels() : [],
     catalog: catalogFor(ram, installed),
@@ -540,10 +598,14 @@ async function rpcConfig(p) {
     if (p.contextLength !== null && !CTX_CHOICES.includes(p.contextLength)) throw coded('BAD_PARAMS', '컨텍스트 길이가 올바르지 않습니다');
     next.contextLength = p.contextLength;
   }
+  if ('engine' in p) {
+    if (p.engine !== 'claude' && p.engine !== 'opencode') throw coded('BAD_PARAMS', '엔진이 올바르지 않습니다');
+    next.engine = p.engine;
+  }
   save(next);
   // 서버 설정(컨텍스트·동시 적재)이 바뀌었으면 우리 서버만 다시 띄운다(사용자 Ollama 는 건드리지 않는다).
   const restarted = (s.contextLength !== next.contextLength) ? await restartIfOwn() : false;
-  return { config: { contextLength: ctxOf(next) }, restarted };
+  return { config: { contextLength: ctxOf(next), engine: next.engine }, restarted };
 }
 
 const HANDLERS = {
@@ -567,6 +629,7 @@ module.exports = {
   configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
   isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
   brandKeyOf, brandOfTag, brandOfModel, brandOfRawModel, nameOfTag,
+  findOpencode, opencodeDir, writeOpencodeConfig,
   PREFIX, CATALOG,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };

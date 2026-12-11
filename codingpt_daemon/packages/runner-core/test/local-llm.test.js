@@ -162,3 +162,46 @@ test('config 검증 · remove 는 확인 필수', async () => {
   await assert.rejects(llm.handle('task.llm.remove', { tag: 'qwen4:latest' }), { code: 'CONFIRM_REQUIRED' });
   await assert.rejects(llm.handle('task.llm.nope', {}), { code: 'BAD_PARAMS' });
 });
+
+// ── opencode 엔진 배선(2026-12-12) — OPENCODE_CONFIG_DIR + config 파일 + --model(헤드리스만) ──────────
+test('launchLine — opencode: OPENCODE_CONFIG_DIR 로 띄우고 --model 은 걷어낸다(TUI 에 플래그 없음)', async () => {
+  const line = await llm.launchLine('opencode', 'opencode', ['--model', "'local:qwen4:latest'"]);
+  assert.match(line, /^env OPENCODE_CONFIG_DIR='.+' opencode$/);
+  // config 파일이 모델 + baseURL(/v1) 로 써진다 — 전용 디렉토리(stateDir 아래), repo 아님.
+  const cfg = JSON.parse(fs.readFileSync(path.join(llm.opencodeDir(), 'opencode.jsonc'), 'utf8'));
+  assert.strictEqual(cfg.model, 'ollama/qwen4:latest');
+  assert.strictEqual(cfg.providers.ollama.settings.baseURL, 'http://127.0.0.1:11435/v1');
+  // 로컬이 아니면 null(줄 그대로).
+  assert.strictEqual(await llm.launchLine('opencode', 'opencode', ['--model', "'sonnet'"]), null);
+});
+
+test('applySpawn — opencode 헤드리스: --model 을 ollama/<태그> 로 + OPENCODE_CONFIG_DIR', async () => {
+  const r = await llm.applySpawn('opencode', ['-p', '--model', 'local:qwen4:latest'], { PATH: '/bin' });
+  assert.strictEqual(r.local, true);
+  assert.deepStrictEqual(r.args, ['-p', '--model', 'ollama/qwen4:latest']);
+  assert.ok(r.env.OPENCODE_CONFIG_DIR);
+  assert.strictEqual(r.env.PATH, '/bin');
+  const n = await llm.applySpawn('opencode', ['-p', '--model', 'sonnet'], { PATH: '/bin' });
+  assert.strictEqual(n.local, false);   // 로컬 모델이 아니면 그대로
+});
+
+test('resolveAgent — engine 전환: 기본 claude · opencode 선택+바이너리 있으면 opencode(2026-12-12)', async () => {
+  llm.configure({ findOpencodeBin: () => '/fake/opencode' });
+  await llm.handle('task.llm.config', { engine: 'claude' });
+  assert.deepStrictEqual(llm.resolveAgent('local', 'local:qwen4:latest'), { agent: 'claude', model: 'local:qwen4:latest' });
+  await llm.handle('task.llm.config', { engine: 'opencode' });
+  assert.deepStrictEqual(llm.resolveAgent('local', 'local:qwen4:latest'), { agent: 'opencode', model: 'local:qwen4:latest' });
+  // 바이너리 없으면 claude 로 폴백(graceful).
+  llm.configure({ findOpencodeBin: () => null });
+  assert.deepStrictEqual(llm.resolveAgent('local', 'local:qwen4:latest'), { agent: 'claude', model: 'local:qwen4:latest' });
+  // 상태 위생 — 기본(claude)으로 되돌리고 주입 해제.
+  await llm.handle('task.llm.config', { engine: 'claude' });
+  llm.configure({ findOpencodeBin: null });
+});
+
+test('task.llm.config — engine 검증(2026-12-12)', async () => {
+  await assert.rejects(llm.handle('task.llm.config', { engine: 'bogus' }), { code: 'BAD_PARAMS' });
+  const r = await llm.handle('task.llm.config', { engine: 'opencode' });
+  assert.strictEqual(r.config.engine, 'opencode');
+  await llm.handle('task.llm.config', { engine: 'claude' });   // 되돌림
+});

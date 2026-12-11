@@ -1,6 +1,6 @@
 # opencode 엔진 통합 설계 (로컬 LLM의 CodingPT 네이티브화)
 
-> 2026-12-12 작성. 상태: **조사+설계 완료, 구현 착수 전**. 결정 정본 = 사용자 승인(2026-12-12):
+> 2026-12-12 작성. 상태: **구현 진행 중(1a·1b·1c 완료)**. 결정 정본 = 사용자 승인(2026-12-12):
 > opencode 포크+디자인 패치(업스트림 감시·재적용) · 올라마 온디맨드(번들 아님) · claude/codex 무변경 ·
 > 스토어 제출은 사용자 요청 시만. 함께: `byo-pc-design.md`(릴레이 정본) · 메모리 `local_engine_direction`.
 
@@ -37,6 +37,26 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
     `packages/plugin/src/tui/context.ts` SlotMap 주석 정본) → 로고 교체는 포크뿐.
 - **빌드 툴체인: bun 필요**(모노레포 bun.lock). 이 PC에 미설치 — 포크 빌드 리스크의 최상위.
 
+### 2026-12-12 배선 실측 정본 (1c에서 확정)
+
+- **런치 형식 = `OPENCODE_CONFIG_DIR` + 전용 디렉토리의 `opencode.jsonc`**
+  (`<stateDir>/local-llm/opencode/opencode.jsonc`):
+  `{"model":"ollama/<태그>","providers":{"ollama":{"settings":{"baseURL":"http://127.0.0.1:11435/v1"}}}}`.
+  baseURL 에 `/v1` 필수 — opencode ollama 프로바이더는 OpenAI 호환 패키지로 붙고발견 시 `/v1`·`/api` 접미사를
+  벗긴다(`plugin/provider/ollama.ts`).
+- **TUI(Root)에는 `--model` 플래그가 없다**(commands.ts Root = directory/continue/session/prompt +
+  ServerParams + PermissionParams) → 모델은 config 의 `"model"` 키로. **헤드리스(run/mini)만 `--model`/`-m`**
+  (실측 SHIP_OK: input 8450, fresh cache).
+- **함정 1 — `OPENCODE_CONFIG_CONTENT`(env)는 신뢰 불가**: 죽은 baseURL(11999)로도 모델이 응답하고 프로브
+  서버(11998)는 아무것도 못 받음 — env config의 baseURL이 확실히 반영되지 않음(opencode.db 캐시 의심).
+  **파일 config(`OPENCODE_CONFIG_DIR`)는 확실히 반영**됨(프로브가 `HIT GET /api/tags host=…:11998` 기록).
+- **함정 2 — 클라우드 폴백**: 설정한 모델을 못 찾고 `~/.local/share/opencode/auth.json`에 클라우드 키가
+  있으면 **조용히 클라우드 모델로 폴백**(input 184/cache 9076 = qwen4의 ~3895/5364와 프로파일 다름).
+  파일 config + 발견 실패 → 깨끗한 "Model unavailable" 에러(폴백 없음). 우리 배선은 모델 목록을 올라마에서
+  읽으므로 정상 경로에선 발화하지 않는다 — **모델 삭제 + 클라우드 키 공존 시의 엣지 케이스**로만 기록.
+- bun 1.4.5 설치 완료. `OPENCODE_TARGET=darwin-arm64 bun run build --skip-web-ui` →
+  `packages/cli/dist/cli-darwin-arm64/bin/opencode`(224MB Mach-O arm64). npm 릴리스 = v2.5.1(@opencode/cli).
+
 ## 2. 통합 아키텍처 (승인된 방향)
 
 ```
@@ -61,8 +81,8 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 |---|---|---|
 | 0 | 표면 아이덴티티 마감(보관함 로고) — PC 0.1.450 | **완료+실기 검증** |
 | 1a | 엔진 실측(헤드리스·TUI·포크 범위·툴체인) | **완료(위 §1)** |
-| 1b | **bun 빌드 리스크 제거**: 소스에서 패치 안 한 opencode 빌드 → 실행 확인 | 다음 |
-| 1c | 데몬 라우팅: `resolveAgent` → opencode,launch 배선(provider config 생성·구동) | 1b 후 |
+| 1b | **bun 빌드 리스크 제거**: 소스에서 패치 안 한 opencode 빌드 → 실행 확인 | **완료(2026-12-12)** |
+| 1c | 데몬 라우팅: `resolveAgent` → opencode,launch 배선(provider config 생성·구동) | **완료(2026-12-12)** |
 | 1d | 승인 브릿지: opencode 플러그인(`permission.hook`) ↔ 데몬 승인 인박스 ↔ 폰 | 1c 후 |
 | 1e | 터미널: 로컬 = opencode TUI in tmux(패치 aplicado 후우리 브랜딩) | 1d 후 |
 | 1f | 채팅 어댑터: conv 엔진 ← opencode HTTP API(세션·프롬프트·이벤트·권한) | 1d 후(1e와 병행 가능) |
@@ -70,8 +90,13 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 | 2 | 제미나이 채팅 어댑터(CLI 최근 갱신 확인부터) | 1 후 |
 
 > 순서 근거: 1b(빌드)가 최상위 리스크라 가장 먼저 제거. 1c~1e가 "터미널=우리 것"을 열고, 1f가 채팅을
-> 연다. 1g(포크 번들)는 브랜딩의 마지막 조각 — 엔진 통합이 돈 뒤에도 나중에 붙일 수 있고,反过来 1g가
+> 연다. 1g(포크 번들)는 브랜딩의 마지막 조각 — 엔진 통합이 돈 뒤에도 나중에 붙일 수 있고, 반대로 1g가
 > 늦어도 엔진 통합은 유효하다.
+>
+> **엔진 전환은 config 게이트**(`<stateDir>/local-llm.json`의 `engine` 키, 기본 `'claude'`). 1c의
+> `resolveAgent`는 `engine==='opencode'` + opencode 바이너리 발견 시에만 `'opencode'`를 돌려준다.
+> **`engine='opencode'`는 1d(승인 브릿지)와 1f(채팅 어댑터)가 들어오기 전까지 켜면 안 된다** — 채팅은
+> `adapterOf('opencode')`가 없어 "지원하지 않는 에이전트"로 깨진다. 기본값 claude = 행동 변화 0.
 
 ## 4. 리스크
 
