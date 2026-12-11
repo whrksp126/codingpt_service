@@ -116,6 +116,23 @@ test('agent_state — 내용성 필드는 절대 실리지 않는다(화이트�
   }
 });
 
+test('agent_state — 로컬 모델 정체성(brand/model)은 추가 전용으로 통과한다(2026-12-11)', () => {
+  // 데몬 emitFrame 이 rec.model 이 있을 때만 싣는 표시 필드 — 클라 로고 사다리(resolveDisplayBrand)의 1순위 근거.
+  const ev = relay._normAgentState({ ...DAEMON_AGENT_STATE_FRAME.event, brand: 'qwen', model: 'qwen4:latest' });
+  assert.strictEqual(ev.brand, 'qwen');
+  assert.strictEqual(ev.model, 'qwen4:latest');
+  // 길이 상한(brand 32 · model 120) — 데몬측 slice 와 같은 규율.
+  const big = relay._normAgentState({ ...DAEMON_AGENT_STATE_FRAME.event, brand: 'x'.repeat(60), model: 'y'.repeat(200) });
+  assert.strictEqual(big.brand.length, 32);
+  assert.strictEqual(big.model.length, 120);
+  // 없으면(또는 빈 문자열) 키 생략 — 화이트리스트 계약(위 테스트)과 같은 추가 전용 규칙.
+  const none = relay._normAgentState(DAEMON_AGENT_STATE_FRAME.event);
+  assert.ok(!('brand' in none) && !('model' in none));
+  const blank = relay._normAgentState({ ...DAEMON_AGENT_STATE_FRAME.event, brand: '', model: '   ' });
+  assert.ok(!('brand' in blank), '빈 brand 는 싣지 않는다');
+  assert.ok(!('model' in blank) || blank.model === '   ', 'model 은 trim 하지 않는다(데몬이 trim 뒤 보냄 — 서버는 그대로 통과)');
+});
+
 test('agent_state — ended→gone / launching→idle 을 서버도 한 번 더 접는다(토글 영구 고착 방지)', () => {
   // 정본은 데몬 wireStateOf 지만, 어긋났을 때의 증상이 "claude 를 끝냈는데 Chat 토글이 영구히 켜진
   //  채로 남고 tab.cmd 폴백도 영구 비활성" 이라 서버에서도 접는다(PC pane.js:783 `st.state !== "gone"`).

@@ -1099,12 +1099,17 @@ function normAgentState(raw) {
   const agent = typeof raw.agent === 'string' && raw.agent ? raw.agent.slice(0, 32) : null;
   const sessionId = typeof raw.sessionId === 'string' && raw.sessionId ? raw.sessionId.slice(0, 128) : null;
   const source = raw.source === 'hook' || raw.source === 'watch' ? raw.source : undefined;
+  // 로컬 모델 정체성(표시 전용, 추가 전용) — 브랜드 키/모델 태그가 있을 때만 통과시킨다.
+  const brand = typeof raw.brand === 'string' && raw.brand ? raw.brand.slice(0, 32) : null;
+  const model = typeof raw.model === 'string' && raw.model ? raw.model.slice(0, 120) : null;
   return {
     cwd, win, state, agent, version,
     at: at != null && at > 0 ? at : Date.now(),
     sessionId,
     ...(source ? { source } : {}),
     ...(since != null && since > 0 ? { since } : {}),
+    ...(brand ? { brand } : {}),
+    ...(model ? { model } : {}),
   };
 }
 

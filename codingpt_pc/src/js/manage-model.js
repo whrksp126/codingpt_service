@@ -5,6 +5,9 @@ export const AGENT_NAMES = {
   claude: "Claude", codex: "Codex", local: "로컬 모델", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "OpenCode", copilot: "GitHub Copilot", amp: "Amp", droid: "Droid",
   grok: "Grok", antigravity: "Antigravity", kimi: "Kimi", "qwen-code": "Qwen Code", kiro: "Kiro", pi: "Pi", goose: "Goose", aider: "Aider", crush: "Crush",
   cline: "Cline", kilo: "Kilo Code", auggie: "Auggie", continue: "Continue", codebuff: "Codebuff", "mistral-vibe": "Mistral Vibe",
+  // 로컬 모델의 **브랜드 키**(로컬-llm-model.js MODEL_BRANDS 값) — brandOf() 결과가 여기 들어오므로
+  //  이름 사전에도 있어야 한다(에이전트 행 라벨이 "qwen" 같은 원문 id로 새지 않는다 — 2026-12-11).
+  qwen: "Qwen", openai: "OpenAI", llama: "Llama", mistral: "Mistral", deepseek: "DeepSeek",
 };
 /** 작업을 맡길 수 있는 에이전트(프롬프트를 실행 인자로 받는 것). 데몬 TASK_AGENTS 와 같다. */
 export const TASK_AGENT_IDS = ["claude", "codex", "local", "gemini", "cursor-agent", "opencode", "copilot", "droid", "grok", "antigravity", "pi"];

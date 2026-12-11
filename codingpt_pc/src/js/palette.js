@@ -131,11 +131,13 @@ function tabItems() {
       const st = win != null ? S.agentStateOf(w.localPath || "", win) : null;
       const sess = win != null ? tabSession(host, w.localPath || "", { win }) : null;
       const ag = (st && st.agent) || (s.kind === "chat" ? s.agent || "claude" : sess ? sess.agent : null);
+      // 로고 = 표시 브랜드(push.brand → tab.agentBrand/tab.brand → 실행 신정) — 로컬 모델은 모델 회사 마크.
+      const brand = (st && st.brand) || (tab && (tab.agentBrand || tab.brand)) || ag;
       const attention = !!st && (st.state === "permission" || st.state === "needsInput");
       out.push({
         key: "tab:" + key, kind: "tab", wsId: w.id, host, at: visitedAt(key), current: key === cur, attention,
         label: (sess && sess.title) || s.label, keywords: `${wsName} ${s.kind} ${ag ? agentName(ag) : ""} ${attention ? TX().agentIdle : st && st.state === "working" ? TX().agentWorking : ""}`,
-        icon: (ag && agentMarkHtml(ag, { size: 15 })) || (s.kind === "ide" ? icons.code({ size: 15 }) : s.kind === "preview" ? icons.globe({ size: 15 })
+        icon: (brand && agentMarkHtml(brand, { size: 15 })) || (s.kind === "ide" ? icons.code({ size: 15 }) : s.kind === "preview" ? icons.globe({ size: 15 })
           : s.kind === "chat" ? icons.chat({ size: 15 }) : s.kind === "emulator" ? icons.smartphone({ size: 15 }) : icons.terminal({ size: 15 })),
         dot: st ? agentDot(st.state) : "", badge: key === cur ? TX().nowTab : "", loc: wsName, color: S.wsColor(w.id),
         run: () => inWs(w.id, () => activateSurface(s.paneId, s.index)),
@@ -155,7 +157,8 @@ function tabItems() {
     const name = S.wsDisplayName(w);
     out.push({
       key: `tab:${w.id}|t:${win}`, kind: "tab", wsId: w.id, host: hostOfWs(w), at: visitedAt(`${w.id}|t:${win}`) || v.at || 0, attention,
-      label: agentName(v.agent), keywords: name, icon: agentMarkHtml(v.agent, { size: 15 }) || icons.terminal({ size: 15 }), dot: agentDot(v.state),
+      // 라벨·로고 모두 표시 브랜드 우선 — 로컬 모델 행에 "Claude" 가 남지 않게(2026-12-11).
+      label: agentName(v.brand || v.agent), keywords: name, icon: agentMarkHtml(v.brand || v.agent, { size: 15 }) || icons.terminal({ size: 15 }), dot: agentDot(v.state),
       loc: name, color: S.wsColor(w.id),
       run: () => import("./tasks-view.js").then((m) => m.openRunTerminal(w.id, win, { task: S.isTaskWorkspace(w) })),
     });
@@ -185,7 +188,7 @@ function convItems(openKeys) {
       if (!label) continue;
       const name = S.wsDisplayName(w);
       out.push({ key: `conv:${host}:${t.id}`, kind: "conv", wsId: w.id, host, at: t.lastAt || t.createdAt || 0, label,
-        keywords: `${name} ${t.title ? String(t.preview || "").slice(0, 160) : ""}`, icon: agentMarkHtml(t.agent || "claude", { size: 15 }) || icons.chat({ size: 15 }),
+        keywords: `${name} ${t.title ? String(t.preview || "").slice(0, 160) : ""}`, icon: agentMarkHtml(t.brand || t.agent || "claude", { size: 15 }) || icons.chat({ size: 15 }),
         loc: name, color: S.wsColor(w.id), run: () => inWs(w.id, () => openConvTab(t.id, t.title || "")) });
     }
   }

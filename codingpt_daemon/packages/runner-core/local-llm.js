@@ -52,6 +52,44 @@ const CATALOG = [
   { tag: 'qwen3.5:9b', name: 'Qwen3.5 9B', sizeGB: 7, family: 'Qwen3.5', desc: '16GB 기기용. 가벼운 작업', ctxMax: 262144 },
 ];
 
+// ── 모델 브랜드(2026-12-11) — 표면의 로고는 "엔진(Ollama)"이 아니라 **모델의 브랜드** ─────────────
+//  사용자 결정: "엔진은 올라마, 모델은 회사마다 로고가 있다" 가 더 친절한 표현. 로고 에셋은
+//  simple-icons(qwen·openai·deepseek) 를 클라 두 벌(PC icons.js · 앱 AgentLogo.tsx)에 같은 path 로 싣는다.
+//  llama·mistral 은 simple-icons 에 에셋이 없다 → brand 키는 보내되 로고는 일반 마크('local')로 폴백(클라 담당).
+//  규칙 정본 = 이 파일(데몬이 와이어에 brand 키를 실어 보낸다). 클라 미러: local-llm-model.js / localLlmModel.ts.
+const BRAND_PREFIXES = [
+  ['qwen', 'qwen'],
+  ['gpt-oss', 'openai'],
+  ['llama', 'llama'],
+  ['mistral', 'mistral'],
+  ['deepseek', 'deepseek'],
+];
+/** family/태그 → 브랜드 키. ':' 앞 부분이 family 이름이다 — 접두사 매치(모르면 null = 호출측이 일반 마크 폴백). */
+function brandKeyOf(name) {
+  const fam = String(name || '').split(':')[0].trim().toLowerCase();
+  if (!fam) return null;
+  for (const [prefix, brand] of BRAND_PREFIXES) if (fam.startsWith(prefix)) return brand;
+  return null;
+}
+/** 태그 → 브랜드 키(카탈로그 family 가 정본, 미카탈로그는 태그 접두사 추측 — 과도 추측 금지: 접두사 일치만). */
+function brandOfTag(tag) {
+  const cat = CATALOG.find((c) => c.tag === tag);
+  return brandKeyOf((cat && cat.family) || tag);
+}
+/** 실행 기록의 모델('local:<태그>') → 브랜드 키. 알 수 없는 family 는 'local'(일반 마크). 로컬 모델이 아니면 null.
+ *  양끝 따옴표는 관대하게 벗긴다(splitArgs 와 같은 규칙) — 스레드 model 은 클라이언트가 보낸 값이 그대로 들어올 수 있다. */
+function brandOfModel(model) {
+  const raw = typeof model === 'string' ? model.replace(/^['"]+|['"]+$/g, '') : model;
+  const tag = tagOf(raw);
+  if (!tag) return null;
+  return brandOfTag(tag) || 'local';
+}
+/** 태그의 읽기 좋은 이름(카탈로그 name, 없으면 :latest 친 태그) — 알림 타이틀 등. */
+function nameOfTag(tag) {
+  const cat = CATALOG.find((c) => c.tag === tag);
+  return cat ? cat.name : String(tag || '').replace(/:latest$/, '');
+}
+
 // ── 저장소: <stateDir>/local-llm.json ──────────────────────────────────────────
 const storeFile = () => path.join(runtime.stateDir(), 'local-llm.json');
 const dataDir = () => path.join(runtime.stateDir(), 'local-llm');
@@ -323,6 +361,9 @@ function envFor(tag, s = load()) {
     ANTHROPIC_AUTH_TOKEN: 'codingpt-local',
     ANTHROPIC_API_KEY: '',
     ANTHROPIC_MODEL: tag,
+    // 표식: 이 프로세스(와 훅 자식)가 로컬 모델로 돌고 있다는 사실 — 훅(cpt claude-hook)이 자기보고에
+    //  싣어 데몬(agent-state)이 터미널/채팅 표면의 **브랜드 로고** 판정 근거로 쓴다(2026-12-11).
+    CPT_LOCAL_MODEL: tag,
     ANTHROPIC_DEFAULT_OPUS_MODEL: tag,
     ANTHROPIC_DEFAULT_SONNET_MODEL: tag,
     ANTHROPIC_DEFAULT_FABLE_MODEL: tag,
@@ -418,7 +459,7 @@ async function agentEntry(claudeInstalled) {
   return {
     id: 'local', name: '로컬 모델', label: '로컬 모델', runAs: 'claude', local: true,
     installed: !!(engine && claudeInstalled && models.length), engine, claude: !!claudeInstalled,
-    models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint })),
+    models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint, brand: m.brand || null })),
     defaultModel: models[0] ? models[0].id : null,
   };
 }
@@ -438,7 +479,8 @@ function resolveAgent(agent, model) {
 function entry(tag, m) {
   const cat = CATALOG.find((c) => c.tag === tag);
   const label = cat ? cat.name : tag.replace(/:latest$/, '');
-  return { id: PREFIX + tag, label: `${label} (로컬)`, hint: `이 PC 에서 실행 · Ollama${m && m.params ? ` · ${m.params}` : ''}`, local: true };
+  // brand = 로고 해석 키(클라가 그림을 고른다) — 알 수 없는 family 는 'local'(일반 마크).
+  return { id: PREFIX + tag, label: `${label} (로컬)`, hint: `이 PC 에서 실행 · Ollama${m && m.params ? ` · ${m.params}` : ''}`, local: true, brand: brandOfTag(tag) || 'local' };
 }
 
 // ── 상태 ───────────────────────────────────────────────────────────────────
@@ -515,6 +557,7 @@ async function handle(method, params) {
 module.exports = {
   configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
   isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
+  brandKeyOf, brandOfTag, brandOfModel, nameOfTag,
   PREFIX, CATALOG,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };

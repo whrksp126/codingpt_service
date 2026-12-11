@@ -1717,6 +1717,9 @@ function mapClaudeHook(sub, payload) {
     //  상태가 launching 에 영구 고착된다. agent_type 은 진단용으로만 함께 싣는다.
     subagent: d.agent_id ? { id: d.agent_id, type: d.agent_type || null } : null,
     agentType: d.agent_type || null, // 진단 전용(판정에 쓰지 말 것)
+    // 로컬 모델 자기보고(표시 전용) — 로컬 실행은 env CPT_LOCAL_MODEL=<tag>로 띄우므로 훅 프로세스가
+    //  그대로 상속받는다. 데몬(agent-state)이 rec.model 로 저장해 로고/알림 타이틀의 정체성 근거로 쓴다.
+    localModel: process.env.CPT_LOCAL_MODEL || null,
   };
   switch (event) {
     case 'session_start':

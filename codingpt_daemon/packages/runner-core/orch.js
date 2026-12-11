@@ -1451,12 +1451,14 @@ function agentSessions() {
     if (!v || !v.attached || v.cwdRel == null || v.tid == null) continue;
     const state = v.state === 'launching' ? 'idle' : v.state;
     const line = state !== 'working' && v.summary ? String(v.summary).split('\n').map((x) => x.trim()).find(Boolean) || '' : '';
-    out.push({ cwd: v.cwdRel, tid: v.tid, tsession: v.key, agent: v.agent || null, state, since: v.since || null, detail: line.slice(0, 160) });
+    out.push({ cwd: v.cwdRel, tid: v.tid, tsession: v.key, agent: v.agent || null, state, since: v.since || null, detail: line.slice(0, 160),
+      // 로컬 모델 정체성(표시 전용, 추가 전용) — 사이드바 행 로고가 모델 회사를 그리게 하는 재료.
+      ...(v.model ? { model: v.model, brand: v.brand || null } : {}) });
   }
   // 채팅으로 하는 대화(터미널이 아니다 — tid 없음, threadId 로 가리킨다)
   try {
     const chats = inj.conv && typeof inj.conv.sessionsBrief === 'function' ? inj.conv.sessionsBrief() : [];
-    for (const c of chats) out.push({ cwd: c.cwd, tid: null, threadId: c.threadId, chat: true, agent: c.agent, state: c.state, since: c.since, title: c.title, detail: c.detail, model: c.model });
+    for (const c of chats) out.push({ cwd: c.cwd, tid: null, threadId: c.threadId, chat: true, agent: c.agent, state: c.state, since: c.since, title: c.title, detail: c.detail, model: c.model, ...(c.brand ? { brand: c.brand } : {}) });
   } catch (_) { /* 구 번들 */ }
   return out;
 }

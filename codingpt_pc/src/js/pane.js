@@ -18,7 +18,7 @@ import { recordVisit, queryHistory, googleSuggest } from "./preview-history.js";
 import { ChatView } from "./chat-view.js";
 import { ConvView, adoptErrorText } from "./conv-view.js";
 import { CHAT, chatBetaEnabled } from "./chat-model.js";
-import { resolveAgentPresence, resolveToggleVisible, resolveChatReady, resolveAgentBrand } from "./agent-signal.js";
+import { resolveAgentPresence, resolveToggleVisible, resolveChatReady, resolveAgentBrand, resolveDisplayBrand } from "./agent-signal.js";
 import { paneApprovalCount } from "./approvals.js";
 import { orchTabRole, tabSession, GLYPH_TEXT } from "./orch-roles.js";
 import { attachTermLinks, splitPathLine } from "./term-links.js";
@@ -34,7 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
-import { localAgentOf, localModelsOf, localLaunch } from "./local-llm-model.js";
+import { LOCAL_AGENT, localAgentOf, localModelsOf, localLaunch } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -194,7 +194,9 @@ export function surfaceIcon(kind, node) {
   //  파일 pane — 파일 트리와 같은 Material 아이콘(2026-10).
   if (kind === "ide") return (o) => fileIcon((node && node.openPath) || "", (o && o.size) || 14);
   //  채팅 = 그 대화를 돌리는 에이전트의 로고(Claude·Codex…). 대화 전(새 채팅)은 기본 에이전트(claude) — 지금 채팅 엔진이 claude 만 띄운다.
-  if (kind === "chat") return (o) => agentMarkHtml((node && node.agent) || "claude", o) || icons.chat(o);
+  //  ★ brand(데몬 계산 — 로컬 모델이면 모델 회사 로고)이 agent 보다 위(2026-12-11): 실행은 claude 로 남아도
+  //   탭 로고는 실제 정체성(Qwen 등)을 보여 준다.
+  if (kind === "chat") return (o) => agentMarkHtml((node && node.brand) || (node && node.agent) || "claude", o) || icons.chat(o);
   if (kind === "emulator") return icons.smartphone;
   return icons.globe;
 }
@@ -1155,9 +1157,11 @@ export class PaneView {
   _tabAgentMark(tab) {
     if (!tab || !isTermTab(tab) || typeof tab.win !== "number") return null;
     const cwd = this.ctx.localPath || "";
-    const brand = resolveAgentBrand({
+    // resolveDisplayBrand(표시 전용 사다리 — push.brand → tab.agentBrand → resolveAgentBrand).
+    //  로컬 모델 터미널은 실행 신정이 claude 여도 모델 회사 로고를 그린다(2026-12-11).
+    const brand = resolveDisplayBrand({
       push: this.ctx.agentStateOf?.(cwd, tab.win) || null,
-      tab: { cmd: tab.cmd, title: tab.title, agent: tab.agent, agentName: tab.agentName, agentState: tab.agentState, mode: tab.mode },
+      tab: { cmd: tab.cmd, title: tab.title, agent: tab.agent, agentName: tab.agentName, agentState: tab.agentState, mode: tab.mode, agentBrand: tab.agentBrand, agentModel: tab.agentModel },
     });
     return agentMarkHtml(brand, { size: 13 });
   }
@@ -1190,9 +1194,9 @@ export class PaneView {
   _activeAgentBrand() {
     const tab = this.node.tabs?.[this.node.active];
     if (!tab || !isTermTab(tab) || typeof tab.win !== "number") return null;
-    return resolveAgentBrand({
+    return resolveDisplayBrand({ // _tabAgentMark 와 같은 사다리(표시 전용) — 로컬 모델은 모델 회사 로고
       push: this.ctx.agentStateOf?.(this.ctx.localPath || "", tab.win) || null,
-      tab: { cmd: tab.cmd, title: tab.title, agent: tab.agent, agentName: tab.agentName, agentState: tab.agentState, mode: tab.mode },
+      tab: { cmd: tab.cmd, title: tab.title, agent: tab.agent, agentName: tab.agentName, agentState: tab.agentState, mode: tab.mode, agentBrand: tab.agentBrand, agentModel: tab.agentModel },
     });
   }
   // 지금 이 pane 이 Chat 모드를 그리고 있는가(리사이즈/크기주장 억제 판정의 단일 기준).
@@ -1906,14 +1910,16 @@ export class PaneView {
       land.appendChild(b);
     };
     const open = (kind, extra) => this.ctx.onLanding?.(this.id, kind, extra);
-    for (const a of agents) row(agentMarkHtml(a.id, { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
+    // 로컬 모델 항목의 로고 = **모델 회사** 마크(데몬이 brand 를 싣는다 — 구 데몬이면 'local' 폴백).
+    const agentBrandOf = (a) => (a && a.id === LOCAL_AGENT && lModels.length ? (lModels[0].brand || LOCAL_AGENT) : (a && a.id) || null);
+    for (const a of agents) row(agentMarkHtml(agentBrandOf(a), { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
     // 로컬 모델(설정 › 로컬 AI 에서 받아 둔 것) — 하나면 바로, 여럿이면 이 PC 의 모델 중에서 고른다.
     if (lModels.length) {
-      row(agentMarkHtml("local", { size: 16 }), lModels.length === 1 ? `${i18n.t('로컬 모델')} · ${lModels[0].label}` : i18n.t('로컬 모델') + " ›", () => {
+      row(agentMarkHtml(lModels[0].brand || LOCAL_AGENT, { size: 16 }), lModels.length === 1 ? `${i18n.t('로컬 모델')} · ${lModels[0].label}` : i18n.t('로컬 모델') + " ›", () => {
         if (lModels.length === 1) { open("terminal", localLaunch(lModels[0].id)); return; }
         const b = land.querySelector(".pane-land-row.pl-local") || land;
         const r = b.getBoundingClientRect();
-        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, lModels.map((lm) => ({ icon: agentMarkHtml("local", { size: 14 }), label: lm.label, onClick: () => open("terminal", localLaunch(lm.id)) }))));
+        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, lModels.map((lm) => ({ icon: agentMarkHtml(lm.brand || LOCAL_AGENT, { size: 14 }), label: lm.label, onClick: () => open("terminal", localLaunch(lm.id)) }))));
       });
       land.lastElementChild?.classList.add("pl-local");
     }
@@ -1923,7 +1929,7 @@ export class PaneView {
       const CHAT_AGENTS = ["claude", "codex", "gemini"];
       const chatAgents = off ? [] : cachedAgents().agents.filter((a) => a.installed && CHAT_AGENTS.includes(a.id));
       const picks = [...chatAgents.map((a) => ({ icon: agentMarkHtml(a.id, { size: 14 }) || "", label: a.name, agent: a.id, model: "" })),
-        ...lModels.map((lm) => ({ icon: agentMarkHtml("local", { size: 14 }), label: `${lm.label} · ${i18n.t('로컬')}`, agent: "local", model: lm.id }))];
+        ...lModels.map((lm) => ({ icon: agentMarkHtml(lm.brand || LOCAL_AGENT, { size: 14 }), label: `${lm.label} · ${i18n.t('로컬')}`, agent: LOCAL_AGENT, model: lm.id }))];
       const openChat = (p) => { void import("./conv-view.js").then((m) => { if (p) m.presetNewChat(p.agent, p.model); open("chat"); }); };
       row(icons.chat({ size: 16 }), picks.length > 1 ? i18n.t('채팅') + " ›" : i18n.t('채팅'), () => {
         if (picks.length <= 1) { openChat(picks[0]); return; }

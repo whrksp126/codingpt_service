@@ -156,6 +156,8 @@ export function buildDashboard(input) {
       k, kind: "agent", source: "snap", host, cwd: s.cwd, win: Number(s.win),
       agent: live.agent, task: null, run: null, live, approvals: [], unread: 0,
       wsId: w ? w.id : null, wsName: w ? w.name : null,
+      // 로컬 모델 정체성(표시 전용, 추가 전용) — 행 로고/라벨이 실행 신정(claude)이 아니라 모델 회사를 그리게 한다.
+      ...(s.brand ? { brand: s.brand, model: s.model || null } : {}),
     });
   }
 

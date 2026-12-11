@@ -123,7 +123,8 @@ function agentSignal(session, cmd, title) {
     // 3값 정규화 — true/false 외의 값(null·undefined)은 전부 모름으로 접는다.
     if (s) {
       const on = s.on === true ? true : (s.on === false ? false : null);
-      return { on, agent: s.agent || null, state: s.state || null, source: s.source || null, ready: typeof s.ready === 'boolean' ? s.ready : null };
+      // 로컬 모델 정체성(표시 전용, 추가 전용 필드) — 모델 태그가 있을 때만 실린다.
+      return { on, agent: s.agent || null, state: s.state || null, source: s.source || null, ready: typeof s.ready === 'boolean' ? s.ready : null, ...(s.model ? { model: s.model, brand: s.brand || null } : {}) };
     }
   } catch (_) { /* noop */ }
   return { on: null, agent: null, state: null, source: null, ready: null };   // 조회 실패 = 모름(부정 아님)
@@ -158,6 +159,8 @@ async function listTerminals(ns) {
     rows.push({
       index: tid, name: s.windowName || '', command: (s.command || '').trim(), session: sname, created: s.createdAt || 0,
       agent: sig.on, agentName: sig.agent, agentState: sig.state, agentSource: sig.source, agentReady: sig.ready,
+      // 로컬 모델 정체성(표시 전용, 추가 전용) — 훅이 CPT_LOCAL_MODEL 로 자기보고한 경우에만 실린다.
+      ...(sig.model ? { agentModel: sig.model, agentBrand: sig.brand || null } : {}),
     });
   }
   rows.sort((a, b) => (a.created - b.created) || (a.index - b.index));

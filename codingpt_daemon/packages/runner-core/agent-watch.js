@@ -147,6 +147,9 @@ function agentSignalOf(session, cmd, title) {
     state: att.attached ? att.state : (tStatus || 'idle'),
     source: att.attached ? (att.source || 'hook') : 'title',
     ready: att.ready,
+    // 로컬 모델 정체성(표시 전용) — 훅 자기보고(CPT_LOCAL_MODEL)로만 채워진다. 없으면 키 자체를
+    // 싣지 않는다(클라는 키 부재 = 모름, null = 덮어쓰기 금지로 이미 접는다).
+    ...(att.model ? { model: att.model, brand: att.brand || null } : {}),
   };
 }
 

@@ -11,6 +11,11 @@ const cases = {
   activePulls: [[{ pulls: [{ done: true }, { done: false, tag: 'a' }] }], [null]],
   modelLabel: [['qwen4:latest', [{ tag: 'qwen4:latest', name: 'Qwen4 35B-A3B' }]], ['gpt-oss:20b', []], ['x:latest', null]],
   localModelsOf: [[{ models: [{ id: 'opus' }, { id: 'local:qwen4:latest' }] }], [null]],
+  // 표시 브랜드(2026-12-11) — 모델 회사 로고 표 + brandOf 사다리(와이어 brand 우선 → 태그 역산 → local).
+  brandKeyOfTag: [['qwen4:latest'], ['gpt-oss:20b'], ['Llama3.1:70b'], ['Mistral-Large'], ['deepseek-r1:32b'], [''], ['x:latest'], [null]],
+  brandOf: [['claude', 'local:qwen4:latest', undefined], ['claude', null, 'qwen'], ['codex', null, null],
+    ['claude', "local:foo:latest", null], ['claude', 'opus', undefined], [null, 'local:gpt-oss:20b', '']],
+  localModelShort: [['local:qwen4:latest'], ["'local:gpt-oss:20b'"], ['x:latest'], [null]],
 };
 const eng = [{ engine: { installed: false } }, { engine: { installed: true, version: '0.40.21', running: false } }, { engine: { installed: true, version: '0.40.21', running: true, managed: true } }, { engine: { installed: true, running: true, managed: false } }];
 const tmp = path.join(process.env.TMPDIR || '/tmp', `llmprobe-${process.pid}.mjs`);

@@ -925,7 +925,7 @@ export class ConvView {
     if (el) return;
     el = document.createElement("div");
     el.className = "chat-blank empty";
-    const agent = (this.m.thread && this.m.thread.agent) || "claude";
+    const agent = (this.m.thread && this.m.thread.brand) || (this.m.thread && this.m.thread.agent) || "claude"; // brand(로컬 모델 회사 마크) 우선
     el.innerHTML = `<span class="chat-blank-ic">${agentMarkHtml(agent, { size: 30 }) || icons.chat({ size: 30 })}</span>`
       + `<div class="chat-blank-title empty-title">${i18n.t('무엇이든 요청하세요')}</div>`;
     this.rowsEl.appendChild(el);

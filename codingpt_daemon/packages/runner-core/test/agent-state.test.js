@@ -8,7 +8,8 @@ const st = require('../agent-state');
 
 const clock = { t: 1700000000000 };
 const fired = [];
-st.configure({ now: () => clock.t, notify: async (p) => { fired.push(p); }, log: null });
+const frames = [];   // 와이어 방출 캡처(agent_state 프레임 — model/brand 싣는지 확인용)
+st.configure({ now: () => clock.t, notify: async (p) => { fired.push(p); }, log: null, emit: (f) => { frames.push(f); return true; } });
 
 const KEY = (tid) => `cpt-demo--t-${tid}`;
 const ID = (tid) => ({ tid, cwdRel: 'proj/demo', wsName: 'demo', agent: 'claude' });
@@ -16,6 +17,7 @@ const hook = (tid, ev) => st.applyHook(KEY(tid), { v: 2, sessionId: 'sess-a', ..
 
 function reset(t) {
   fired.length = 0;
+  frames.length = 0;
   st._reset();
   if (t != null) clock.t = t;
 }
@@ -288,4 +290,43 @@ test('에이전트 신호가 없는 일반 셸 터미널은 레코드를 만들�
   assert.strictEqual(r.skipped, 'no_signal');
   assert.strictEqual(st.snapshot().length, 0);
   assert.strictEqual(st.statusOf(KEY(18)), 'idle');
+});
+
+test('로컬 모델 정체성 — ev.localModel 이 model 기록 · 알림 타이틀 = 모델 이름 · 와이어 프레임이 model+brand 싣음(2026-12-11)', async () => {
+  reset();
+  await hook(20, { event: 'session_start', localModel: 'qwen4:latest' });
+  const a = st.attachmentOf(KEY(20));
+  assert.strictEqual(a.agent, 'claude', '실행 신정은 그대로 — brand 는 표시만 바꾼다');
+  assert.strictEqual(a.model, 'qwen4:latest');
+  assert.strictEqual(a.brand, 'qwen');
+  const row = st.snapshot('proj/demo').find((x) => x.tid === 20);
+  assert.strictEqual(row.model, 'qwen4:latest');
+  assert.strictEqual(row.brand, 'qwen');
+  const frame = frames.find((f) => f.event && f.event.cwd === 'proj/demo' && f.event.win === 20);
+  assert.ok(frame, '세션 시작 와이어 프레임이 나가야 한다');
+  assert.strictEqual(frame.event.model, 'qwen4:latest');
+  assert.strictEqual(frame.event.brand, 'qwen');
+
+  // 알림 타이틀 — 모델 이름이 "Claude" 를 이긴다(정체성 표시).
+  await hook(20, { event: 'prompt', promptId: 'p1' });
+  clock.t += 5000;
+  await hook(20, { event: 'stop', promptId: 'p1', backgroundTasks: 0, summary: '로컬 실행 완료' });
+  assert.strictEqual(fired.length, 1);
+  assert.strictEqual(fired[0].title, 'Qwen4 35B-A3B');
+
+  // 명시적 null(빈 문자열)은 해제 — 같은 터미널에서 평범한 claude 로 돌면 claude 로 돌아간다.
+  await hook(20, { event: 'notification', notificationType: 'auth_success', localModel: '' });
+  assert.strictEqual(st.attachmentOf(KEY(20)).model, null);
+  assert.ok(!('model' in st.snapshot('proj/demo').find((x) => x.tid === 20)), '모델 없으면 필드 생략(추가 전용)');
+});
+
+test('modelFor — tid 우선 · cwdRel 짝 · 모델 없으면 null(chat.open 창구, 2026-12-11)', async () => {
+  reset();
+  await hook(21, { event: 'session_start', localModel: 'gpt-oss:20b' });
+  assert.deepStrictEqual(st.modelFor('proj/demo', 21), { model: 'gpt-oss:20b', brand: 'openai', name: 'gpt-oss 20B' });
+  assert.strictEqual(st.modelFor('proj/demo', 999), null, '모델 기록 없는 tid 는 null');
+  assert.strictEqual(st.modelFor('proj/demo', null).brand, 'openai', 'tid 없으면 cwdRel 로 짝짓는다');
+  reset();
+  await hook(22, { event: 'session_start' });   // 로컬 모델 아닌 평범한 claude
+  assert.strictEqual(st.modelFor('proj/demo', 22), null);
 });

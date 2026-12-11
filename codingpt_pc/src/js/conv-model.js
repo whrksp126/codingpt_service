@@ -1460,10 +1460,14 @@ export function pickConvTab(cands, threadId) {
 export function tabPatchFor(tab, threadId, thread) {
   const t = tab || {};
   const out = {};
+  // 표시 브랜드(로고) — 데몬이 스레드에 계산해 싣는 값(additive). agent 와 나란히 실어야
+  //  로컬 모델 대화가 Claude 가 아니라 모델 회사 로고를 탭에 그린다(2026-12-11).
+  if (thread && thread.brand && thread.brand !== t.brand) out.brand = thread.brand;
   if ((threadId || undefined) !== (t.threadId || undefined)) {
     out.threadId = threadId || undefined;
     out.title = (thread && typeof thread.title === 'string' && thread.title.trim()) || undefined;
     if (thread && thread.agent) out.agent = thread.agent;
+    if (thread && thread.brand) out.brand = thread.brand;
     return out;
   }
   // 탭 아이콘 = 에이전트 로고 — 대화의 에이전트를 탭에 적어 둔다(목록·다른 기기에서도 같은 로고).

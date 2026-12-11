@@ -208,6 +208,13 @@ function push(frame) {
 function publicThread(t) {
   if (!t) return null;
   const { x, ...rest } = t; // x = 내부 장부(clientId·가져오기 오프셋) — 와이어에 싣지 않는다
+  // 로컬 모델 대화의 표시 브랜드(로고 해석용) — **저장하지 않고 계산만** 한다(구 스레드도 응답마다
+  //  스스로 브랜드를 얻는 자기치유 경로). agent='claude'·runAs 는 그대로이고 이건 표시 전용이다.
+  try {
+    const llm = lazy('./local-llm');
+    const brand = llm && llm.brandOfModel ? llm.brandOfModel(rest.model) : null;
+    if (brand) rest.brand = brand;
+  } catch (_) { /* 브랜드 표 로드 실패 = 표시 폴백(기존 동작) */ }
   return rest;
 }
 
@@ -273,8 +280,11 @@ function sessionsBrief() {
     //  탭을 닫은 대화는 엔진이 아직 살아 있어도(유휴 정리 전) 올리지 않는다 — 일하는 중·답을 기다리는 중일 때만 남긴다
     //  (2026-10-28 신고: 채팅 pane 을 닫아도 사이드바에 계속 남았다).
     if (!openIn(t.cwd).has(String(t.id)) && !(live.has(t.id) && state !== 'idle')) continue;
+    let brand = null;
+    try { const llm = lazy('./local-llm'); brand = (llm && llm.brandOfModel ? llm.brandOfModel(t.model) : null) || null; } catch (_) { /* 폴백 */ }
     out.push({ cwd: t.cwd, threadId: t.id, agent: t.agent || 'claude', state, since: t.lastAt || t.createdAt || null,
-      title: String(t.title || '').slice(0, 120), detail: state === 'working' ? '' : String(t.preview || '').slice(0, 160), model: t.model || null });
+      title: String(t.title || '').slice(0, 120), detail: state === 'working' ? '' : String(t.preview || '').slice(0, 160), model: t.model || null,
+      ...(brand ? { brand } : {}) });
   }
   return out;
 }

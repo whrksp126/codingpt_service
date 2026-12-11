@@ -227,7 +227,7 @@ function renderAgentDetail(host, sel) {
   const st = V.statusOf(row);
   const box = document.createElement("div");
   box.className = "td-head";
-  box.innerHTML = `<div class="td-title">${agentMarkHtml(row.agent, { size: 16 }) || ""} ${esc(V.agentName(row.agent))}</div>`
+  box.innerHTML = `<div class="td-title">${agentMarkHtml(row.brand || row.agent, { size: 16 }) || ""} ${esc(V.agentName(row.brand || row.agent))}</div>`
     + `<div class="td-meta"><span>${esc(row.wsName || row.cwd)}</span><span>${esc(st.line)}</span></div>`;
   host.append(box);
   const acts = document.createElement("div");

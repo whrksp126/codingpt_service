@@ -93,6 +93,8 @@ function ensure(key, id = {}) {
       cwdRel: id.cwdRel || null,
       wsName: id.wsName || (id.cwdRel ? path.basename(id.cwdRel) : null),
       agent: id.agent || null,
+      // 로컬 모델 태그(CPT_LOCAL_MODEL 표식 → 훅 자기보고) — 표면의 브랜드 로고 판정 근거(2026-12-11).
+      model: id.model || null,
       state: 'launching',        // 아직 어떤 신호도 확정되지 않은 초기값
       version: 0,
       since: t,
@@ -123,6 +125,7 @@ function ensure(key, id = {}) {
   if (id.cwdRel) { rec.cwdRel = id.cwdRel; if (!id.wsName) rec.wsName = path.basename(id.cwdRel); }
   if (id.wsName) rec.wsName = id.wsName;
   if (id.agent) rec.agent = id.agent;
+  if (id.model) rec.model = id.model;   // 나중에 알게 된 모델은 채운다(null 로 덮지 않는다)
   return rec;
 }
 
@@ -183,6 +186,19 @@ function wireStateOf(rec) {
 
 // 실패(cap 미선언·연결 없음)는 캐시에 남기지 않는다 — 다음 bump 가 다시 시도하고, 첫 성공 프레임이
 //  그 시점의 현재 상태를 실어 나른다(hello_ack 리싱크에만 의존하지 않는다).
+// 로컬 모델 태그 → 와이어 브랜드 키(local-llm 정본, lazy — 순수 스토어 규율 유지).
+//  알 수 없는 family 는 'local'(일반 마크) — "로컬인데 claude 로고"가 되돌아가면 정체성 표시가 깨진다.
+function wireBrand(tag) {
+  if (!tag) return null;
+  try { const llm = require('./local-llm'); return (llm.brandOfTag && llm.brandOfTag(tag)) || 'local'; } catch (_) { return 'local'; }
+}
+
+// 모델 태그 → 사람이 읽는 이름(카탈로그 name, 없으면 태그에서 :latest 를 뗀 것). 표시 전용.
+function wireName(tag) {
+  if (!tag) return null;
+  try { const llm = require('./local-llm'); return (llm.nameOfTag && llm.nameOfTag(tag)) || null; } catch (_) { return null; }
+}
+
 function emitFrame(rec, wire, force) {
   if (rec.cwdRel == null || rec.tid == null) return false;
   if (!force && lastEmitted.get(rec.key) === wire) return false;
@@ -198,6 +214,8 @@ function emitFrame(rec, wire, force) {
       sessionId: rec.sessionId || null,
       source: rec.source || 'hook',
       since: rec.since,
+      // 로컬 모델 표면 정보(additive, 2026-12-11) — 클라 로고 사다리가 읽는다. 없으면 필드 생략.
+      ...(rec.model ? { model: rec.model, brand: wireBrand(rec.model) } : {}),
     },
   };
   let sent = false;
@@ -235,12 +253,15 @@ function resyncAll() {
 //  신호로 내려간다 — agent-watch.agentSignalOf 참조).
 function attachmentOf(key) {
   const rec = states.get(String(key || ''));
-  if (!rec) return { attached: false, known: false, agent: null, state: null, source: null, hookGoverned: false, ready: null };
+  if (!rec) return { attached: false, known: false, agent: null, model: null, brand: null, state: null, source: null, hookGoverned: false, ready: null };
   const wire = wireStateOf(rec);
   return {
     attached: wire !== 'gone',
     known: true,
     agent: rec.agent || null,
+    // 로컬 모델 정체성(로고·라벨 표시용) — agent는 'claude' 로 남고 이건 표시만 바꾼다.
+    model: rec.model || null,
+    brand: rec.model ? wireBrand(rec.model) : null,
     state: wire,
     source: rec.source || null,
     hookGoverned: hookGoverned(rec.key),
@@ -297,7 +318,11 @@ async function fire(rec, kind, opts = {}) {
   }
   rec.fires.set(kind, now);
   const wsName = rec.wsName || (rec.cwdRel ? path.basename(rec.cwdRel) : '');
-  const title = opts.agentName || AGENT_TITLES.get(rec.agent) || 'AI 에이전트';
+  // 로컬 모델 터미널의 알림 타이틀 = 모델 이름(정체성 — "Claude" 가 아니라 "Qwen4 35B-A3B").
+  //  opts.agentName(감지 폴백의 일반 이름)보다 모델 이름이 더 구체적 — rec.model 이 있으면 그게 이기는 경로.
+  let title = null;
+  if (rec.model) { try { const llm = require('./local-llm'); title = (llm.nameOfTag && llm.nameOfTag(rec.model)) || null; } catch (_) { /* 폴백 */ } }
+  title = title || opts.agentName || AGENT_TITLES.get(rec.agent) || 'AI 에이전트';
   const body = opts.body ? String(opts.body).slice(0, SUMMARY_MAX) : undefined;
   const payload = {
     source: opts.source || rec.source || 'hook',
@@ -339,6 +364,12 @@ async function applyHook(key, ev = {}) {
   });
   // 훅이 도착했다는 사실 자체가 "이 터미널은 훅이 지배한다" 는 신호 — 이벤트를 무시하는 경로에서도 기록한다.
   rec.lastHookAt = now;
+  // 로컬 모델 표식(CPT_LOCAL_MODEL env → cpt claude-hook 가 싣음) — 있으면 그 태그, 없으면(명시적 null) 해제.
+  //  키가 아예 없으면(구 cpt) 건드리지 않는다(추가 전용). 같은 터미널에서 평범한 claude 로 돌면 null 로 리셋돼야
+  //  알림 타이틀/로고가 claude 로 돌아간다.
+  if (ev.localModel !== undefined) {
+    rec.model = typeof ev.localModel === 'string' && ev.localModel.trim() ? ev.localModel.trim().slice(0, 120) : null;
+  }
   if (ev.cwdRel != null || rec.cwdRel) noteHook(ev.cwdRel || rec.cwdRel, ev.tid != null ? ev.tid : rec.tid);
   const dt = Number.isFinite(Number(ev.at)) && Number(ev.at) > 0 ? Math.max(0, now - Number(ev.at)) : null;
 
@@ -591,6 +622,9 @@ function publicView(rec) {
     pending: rec.pending,
     summary: rec.summary,
     backgroundTasks: rec.backgroundTasks,
+    // 로컬 모델 정체성(표시 전용, 추가 전용) — 사이드바 에이전트 행의 로고가 실행 신정(claude)이
+    //  아니라 모델 회사 마크를 그리게 하는 재료(2026-12-11).
+    ...(rec.model ? { model: rec.model, brand: wireBrand(rec.model) } : {}),
   };
 }
 
@@ -638,6 +672,18 @@ function forget(key) {
   return true;
 }
 
+// (cwdRel, tid) → 로컬 모델 정체성. chat.open(transcript.js) 처럼 세션명을 모르는 호출자가
+//  "이 터미널의 표시 브랜드"를 묻는 창구(표시 전용, 추가 전용 — 없으면 키 부재로 답한다).
+function modelFor(cwdRel, tid) {
+  const want = tid == null || !Number.isInteger(Number(tid)) ? null : Number(tid);
+  for (const rec of states.values()) {
+    if (!rec.model) continue;
+    // tid(31-bit 안정 ID)가 있으면 그걸로, 없으면 cwdRel 로 짝짓는다.
+    if (want != null ? rec.tid === want : rec.cwdRel === (cwdRel || '')) return { model: rec.model, brand: wireBrand(rec.model), name: wireName(rec.model) };
+  }
+  return null;
+}
+
 // 테스트용 전면 초기화(agent-watch.js:204 _states 노출 컨벤션 미러).
 function _reset() {
   states.clear(); wsHooks.clear(); tombs.clear(); lastEmitted.clear();
@@ -649,6 +695,7 @@ module.exports = {
   applyHook, applyWatch,
   statusOf, legacyStatusOf, snapshot, hookGoverned, noteHook, hookRecent, forget,
   attachmentOf,             // 목록(terminal.list) 판정의 상태 쪽 절반 — agent-watch.agentSignalOf 가 소비
+  modelFor,                 // (cwdRel,tid) → 로컬 모델 정체성(표시 전용) — chat.open 이 싣는다
   subscribe, rawStateOf,    // Agent Tasks(tasks.js) — 전이 구독 + launching 비접힘 원본 상태
   wireStateOf, resyncAll,   // 상태 방출(기능3 2단계) — control.js 가 hello_ack 에서 리싱크를 부른다
   HOOK_GOVERN_MS, REFIRE_MIN_MS, PERMISSION_DEDUP_MS, HOOK_RECENT_MS, AGENT_STATE_CAP,

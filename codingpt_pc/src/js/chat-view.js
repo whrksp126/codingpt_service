@@ -371,6 +371,8 @@ export class ChatView {
           this._lastSeq = 0;
           this._sessionId = r.sessionId || null;
           this._agent = r.agent || this._agent || null;
+          this._brand = r.brand || null;   // 로컬 모델 정체성(표시 전용) — 데몬이 실어 오면 그 로고를 그린다
+          this._modelName = r.name || null; // 카탈로그 이름("Qwen4 35B-A3B") — 플레이스홀더의 근거
           this._openFailed = null;
           this._noSession = String(r.reason || "none");
           this._noSessionAt = Date.now();
@@ -387,6 +389,8 @@ export class ChatView {
         this._noSession = null;
         this._probeUntil = 0;
         this._agent = r.agent || this._agent || null;
+        this._brand = r.brand || null;   // 로컬 모델 정체성(표시 전용) — 대화가 있어도 브랜드 로고는 동일 규칙
+        this._modelName = r.name || null;
         this._chatId = r.chatId || null;
         this._epoch = r.epoch || "";
         this._sessionId = r.sessionId || null;
@@ -1532,7 +1536,7 @@ export class ChatView {
     const wrap = document.createElement("div");
     wrap.className = "chat-blank empty";
     // 글리프는 붙어 있는 에이전트를 알면 그 로고(참고 앱들도 자기 로고를 쓴다), 모르면 말풍선.
-    const mark = agentMarkHtml(this._agent, { size: 30 }) || icons.chat({ size: 30 });
+    const mark = agentMarkHtml(this._brand || this._agent, { size: 30 }) || icons.chat({ size: 30 });
     wrap.innerHTML =
       `<span class="chat-blank-ic">${mark}</span>` +
       `<div class="chat-blank-title empty-title">${i18n.t('무엇이든 요청하세요')}</div>`;
@@ -1848,7 +1852,8 @@ export class ChatView {
     const has = !!composerHasText(this._ceText());
     if (this.sendEl) this.sendEl.disabled = !has;
     if (this.inputEl) {
-      const name = agentDisplayName(this._agent);
+      // 로컬 모델이면 "Claude 에게 요청"이 아니라 **모델 이름**(정체성 — 2026-12-11).
+      const name = this._modelName || agentDisplayName(this._agent);
       this.inputEl.dataset.ph = name ? name + i18n.t('에게 요청') : i18n.t('메시지 보내기'); // :empty::before 가 그린다
     }
   }

@@ -4,6 +4,7 @@ import * as S from "./state.js";
 import * as T from "./tiling.js";
 import { api } from "./api.js";
 import { icons, agentMarkHtml } from "./icons.js";
+import { brandOf } from "./local-llm-model.js";
 import { getPane, stripAgentGlyph } from "./pane.js";
 import { renderNotifPanel, jumpLatestUnread } from "./notifications.js";
 import { openNewWorkspace } from "./folder-picker.js";
@@ -961,10 +962,13 @@ function wtWorkspaceId(host, g) {
   }
   return null;
 }
-function agRowHtml({ glyph, glyphTitle, agent, lead, trail, model, at, extra }) {
+function agRowHtml({ glyph, glyphTitle, agent, brand, lead, trail, model, at, extra }) {
   const ago = shortAgo(at, Date.now());
+  // 로고 = 표시 브랜드(행이 brand 를 싣으면 그걸, 없으면 brandOf(agent, model) 역산) — 로컬 모델이면
+  //  모델 회사 마크, 실행 신정(claude)과 무관(2026-12-11).
+  const mark = brand || brandOf(agent, model);
   return agentGlyphHtml(glyph, glyphTitle) +
-    `<span class="wsg-ic">${agentMarkHtml(agent, { size: 13 }) || icons.terminal({ size: 13 })}</span>` +
+    `<span class="wsg-ic">${agentMarkHtml(mark, { size: 13 }) || icons.terminal({ size: 13 })}</span>` +
     `<span class="ag-text"><span class="ag-lead">${escapeHtml(lead)}</span>${trail ? `<span class="ag-trail"> - ${escapeHtml(trail)}</span>` : ""}</span>` +
     (model ? `<span class="ag-model">${escapeHtml(model)}</span>` : "") + (extra || "") +
     (ago ? `<span class="ag-time">${ago}</span>` : "");
@@ -989,8 +993,8 @@ function agentSessionRow(w, r) {
       `<span class="ag-btn ag-run" title="${escapeHtml(ot("orchestration"))}">${icons.orch({ size: 12 })}</span>` +
       (kidsHere.length ? `<span class="ag-btn wsg-caret2">${open ? icons.chevronDown({ size: 12 }) : icons.chevronRight({ size: 12 })}</span>` : "")
     : "";
-  b.innerHTML = agRowHtml({ glyph: r.glyph, glyphTitle: GLYPH_TEXT[r.glyph] ? ot(GLYPH_TEXT[r.glyph]) : "", agent: r.agent,
-    lead: r.lead || tabTitleOf(w.id, r.tid) || agentName(r.agent || "") || ot("coordinator"), trail, model: r.model || "", at: r.at, extra });
+  b.innerHTML = agRowHtml({ glyph: r.glyph, glyphTitle: GLYPH_TEXT[r.glyph] ? ot(GLYPH_TEXT[r.glyph]) : "", agent: r.agent, brand: r.brand,
+    lead: r.lead || tabTitleOf(w.id, r.tid) || agentName(r.brand || r.agent || "") || ot("coordinator"), trail, model: r.model || "", at: r.at, extra });
   b.addEventListener("click", (e) => {
     if (e.target.closest?.(".wsg-caret2")) { e.stopPropagation(); toggleOrch(r.key); return; }
     if (r.runIds.length && (e.target.closest?.(".ag-run") || r.tid == null)) { e.stopPropagation(); openOrchSheet({ host, runId: r.runIds[0] }); return; }
@@ -1270,9 +1274,11 @@ function agentRow(w, t, r) {
   b.className = "wsg-child wsg-agent" + (active ? " active" : "");
   b.dataset.runId = r.runId;
   const dotCls = r.dot === "none" ? "" : " " + r.dot;
+  // 로고·이름 = 표시 브랜드(로컬 모델 run 은 모델 회사 마크 — run 에 model 이 있다, 2026-12-11).
+  const mark = brandOf(r.agent, r.model);
   b.innerHTML =
-    `<span class="wsg-ic">${agentMarkHtml(r.agent, { size: 14 }) || icons.terminal({ size: 14 })}</span>` +
-    `<span class="wsg-title">${escapeHtml(agentName(r.agent) + (r.branch ? " · " + r.branch : ""))}</span>` +
+    `<span class="wsg-ic">${agentMarkHtml(mark, { size: 14 }) || icons.terminal({ size: 14 })}</span>` +
+    `<span class="wsg-title">${escapeHtml(agentName(mark) + (r.branch ? " · " + r.branch : ""))}</span>` +
     `<span class="tv-dot${dotCls}"></span>`;
   b.addEventListener("click", () => {
     if (r.workspaceId) void openRunTerminal(r.workspaceId, r.tid, { task: true });

@@ -99,6 +99,7 @@ test('modelEntries · agentEntry — 받아 둔 모델이 "로컬 모델" 에이
   const q = list.find((m) => m.id === 'local:qwen4:latest');
   assert.ok(q);
   assert.match(q.label, /Qwen4 35B-A3B \(로컬\)/);
+  assert.strictEqual(q.brand, 'qwen');   // 표시 브랜드(2026-12-11) — 클라 로고/라벨 교정 근거
   assert.strictEqual(require('../agent-models').valid(q.id), true);
   const a = await llm.agentEntry(true);
   assert.strictEqual(a.id, 'local');
@@ -112,6 +113,34 @@ test('resolveAgent — agent "local" 은 claude + local:<태그> 로 바뀐다',
   assert.deepStrictEqual(llm.resolveAgent('local', "'qwen4:latest'"), { agent: 'claude', model: 'local:qwen4:latest' });
   assert.deepStrictEqual(llm.resolveAgent('codex', 'gpt-5'), { agent: 'codex', model: 'gpt-5' });
   assert.deepStrictEqual(llm.resolveAgent('claude', ''), { agent: 'claude', model: null });
+});
+
+test('브랜드 표 — 카탈로그 family 정본 + 미카탈로그 태그 접두사(2026-12-11)', () => {
+  // 카탈로그 family 가 정본: 대소문자 무관 접두사 매치.
+  assert.strictEqual(llm.brandOfTag('qwen4:latest'), 'qwen');
+  assert.strictEqual(llm.brandOfTag('gpt-oss:20b'), 'openai');   // gpt-oss = OpenAI mark
+  assert.strictEqual(llm.brandOfTag('qwen3.5:9b'), 'qwen');
+  // 미카탈로그 — 태그 접두사만 인정(과도 추측 금지).
+  assert.strictEqual(llm.brandOfTag('deepseek-r1:32b'), 'deepseek');
+  assert.strictEqual(llm.brandOfTag('llama3.1:70b'), 'llama');
+  assert.strictEqual(llm.brandOfTag('mistral-large'), 'mistral');
+  assert.strictEqual(llm.brandOfTag('phi4:latest'), null);        // 모르는 family
+  assert.strictEqual(llm.brandKeyOf('  Qwen4 '), 'qwen');         // 공백·대소문자
+  assert.strictEqual(llm.brandKeyOf(''), null);
+  // 실행 기록 모델('local:<태그>') → 로컬인데 모르면 'local'(엔진 마크).
+  assert.strictEqual(llm.brandOfModel('local:qwen4:latest'), 'qwen');
+  assert.strictEqual(llm.brandOfModel("'local:gpt-oss:20b'"), 'openai');
+  assert.strictEqual(llm.brandOfModel('local:phi4:latest'), 'local');
+  assert.strictEqual(llm.brandOfModel('sonnet'), null);           // 로컬 모델이 아니면 null
+  // 읽기 좋은 이름(알림 타이틀 등) — 카탈로그 name, 없으면 태그에서 :latest 만 뗀다(버전 태그는 유지).
+  assert.strictEqual(llm.nameOfTag('qwen4:latest'), 'Qwen4 35B-A3B');
+  assert.strictEqual(llm.nameOfTag('deepseek-r1:32b'), 'deepseek-r1:32b');
+  assert.strictEqual(llm.nameOfTag('gpt-oss:20b'), 'gpt-oss 20B');
+});
+
+test('envFor — CPT_LOCAL_MODEL 마커(훅 자기 보고)가 싣진다', () => {
+  const e = llm.envFor('gpt-oss:20b', {});
+  assert.strictEqual(e.CPT_LOCAL_MODEL, 'gpt-oss:20b');
 });
 
 test('config 검증 · remove 는 확인 필수', async () => {

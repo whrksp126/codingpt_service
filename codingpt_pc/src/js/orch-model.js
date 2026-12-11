@@ -200,13 +200,16 @@ export function sessionTree(snapshot, cwd) {
   const chats = mine.filter((x) => x.chat && x.threadId).sort((a, b) => (String(a.threadId) < String(b.threadId) ? -1 : 1));
   for (const x of terms) {
     const row = { kind: "session", key: "s:" + x.tid, tid: x.tid, agent: x.agent || null, glyph: sessionGlyph(x.state, !!x.detail),
-      lead: "", trail: x.detail || "", at: x.since || null, runIds: [], rollup: null, children: [] };
+      lead: "", trail: x.detail || "", at: x.since || null, runIds: [], rollup: null, children: [],
+      // 로컬 모델 정체성(표시 전용) — agRowHtml 의 brandOf 가 이걸로 모델 회사 로고를 고른다.
+      ...(x.model ? { model: x.model, brand: x.brand || null } : {}) };
     rows.push(row);
     byTid.set(x.tid, row);
   }
   for (const x of chats) {
     rows.push({ kind: "session", key: "c:" + x.threadId, tid: null, threadId: x.threadId, chat: true, agent: x.agent || null, glyph: sessionGlyph(x.state, !!x.detail),
-      lead: x.title || "", trail: x.detail || "", model: x.model || "", at: x.since || null, runIds: [], rollup: null, children: [] });
+      lead: x.title || "", trail: x.detail || "", model: x.model || "", at: x.since || null, runIds: [], rollup: null, children: [],
+      ...(x.brand ? { brand: x.brand } : {}) });
   }
   for (const run of runs) {
     const co = run.coordinator || {};

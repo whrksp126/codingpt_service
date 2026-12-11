@@ -8,6 +8,7 @@
 import { state } from "./state.js";
 import * as S from "./state.js";
 import { icons, agentMarkHtml } from "./icons.js";
+import { brandOf } from "./local-llm-model.js";
 import { orchRpc, hostHasOrch } from "./orch-api.js";
 import { isLocalHostId } from "./tasks-api.js";
 import { ot, orchErrText } from "./text/orch.js";
@@ -180,7 +181,7 @@ export function openOrchSheet({ host, runId }) {
         settled && w.terminal === "owned" ? `<button class="btn small ghost" data-release="${esc(w.dispatchId)}">${esc(ot("release"))}</button>` : "",
       ].join("");
       return `<div class="oc-w${w.question ? " oc-attn" : ""}">` +
-        `<div class="oc-w-h"><span class="oc-w-ic">${agentMarkHtml(w.agent, { size: 15 }) || icons.terminal({ size: 15 })}</span>` +
+        `<div class="oc-w-h"><span class="oc-w-ic">${agentMarkHtml(brandOf(w.agent, w.model), { size: 15 }) || icons.terminal({ size: 15 })}</span>` +
         `<span class="oc-w-t">${esc(w.title || ot("worker"))}</span><span class="tv-dot${dot === "none" ? "" : " " + dot}"></span></div>` +
         `<div class="oc-w-sub">${esc(sub)}</div>${q}${res}` +
         (acts ? `<div class="oc-w-acts">${acts}</div>` : "") + `</div>`;

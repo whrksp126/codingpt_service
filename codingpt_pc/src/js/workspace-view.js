@@ -968,7 +968,7 @@ function openAddMenu(anchor) {
       };
       const ags = cachedAgents().agents.filter((a) => a.installed);
       for (const a of ags.filter((x) => ["claude", "codex", "gemini"].includes(x.id))) item(agentMarkHtml(a.id, { size: 15 }) || icons.chat({ size: 15 }), a.name, a.id, "");
-      for (const lm of localModelsOf(ags.find((x) => x.id === "local"))) item(agentMarkHtml("local", { size: 15 }), `${lm.label} · ${i18n.t('로컬')}`, "local", lm.id);
+      for (const lm of localModelsOf(ags.find((x) => x.id === "local"))) item(agentMarkHtml(lm.brand || "local", { size: 15 }), `${lm.label} · ${i18n.t('로컬')}`, "local", lm.id);
       if (!panel.children.length) item(icons.chat({ size: 15 }), i18n.t('채팅'), "", "");
     },
   });
@@ -1018,9 +1018,13 @@ function openAddTermMenu(anchor, { into, onDone } = {}) {
       if (!a.installed) continue;
       const logo = agentMarkHtml(a.id, { size: 15 }) || icons.terminal({ size: 15 });
       if (a.id === "local") {
-        // 로컬 모델 — 이 PC 에 받아 둔 모델마다 한 줄(로고 + 모델 이름).
-        for (const lm of localModelsOf(a)) row(`<span class="pvm-ic">${logo}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")} <small class="pvm-sub">${i18n.t('로컬')}</small></span>`,
-          () => smartAdd("terminal", localLaunch(lm.id)));
+        // 로컬 모델 — 이 PC 에 받아 둔 모델마다 한 줄(로고 + 모델 이름). 로고는 **모델 회사** 마크
+        //  (데몬이 brand 를 싣는다 — 구 데몬이면 'local' 폴백, 2026-12-11).
+        for (const lm of localModelsOf(a)) {
+          const lmLogo = agentMarkHtml(lm.brand || "local", { size: 15 }) || logo;
+          row(`<span class="pvm-ic">${lmLogo}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")} <small class="pvm-sub">${i18n.t('로컬')}</small></span>`,
+            () => smartAdd("terminal", localLaunch(lm.id)));
+        }
         continue;
       }
       row(`<span class="pvm-ic">${logo}</span><span class="pvm-label">${a.name}</span>`,

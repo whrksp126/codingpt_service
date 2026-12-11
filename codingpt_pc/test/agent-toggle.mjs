@@ -292,9 +292,12 @@ eq("Claude SessionStart 후 → Chat 진입 토글 표시",
       && !/_activeAgentBrand\(\) !== "codex"/.test(paneJs2));
   ok("유휴에도 테두리+불투명 배경이 있는 컨트롤 형태(추가 버튼과 구별 · 터미널 글자 위에서 읽힘)",
     /border:\s*1px solid var\(--border-ctrl\)/.test(tgRule) && /background:\s*var\(--elevated2\)/.test(tgRule));
+  //  ⚠ search-open 클래스 부여는 검색 기능 통째로 term-extra.js 로 옮겨졌다(2026-12 이전) — pin 도
+  //    그 파일을 본다(pane.js 를 계속 보면 "규칙은 있는데 실패"의 테스트 드리프트가 된다).
+  const termExtraJs = readFileSync(path.resolve(here, "../src/js/term-extra.js"), "utf8");
   ok("⌘F 검색 중에는 토글을 숨긴다(좌표 충돌 — search-open 예외 복원)",
     /\.pane-body\.search-open \.pane-mode-toggle\s*\{[^}]*display:\s*none/.test(css)
-    && /classList\.add\("search-open"\)/.test(paneJs2));
+    && /classList\.add\("search-open"\)/.test(termExtraJs));
 
   // (2) 노드 보존 — 숨김은 클래스로만(remove 도 innerHTML 교체와 같은 click 미발화를 만든다).
   ok("PC 토글 숨김은 remove 가 아니라 클래스로만(노드 보존)",
@@ -527,6 +530,31 @@ eq("Claude SessionStart 후 → Chat 진입 토글 표시",
     eq("push 가 이름을 실어 오면 그것이 정본", PC.resolveAgentBrand({ push: { agent: "codex" }, tab: { cmd: "claude" } }), "codex");
     eq("빈 셸은 모름(터미널 글리프 유지)", PC.resolveAgentBrand({ tab: { cmd: "zsh", title: "demo" } }), null);
     eq("입력이 없어도 죽지 않는다", PC.resolveAgentBrand(null), null);
+
+    // ══ 표시 브랜드(2026-12-11) — 로컬 모델 실행(신정 claude)의 로고를 모델 회사로 교정하는 사다리 ══
+    //  로컬 모델은 agentName='claude' 라 resolveAgentBrand 는 claude 를 준다(실행 신정 — 맞다). 표시는
+    //  데몬이 와이어에 실는 brand(또는 탭의 agentBrand)가 이긴다. 양 클라이언트가 한 칸이라도 다르면
+    //  "폰에선 Qwen, PC 에선 Claude" 로고가 갈린다(2026-07 함정) → 전 조합 대조.
+    ok("앱이 resolveDisplayBrand/BRAND_KEYS 를 export 한다",
+      typeof A.resolveDisplayBrand === "function" && "BRAND_KEYS" in A);
+    eq("BRAND_KEYS 집합 동일(로고 카탈로그 받침)", [...A.BRAND_KEYS].sort(), [...PC.BRAND_KEYS].sort());
+    {
+      const BRANDS_V = [undefined, null, "claude", "qwen", "openai", "llama", "deepseek", "local", "bogus-brand", "QWEN"];
+      let dn = 0, dm = 0; const dbad = [];
+      for (const pb of BRANDS_V) for (const tb of BRANDS_V) for (const agent of [undefined, "claude", "codex"]) {
+        dn += 1;
+        const inp = { push: pb === undefined ? null : { state: "working", agent: "claude", brand: pb },
+          tab: { cmd: agent === "claude" ? "2.1.219" : "zsh", title: "demo", agent, agentBrand: tb } };
+        const a3 = A.resolveDisplayBrand(inp), b3 = PC.resolveDisplayBrand(inp);
+        if (a3 !== b3) { dm += 1; if (dbad.length < 3) dbad.push(`${J({ pb, tb, agent })} app=${J(a3)} pc=${J(b3)}`); }
+      }
+      ok(`표시 브랜드 앱==PC ${dn - dm}/${dn} 조합`, dm === 0, dbad.join(" | "));
+    }
+    eq("push.brand 가 있으면 정본(로컬 실행이라도)", PC.resolveDisplayBrand({ push: { state: "working", agent: "claude", brand: "qwen" }, tab: { agentName: "claude" } }), "qwen");
+    eq("tab.agentBrand 폴백", PC.resolveDisplayBrand({ push: null, tab: { agentName: "claude", agentBrand: "openai" } }), "openai");
+    // 모르는 brand 은 아래 칸으로 — 기존 사다리가 답한다(여기선 push.agent='claude' 이므로 claude).
+    eq("모르는 키는 무시 → 기존 사다리", PC.resolveDisplayBrand({ push: { state: "working", agent: "claude", brand: "bogus" }, tab: { cmd: "codex" } }), "claude");
+    eq("brand 없으면 실행 신정(로컬 모델도 claude 가 기본)", PC.resolveDisplayBrand({ push: null, tab: { cmd: "2.1.219", agentBrand: null } }), "claude");
 
     // 렌더 핀 — 판정이 맞아도 그리는 쪽이 폴백을 잃으면 아이콘이 **사라진다**(실제로 한 번 냈던 실수:
     //  `<AgentMark/> || <TerminalWindow/>` 는 JSX 요소가 항상 truthy 라 폴백이 도달 불가였다).

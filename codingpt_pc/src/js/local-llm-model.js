@@ -52,8 +52,34 @@ export function localModelsOf(agent) {
   return ((agent && agent.models) || []).filter((m) => typeof m.id === "string" && m.id.startsWith("local:"));
 }
 export function isLocalModelId(m) { return typeof m === "string" && /^'?local:/.test(m); }
-/** 실행 기록(agent=claude, model=local:…)을 화면에 그릴 브랜드 — 로컬 모델이면 'local'(Ollama 로고). */
-export function brandOf(agent, model) { return isLocalModelId(model) ? LOCAL_AGENT : agent; }
+/**
+ * 모델 패밀리에 대한 로고 표 — 데몬 runner-core/local-llm.js BRAND_PREFIXES 1:1 미러(크로스임플 테스트가 강제).
+ *  ⚠ 'openai' = gpt-oss 의 마크(OpenAI 로고 = 위 icons.js codexMark path 와 동일 자산).
+ *  ⚠ llama·mistral 은 simple-icons 에 자산이 없어 **로고 그릴 때만** local(엔진) 마크로 폴백한다 —
+ *    키 자체는 여기 남는다(와이어 규약: 브랜드 키는 모델 회사다).
+ */
+const MODEL_BRANDS = [
+  ["qwen", "qwen"],
+  ["gpt-oss", "openai"],
+  ["llama", "llama"],
+  ["mistral", "mistral"],
+  ["deepseek", "deepseek"],
+];
+/** 태그(또는 family) → 브랜드 키. 모르면 "" (호출측이 'local' 로 폴백). */
+export function brandKeyOfTag(tag) {
+  const fam = String(tag || "").split(":")[0].trim().toLowerCase();
+  if (!fam) return "";
+  for (const [prefix, brand] of MODEL_BRANDS) if (fam.startsWith(prefix)) return brand;
+  return "";
+}
+/**
+ * 실행 기록(agent=claude, model=local:…)을 화면에 그릴 브랜드 키(로고 해석 전용 — 실행 신정은 아님).
+ *  와이어가 brand 를 주면(데몬 계산값) 그걸 쓰고, 없으면 모델 태그에서 역산한다. 로컬인데 모르는 모델이면 'local'.
+ */
+export function brandOf(agent, model, brand) {
+  if (brand) return brand;
+  return isLocalModelId(model) ? (brandKeyOfTag(localModelShort(model)) || LOCAL_AGENT) : agent;
+}
 /** 'local:qwen4:latest' → 'qwen4' (목록 이름을 모를 때). */
 export function localModelShort(m) { return String(m || "").replace(/^'?local:/, "").replace(/'$/, "").replace(/:latest$/, ""); }
 /** 터미널 실행 인자 — 데몬이 'local' 을 claude + 접속 env 로 바꾼다. */

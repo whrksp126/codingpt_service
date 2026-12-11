@@ -658,8 +658,10 @@ function card(r) {
     ? (r.wsName || r.cwd || "")
     : [task && task.title, run && run.branch].filter(Boolean).join(" · ");
   const st = statusOf(r);
-  const who = r.kind === "task" ? (task.title || tt("title")) : agentName(r.agent || (r.live && r.live.agent));
-  const logo = r.kind === "task" ? tasksIcon({ size: 15 }) : (agentMarkHtml(brandOf(r.agent || (r.live && r.live.agent), r.model), { size: 15 }) || icons.terminal({ size: 15 }));
+  // 표시 브랜드(로고·이름 라벨) — 행이 brand 를 싣으면(로컬 모델) 그걸, 없으면 agent+model 에서 역산한다.
+  const brand = r.kind === "task" ? null : (r.brand || brandOf(r.agent || (r.live && r.live.agent), r.model));
+  const who = r.kind === "task" ? (task.title || tt("title")) : agentName(brand || r.agent || (r.live && r.live.agent));
+  const logo = r.kind === "task" ? tasksIcon({ size: 15 }) : (agentMarkHtml(brand, { size: 15 }) || icons.terminal({ size: 15 }));
   c.innerHTML =
     `<div class="tvc-head"><span class="tvc-logo">${logo}</span>`
     + `<span class="tvc-who">${esc(who)}</span>`

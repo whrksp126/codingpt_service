@@ -219,8 +219,33 @@ export function resolveAgentBrand(input) {
   return null;
 }
 
+/**
+ * 로고로 그릴 수 있는 브랜드 키 전수 — icons.js `agentMarkHtml`(PC) · AgentLogo.tsx `AGENT_LOGO_BRANDS`(앱)
+ *  의 받침 목록과 같은 집합이어야 한다. 'local' 은 ollama(엔진) 마크, 'qwen'~'deepseek' 은 모델 회사 마크,
+ *  'openai' 는 codexMark 와 같은 OpenAI 로고(2026-12-11 대조 확정).
+ */
+export const BRAND_KEYS = ["claude", "codex", "gemini", "cursor-agent", "opencode", "local", "qwen", "openai", "llama", "mistral", "deepseek"];
+
+/**
+ * **표시 브랜드**(로고·라벨) — resolveAgentBrand 의 위 계층. 실행 신정(resolveAgentBrand)은 건드리지 않는다.
+ *  배경(2026-12-11): 로컬 모델은 실행이 claude(`env K=V claude --model local:<tag>`)라 양 클라이언트가
+ *  agentName 만 보면 전부 Claude 로고를 그리게 된다. 데몬이 와이어에 실는 브랜드 키가 있으면 그걸 정본으로,
+ *  없으면(구 데몬) 기존 정체성 사다리로 폴백한다.
+ *
+ * 사다리: ① push.brand → ② tab.agentBrand → ③ resolveAgentBrand(기존 사다리).
+ *  ⚠ 알 수 없는 키는 무시하고 아래로 내려간다(모양은 사실 주장 — 추측 금지).
+ */
+export function resolveDisplayBrand(input) {
+  const ok = (v) => { const s = String(v == null ? "" : v).trim().toLowerCase(); return BRAND_KEYS.includes(s) ? s : null; };
+  const push = (input && input.push) || null;
+  const tab = (input && input.tab) || null;
+  if (push) { const b = ok(push.brand); if (b) return b; }
+  if (tab) { const b = ok(tab.agentBrand); if (b) return b; }
+  return resolveAgentBrand(input);
+}
+
 export default {
   SHELL_CMDS, isShellCmd, agentTitleStatus, normalizeDaemonAgentFlag,
   AGENT_CMD_RE, hasAgentCmd, resolveAgentPresence, resolveToggleVisible, resolveChatReady,
-  AGENT_BRANDS, resolveAgentBrand,
+  AGENT_BRANDS, resolveAgentBrand, BRAND_KEYS, resolveDisplayBrand,
 };

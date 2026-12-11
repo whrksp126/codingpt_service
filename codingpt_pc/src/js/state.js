@@ -924,6 +924,10 @@ export function setAgentState(ev) {
     agent: ev.agent || "claude",
     state: st || "idle",
     sessionId: ev.sessionId || null,
+    // 로컬 모델 정체성(표시 전용, 추가 전용) — 데몬이 훅 자기보고(CPT_LOCAL_MODEL)로 계산해 싣는다.
+    //  키 부재 = 모름(덮어쓰지 않음), 문자열 = 그 값. 앱 `agentStateStore.applyAgentState` 와 같은 규칙.
+    brand: typeof ev.brand === "string" && ev.brand ? ev.brand : null,
+    model: typeof ev.model === "string" && ev.model ? ev.model : null,
     // 작업 현황판(§5.1) — 키가 아니라 값에서 읽는다(cwd 에 '|' 가 있어도 안전). since = 데몬이 실은 상태 전이 시각.
     cwd: ev.cwd, win: Number(ev.win),
     since: ev.since == null || !Number.isFinite(Number(ev.since)) ? null : Number(ev.since),
@@ -943,7 +947,7 @@ export function setAgentState(ev) {
   //  claude 가 도는 내내 초당 여러 번 오고, 그때마다 emit 하면 전 화면 재도장이 그 빈도로 돈다.
   //  recvAt/at/version 은 표시에 안 쓰이므로 갱신만 하고 조용히 넘어간다.
   if (prev && prev.agent === next.agent && prev.state === next.state && prev.sessionId === next.sessionId
-      && prev.hostDeviceId === next.hostDeviceId) return;
+      && prev.hostDeviceId === next.hostDeviceId && prev.brand === next.brand) return;
   emit();
 }
 export function agentStateOf(cwd, win) {
@@ -968,7 +972,9 @@ export function listAgentSnaps() {
     const bar = k.lastIndexOf("|");
     const cwd = typeof v.cwd === "string" ? v.cwd : k.slice(0, bar);
     const win = Number.isFinite(v.win) ? v.win : Number(k.slice(bar + 1));
-    out.push({ host: v.hostDeviceId ?? 0, cwd, win, agent: v.agent, state: v.state, at: v.at, since: v.since ?? null });
+    out.push({ host: v.hostDeviceId ?? 0, cwd, win, agent: v.agent, state: v.state, at: v.at, since: v.since ?? null,
+      // 로컬 모델 정체성(표시 전용, 추가 전용) — 현황판 에이전트 행의 로고가 모델 회사를 그리게 한다.
+      ...(v.brand ? { brand: v.brand, model: v.model || null } : {}) });
   }
   return out;
 }
@@ -1186,7 +1192,7 @@ export function stripVolatile(node) { // export = test/agent-toggle.mjs 대조�
   if (!node) return node;
   if (T.isLeaf(node)) {
     if (!Array.isArray(node.tabs)) return node;
-    return { ...node, tabs: node.tabs.map(({ agent, agentState, ...rest }) => rest) };
+    return { ...node, tabs: node.tabs.map(({ agent, agentState, agentBrand, agentModel, ...rest }) => rest) };
   }
   return { ...node, first: stripVolatile(node.first), second: stripVolatile(node.second) };
 }
@@ -1353,6 +1359,9 @@ export async function reconcilePool() {
         //   수동 rename 이든 항상 비지 않는다) 앱 입력과의 동치만 깨뜨렸다(2026-07-25 교차실행).
         if (p.agent !== undefined && t.agent !== p.agent) { t.agent = p.agent; changed = true; touched.add(l.id); }
         if (p.agentState !== undefined && t.agentState !== p.agentState) { t.agentState = p.agentState; changed = true; touched.add(l.id); }
+        // 로컬 모델 정체성(표시 전용) — 데몬 목록 행이 실어 보낼 때만 채운다(additive, 구 데몬=부재).
+        if (p.agentBrand !== undefined && t.agentBrand !== p.agentBrand) { t.agentBrand = p.agentBrand; changed = true; touched.add(l.id); }
+        if (p.agentModel !== undefined && t.agentModel !== p.agentModel) { t.agentModel = p.agentModel; changed = true; touched.add(l.id); }
         return true;
       });
       if (l.tabs.length !== before) touched.add(l.id);
@@ -1392,6 +1401,8 @@ export async function reconcilePool() {
           const nt = { win: m.index, title: m.name || "", cmd: m.command || "" };
           if (m.agent !== undefined) nt.agent = m.agent;
           if (m.agentState !== undefined) nt.agentState = m.agentState;
+          if (m.agentBrand !== undefined) nt.agentBrand = m.agentBrand;
+          if (m.agentModel !== undefined) nt.agentModel = m.agentModel;
           const into = leafFor(m);
           into.tabs.push(nt);
           touched.add(into.id);
