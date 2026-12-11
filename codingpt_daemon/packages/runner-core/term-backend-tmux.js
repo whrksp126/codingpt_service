@@ -20,8 +20,8 @@ const nodePty = require('node-pty');
 const pty = () => require('./pty');
 const t0 = (name) => `=${String(name)}:0`;
 
-// listTerminals(pty.js)가 쓰던 5필드 포맷 그대로 — 제목은 마지막 필드(탭이 섞여도 뒤를 되붙인다).
-const LIST_FMT = '#{session_name}\t#{session_created}\t#{window_name}\t#{pane_current_command}\t#{pane_title}';
+// listTerminals(pty.js)가 쓰던 5필드 포맷 + pane_pid(cmdline 폴백 재료, 2026-12-12) — 제목은 마지막 필드(탭이 섞여도 뒤를 되붙인다).
+const LIST_FMT = '#{session_name}\t#{session_created}\t#{window_name}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}';
 // info: display-message 소비자(에이전트 실행 준비 판정·컴포저 커서·자동 개명 이름) 전수 커버.
 //  window_name/pane_title 은 탭을 품을 수 있어 맨 뒤에 둔다(title = 나머지 전부).
 const INFO_FMT = '#{pane_current_command}\t#{window_width}\t#{window_height}\t#{cursor_x}\t#{cursor_y}\t#{pane_pid}\t#{window_name}\t#{pane_title}';
@@ -44,7 +44,7 @@ async function list() {
   const seen = new Set();
   for (const l of String(out).split('\n').map((s) => s.replace(/\r$/, '')).filter(Boolean)) {
     const parts = l.split('\t');
-    const [name, created, windowName, command] = parts;
+    const [name, created, windowName, command, pid] = parts;
     if (!name || seen.has(name)) continue; // 세션당 첫 window 만(listTerminals 기존 규칙)
     seen.add(name);
     rows.push({
@@ -52,7 +52,8 @@ async function list() {
       createdAt: (parseInt(created, 10) || 0) * 1000,
       windowName: windowName || '',
       command: (command || '').trim(),
-      title: parts.slice(4).join('\t'),
+      pid: parseInt(pid, 10) || null,
+      title: parts.slice(5).join('\t'),
     });
   }
   return rows;

@@ -320,6 +320,21 @@ test('로컬 모델 정체성 — ev.localModel 이 model 기록 · 알림 타�
   assert.ok(!('model' in st.snapshot('proj/demo').find((x) => x.tid === 20)), '모델 없으면 필드 생략(추가 전용)');
 });
 
+test('cmdline 폴백 — 훅이 안 말하면 watch 가 보탠다 · 훅 보고가 항상 이긴다(2026-12-12)', async () => {
+  reset();
+  await st.applyWatch(KEY(23), { tid: 23, cwdRel: 'proj/demo', observedState: 'idle', agent: 'claude', seed: true });
+  await st.applyWatch(KEY(23), { tid: 23, cwdRel: 'proj/demo', observedState: 'idle', localModel: 'qwen4:latest' });
+  assert.strictEqual(st.attachmentOf(KEY(23)).model, 'qwen4:latest');
+  assert.strictEqual(st.attachmentOf(KEY(23)).name, 'Qwen4 35B-A3B');
+  const frame = frames.find((f) => f.event && f.event.win === 23 && f.event.brand);
+  assert.ok(frame, '모델이 나타날 때 상태 전이를 기다리지 않고 프레임을 즉시 낸다');
+  assert.strictEqual(frame.event.modelName, 'Qwen4 35B-A3B');
+  // 훅의 명시적 보고(빈 값=해제)가 cmdline 폴백보다 이긴다 — 그 뒤 폴백이 되살리지 않는다.
+  await hook(23, { event: 'notification', notificationType: 'auth_success', localModel: '' });
+  await st.applyWatch(KEY(23), { tid: 23, cwdRel: 'proj/demo', observedState: 'idle', localModel: 'qwen4:latest' });
+  assert.strictEqual(st.attachmentOf(KEY(23)).model, null);
+});
+
 test('modelFor — tid 우선 · cwdRel 짝 · 모델 없으면 null(chat.open 창구, 2026-12-11)', async () => {
   reset();
   await hook(21, { event: 'session_start', localModel: 'gpt-oss:20b' });

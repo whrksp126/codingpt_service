@@ -215,7 +215,7 @@ function emitFrame(rec, wire, force) {
       source: rec.source || 'hook',
       since: rec.since,
       // 로컬 모델 표면 정보(additive, 2026-12-11) — 클라 로고 사다리가 읽는다. 없으면 필드 생략.
-      ...(rec.model ? { model: rec.model, brand: wireBrand(rec.model) } : {}),
+      ...(rec.model ? { model: rec.model, brand: wireBrand(rec.model), modelName: wireName(rec.model) } : {}),
     },
   };
   let sent = false;
@@ -253,7 +253,7 @@ function resyncAll() {
 //  신호로 내려간다 — agent-watch.agentSignalOf 참조).
 function attachmentOf(key) {
   const rec = states.get(String(key || ''));
-  if (!rec) return { attached: false, known: false, agent: null, model: null, brand: null, state: null, source: null, hookGoverned: false, ready: null };
+  if (!rec) return { attached: false, known: false, agent: null, model: null, brand: null, name: null, state: null, source: null, hookGoverned: false, ready: null };
   const wire = wireStateOf(rec);
   return {
     attached: wire !== 'gone',
@@ -262,6 +262,7 @@ function attachmentOf(key) {
     // 로컬 모델 정체성(로고·라벨 표시용) — agent는 'claude' 로 남고 이건 표시만 바꾼다.
     model: rec.model || null,
     brand: rec.model ? wireBrand(rec.model) : null,
+    name: rec.model ? wireName(rec.model) : null,   // 사람이 읽는 모델 이름(탭 타이틀·라벨)
     state: wire,
     source: rec.source || null,
     hookGoverned: hookGoverned(rec.key),
@@ -369,6 +370,7 @@ async function applyHook(key, ev = {}) {
   //  알림 타이틀/로고가 claude 로 돌아간다.
   if (ev.localModel !== undefined) {
     rec.model = typeof ev.localModel === 'string' && ev.localModel.trim() ? ev.localModel.trim().slice(0, 120) : null;
+    rec.modelHookSeen = true;   // 훅이 보고했다 — cmdline 폴백은 여기서 끝(명시적 null도 훅이 이긴다)
   }
   if (ev.cwdRel != null || rec.cwdRel) noteHook(ev.cwdRel || rec.cwdRel, ev.tid != null ? ev.tid : rec.tid);
   const dt = Number.isFinite(Number(ev.at)) && Number(ev.at) > 0 ? Math.max(0, now - Number(ev.at)) : null;
@@ -556,6 +558,14 @@ async function applyWatch(key, obs = {}) {
   const existed = states.has(key);
   if (!existed && !observed) return { ok: true, skipped: 'no_signal' };
   const rec = ensure(key, id);
+
+  // 로컬 모델 정체성(cmdline 폴백, 2026-12-12) — CPT_LOCAL_MODEL 마커보다 전에 뜬 세션은 훅이 자기보고를
+  // 못 한다. 데몬이 프로세스 cmdline 의 --model 을 읽어 보탰다. 훅의 명시적 보고(modelHookSeen)가 항상
+  // 이긴다; 값이 바뀌면 상태를 건드리지 않고도 프레임을 즉시 낸다(정체성 리싱크 — 다음 상태 전이를 기다리지 않는다).
+  if (obs.localModel !== undefined && !rec.modelHookSeen && (obs.localModel || null) !== rec.model) {
+    rec.model = obs.localModel || null;
+    emitState(rec, true);
+  }
 
   if (obs.seed) {
     // 첫 관찰 = 시드: 상태만, 알림 없음. 훅이 이미 지배 중이면(데몬만 재기동된 경우) 손대지 않는다.

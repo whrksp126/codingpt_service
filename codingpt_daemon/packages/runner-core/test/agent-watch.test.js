@@ -404,3 +404,28 @@ test('터미널 닫힘(세션 소멸)은 알림 없음 — 대기 후보도 폐�
   await sleep(WAIT);
   assert.strictEqual(fired.length, 0);
 });
+
+test('cmdline 폴백 — args 의 로컬 계열 --model 만 정체성에 실리고 프레임이 model+brand+modelName 싣음(2026-12-12)', async () => {
+  const rowArgs = (tid, cmd, title, args) => ({ session: S(tid), cmd, title, args });
+  resetAll();
+  // 마커보다 전에 뜬 세션(훅 자기보고 없음) — poll 이 ps 로 얻은 실제 args 를 실어 준다.
+  watch.observe([rowArgs(1000010, 'claude', '✳ claude', '/usr/local/bin/claude --session-id s --model qwen4:latest --permission-mode acceptEdits')]);
+  await tick();
+  watch.observe([rowArgs(1000010, 'claude', '✳ claude', '/usr/local/bin/claude --model qwen4:latest')]);
+  await tick();
+  const att = agentState.attachmentOf(S(1000010));
+  assert.strictEqual(att.model, 'qwen4:latest');
+  assert.strictEqual(att.brand, 'qwen');
+  assert.strictEqual(att.name, 'Qwen4 35B-A3B');
+  const f = frames.find((x) => x.win === 1000010 && x.brand);
+  assert.ok(f, '정체성 리싱크 프레임이 즉시 나간다(상태 전이를 기다리지 않는다)');
+  assert.strictEqual(f.modelName, 'Qwen4 35B-A3B');
+
+  // claude 자체 모델(--model sonnet)은 로컬 정체성으로 보면 안 된다.
+  resetAll();
+  watch.observe([rowArgs(1000011, 'claude', '✳ claude', '/usr/local/bin/claude --model sonnet')]);
+  await tick();
+  watch.observe([rowArgs(1000011, 'claude', '✳ claude', '/usr/local/bin/claude --model sonnet')]);
+  await tick();
+  assert.strictEqual(agentState.attachmentOf(S(1000011)).model, null);
+});

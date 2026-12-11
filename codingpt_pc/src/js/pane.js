@@ -34,7 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
-import { LOCAL_AGENT, localAgentOf, localModelsOf, localLaunch } from "./local-llm-model.js";
+import { LOCAL_AGENT, localAgentOf, localModelsOf, localLaunch, localModelShort } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -871,8 +871,10 @@ export class PaneView {
           : t.kind === "emulator" ? surfaceIcon("emulator", t)({ size: 13 })
           : t.kind === "chat" ? surfaceIcon("chat", t)({ size: 13 })
           : previewTabIconHtml(t.metaFav);
+        // 로컬 모델 터미널(2026-12-12) — 탭 타이틀은 실행 신정("Claude Code")이 아니라 **모델 이름**.
+        //  사용자가 직접 건 pref.name 이 항상 이기고, 이름(모델 카탈로그 name)을 못 얻으면 태그 약칭.
         const label = isT
-          ? termTabLabel(t)
+          ? ((t.agentModel && (t.agentModelName || localModelShort(t.agentModel))) || termTabLabel(t))
           : t.kind === "ide" ? surfaceLabel("ide", t)
             : t.kind === "emulator" ? surfaceLabel("emulator", t)
               : t.kind === "chat" ? surfaceLabel("chat", t)

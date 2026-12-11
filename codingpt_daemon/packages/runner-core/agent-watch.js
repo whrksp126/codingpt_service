@@ -147,9 +147,9 @@ function agentSignalOf(session, cmd, title) {
     state: att.attached ? att.state : (tStatus || 'idle'),
     source: att.attached ? (att.source || 'hook') : 'title',
     ready: att.ready,
-    // 로컬 모델 정체성(표시 전용) — 훅 자기보고(CPT_LOCAL_MODEL)로만 채워진다. 없으면 키 자체를
-    // 싣지 않는다(클라는 키 부재 = 모름, null = 덮어쓰기 금지로 이미 접는다).
-    ...(att.model ? { model: att.model, brand: att.brand || null } : {}),
+    // 로컬 모델 정체성(표시 전용) — 훅 자기보고(CPT_LOCAL_MODEL) 또는 cmdline 폴백으로 채워진다.
+    // 없으면 키 자체를 싣지 않는다(클라는 키 부재 = 모름, null = 덮어쓰기 금지로 이미 접는다).
+    ...(att.model ? { model: att.model, brand: att.brand || null, name: att.name || null } : {}),
   };
 }
 
@@ -214,6 +214,19 @@ function observe(rows) {
     const cmd = String(r.cmd || '').trim();
     const tStatus = titleStatus(r.title);
     const shell = SHELL_CMDS.has(cmd);
+    // cmdline 폴백 — 프로세스 args 의 --model <tag>. 로컬 모델 계열(brandKeyOfTag 또는 local:)만
+    //  인정한다 — claude 자체 모델(sonnet 등)을 로컬 정체성으로 보면 안 된다.
+    let localModel;
+    if (r.args) {
+      const mm = /--model(?:=|\s+)"?([^"\s]+)"?/.exec(String(r.args));
+      if (mm) {
+        try {
+          const llm = require('./local-llm');
+          const tag = mm[1];
+          if (/^'?local:/.test(tag) || llm.brandKeyOf(tag)) localModel = tag.replace(/^'?local:/, '');
+        } catch (_) { /* 로드 실패 = 폴백 off */ }
+      }
+    }
     let st = states.get(session);
     if (!st) {
       // 첫 관찰 = 시드(이벤트 없음) — 데몬 재기동 직후 기존 idle 터미널에 오발사하지 않는다.
@@ -236,6 +249,7 @@ function observe(rows) {
         agentName: AGENT_CMDS.get(seedAgent) || UNKNOWN_AGENT_NAME,
         observedState: agentPane ? tStatus : null,
         shell,
+        ...(localModel !== undefined ? { localModel } : {}),
         seed: true,
       });
       continue;
@@ -258,6 +272,7 @@ function observe(rows) {
       agentName,
       observedState: isAgent ? tStatus : null,
       shell,
+      ...(localModel !== undefined ? { localModel } : {}),
     });
 
     // ① title 전이: working → idle/permission (에이전트 프로세스 유지 중 = 턴 완료/승인 대기).
@@ -308,6 +323,22 @@ function applyObservationNow(session, obs) {
   } catch (_) { return Promise.resolve(); }
 }
 
+// pane 프로세스 args 캐시 — pid 가 사는 동안 cmdline 은 안 바뀌므로 pid 마다 한 번만 ps 한다(2초 폴링 비용 방지).
+const argsCache = new Map();
+function paneArgs(pid) {
+  const k = String(pid);
+  if (argsCache.has(k)) return argsCache.get(k);
+  const p = new Promise((resolve) => {
+    const { execFile } = require('child_process');
+    execFile('ps', ['-o', 'args=', '-p', k], { encoding: 'utf8', timeout: 2000 }, (err, out) => {
+      resolve(err ? '' : String(out || '').trim());
+    });
+  });
+  if (argsCache.size > 200) argsCache.clear();
+  argsCache.set(k, p);
+  return p;
+}
+
 async function poll() {
   let sessions;
   try {
@@ -319,8 +350,10 @@ async function poll() {
   for (const s of sessions) {
     const session = String(s.name || '');
     if (!session || !/--t-\d+$/.test(session)) continue;
-    rows.push({ session, cmd: s.command, title: s.title });
+    rows.push({ session, cmd: s.command, title: s.title, pid: s.pid });
   }
+  // cmdline 폴백 재료 — 에이전트 pane 만 ps 한 번(캐시됨). win3(term-host)는 pid 가 없어 폴백 없음(마커 경로만).
+  await Promise.all(rows.map(async (r) => { if (r.pid && AGENT_CMDS.has(r.cmd)) r.args = await paneArgs(r.pid); }));
   observe(rows);
 }
 

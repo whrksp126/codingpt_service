@@ -928,6 +928,7 @@ export function setAgentState(ev) {
     //  키 부재 = 모름(덮어쓰지 않음), 문자열 = 그 값. 앱 `agentStateStore.applyAgentState` 와 같은 규칙.
     brand: typeof ev.brand === "string" && ev.brand ? ev.brand : null,
     model: typeof ev.model === "string" && ev.model ? ev.model : null,
+    modelName: typeof ev.modelName === "string" && ev.modelName ? ev.modelName : null,
     // 작업 현황판(§5.1) — 키가 아니라 값에서 읽는다(cwd 에 '|' 가 있어도 안전). since = 데몬이 실은 상태 전이 시각.
     cwd: ev.cwd, win: Number(ev.win),
     since: ev.since == null || !Number.isFinite(Number(ev.since)) ? null : Number(ev.since),
@@ -1192,7 +1193,7 @@ export function stripVolatile(node) { // export = test/agent-toggle.mjs 대조�
   if (!node) return node;
   if (T.isLeaf(node)) {
     if (!Array.isArray(node.tabs)) return node;
-    return { ...node, tabs: node.tabs.map(({ agent, agentState, agentBrand, agentModel, ...rest }) => rest) };
+    return { ...node, tabs: node.tabs.map(({ agent, agentState, agentBrand, agentModel, agentModelName, ...rest }) => rest) };
   }
   return { ...node, first: stripVolatile(node.first), second: stripVolatile(node.second) };
 }
@@ -1362,6 +1363,7 @@ export async function reconcilePool() {
         // 로컬 모델 정체성(표시 전용) — 데몬 목록 행이 실어 보낼 때만 채운다(additive, 구 데몬=부재).
         if (p.agentBrand !== undefined && t.agentBrand !== p.agentBrand) { t.agentBrand = p.agentBrand; changed = true; touched.add(l.id); }
         if (p.agentModel !== undefined && t.agentModel !== p.agentModel) { t.agentModel = p.agentModel; changed = true; touched.add(l.id); }
+        if (p.agentModelName !== undefined && t.agentModelName !== p.agentModelName) { t.agentModelName = p.agentModelName; changed = true; touched.add(l.id); }
         return true;
       });
       if (l.tabs.length !== before) touched.add(l.id);
@@ -1403,6 +1405,7 @@ export async function reconcilePool() {
           if (m.agentState !== undefined) nt.agentState = m.agentState;
           if (m.agentBrand !== undefined) nt.agentBrand = m.agentBrand;
           if (m.agentModel !== undefined) nt.agentModel = m.agentModel;
+          if (m.agentModelName !== undefined) nt.agentModelName = m.agentModelName;
           const into = leafFor(m);
           into.tabs.push(nt);
           touched.add(into.id);
