@@ -65,6 +65,9 @@ function take(agent, buf, m) {
     if (!o.message || o.isMeta) return null;
     if (o.cwd) m.cwd = o.cwd;
     if (o.gitBranch) m.branch = o.gitBranch;
+    // 대화가 남긴 모델 ID(보관함 행의 브랜드 로고 판정 근거, 추가 전용) — 마지막 것이 이긴다.
+    //  ⚠ 구 인덱스(이 필드 도입 전 스캔)에는 없다 → 그 세션은 다음 파일 변경 때까지 브랜드 없음(에이전트 마크).
+    if (typeof o.message.model === 'string' && o.message.model) m.model = o.message.model.slice(0, 120);
     if (o.timestamp && !m.created) m.created = Date.parse(o.timestamp) || 0;
     const t = textOf(o.message.content).replace(/<!--cpt-title:[\s\S]*?-->\n?/g, '');
     return t.trim() && !HARNESS.test(t) ? { role: o.type === 'user' ? 'U' : 'A', text: t } : null;
@@ -179,7 +182,7 @@ async function query(p) {
     if (!m || (p.agent && f.agent !== p.agent)) continue;
     if (p.cwd && m.cwd !== p.cwd) continue;
     if (!m.n) continue;                                   // 말이 하나도 없는 파일(빈 세션)
-    const it = { id: m.id, agent: m.agent, cwd: m.cwd || '', branch: m.branch, title: m.title || '', first: m.first || '', last: m.last || m.reply || '', lastAt: m.mtime, createdAt: m.born, msgs: m.n, bytes: m.size };
+    const it = { id: m.id, agent: m.agent, cwd: m.cwd || '', branch: m.branch, title: m.title || '', first: m.first || '', last: m.last || m.reply || '', lastAt: m.mtime, createdAt: m.born, msgs: m.n, bytes: m.size, ...(m.model ? { model: m.model } : {}) };
     if (words.length) {
       let text = '';
       try { text = fs.readFileSync(textFile(f.key), 'utf8'); } catch (_) { text = ''; }

@@ -1198,3 +1198,25 @@ test('conv.usage — 모르면 빈 배열, 지난 창은 뺀다', async () => {
   const c = r.agents.find((x) => x.agent === 'claude');
   assert.deepStrictEqual(c.limits.map((l) => [l.id, l.pct]), [['five_hour', 42]]);
 });
+
+test('conv.vault — 행의 브랜드(로고 해석): 외부 세션은 transcript 모델, claude 모델은 브랜드 키 없음(2026-12-12)', async () => {
+  // 외부 세션 픽스처: 가짜 claude transcript — assistant 행의 message.model 이 브랜드 판정 근거.
+  //  (두 파일을 먼저 쓰고 한 번에 조회 — 워커 리스캔 throttle(4s) 때문에 한 조회에 잡아야 한다.)
+  const projDir = path.join(CLAUDE_HOME, 'projects', '-vault-brand');
+  fs.mkdirSync(projDir, { recursive: true });
+  const sidLocal = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const sidClaude = 'ffffffff-1111-2222-3333-444444444444';
+  const line = (sid, model, text) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, content: [{ type: 'text', text }] }, cwd: WS, timestamp: '2026-12-12T00:00:00.000Z' }) + '\n';
+  fs.writeFileSync(path.join(projDir, sidLocal + '.jsonl'), line(sidLocal, 'qwen4:latest', '안녕하세요 로컬 모델입니다'));
+  fs.writeFileSync(path.join(projDir, sidClaude + '.jsonl'), line(sidClaude, 'claude-sonnet-5-5', 'hello'));
+  const r = await rpc('conv.vault', { limit: 100 });
+  const ext = r.items.find((x) => x.sid === sidLocal);
+  assert.ok(ext, '외부 세션 행이 있다');
+  assert.strictEqual(ext.agent, 'claude');
+  assert.strictEqual(ext.brand, 'qwen', '로컬 모델 행 = 브랜드 키 qwen');
+  assert.strictEqual(ext.model, 'qwen4:latest', '원문 모델도 싣는다(추가 전용)');
+  const c = r.items.find((x) => x.sid === sidClaude);
+  assert.ok(c, 'claude 세션 행도 있다');
+  assert.strictEqual(c.brand, undefined, 'claude 모델 = 브랜드 키 없음(에이전트 마크가 그림)');
+  assert.strictEqual(c.model, 'claude-sonnet-5-5');
+});

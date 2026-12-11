@@ -1546,11 +1546,16 @@ async function vaultList(p) {
     try { rel = t ? t.cwd : fsLib().relOf(s.cwd); } catch (_) { rel = null; }
     // 홈 밖이거나 사라진 폴더의 대화는 보여 주되 열 수는 없다.
     const openable = rel != null && !String(rel).startsWith('..') && !!s.cwd && fs.existsSync(s.cwd);
+    // 행의 브랜드(로고 해석, 표시 전용) — 우리 스레드는 t.model, 외부 세션은 transcript 가 남긴 모델.
+    const modelRaw = (t && t.model) || s.model || null;
+    let brand = null;
+    try { const llm = lazy('./local-llm'); brand = (llm && llm.brandOfRawModel ? llm.brandOfRawModel(modelRaw) : null) || null; } catch (_) { /* 폴백 */ }
     items.push({
       id: t ? t.id : s.id, sid: s.id, agent: s.agent, cwd: openable ? rel : null, dir: rel != null ? rel : s.cwd, folder: path.basename(String(s.cwd || '')), branch: s.branch || null,
       title: oneLine((t && t.title) || s.title || s.first, 120), first: oneLine(s.first, 300), last: oneLine(s.last, 300), lastAt: s.lastAt, createdAt: s.createdAt || null,
       msgs: s.msgs || 0, bytes: s.bytes, chat: !!(t && !t.external), owner: t ? t.owner : null, ownerTid: t ? t.ownerTid : null, state: t ? t.state : null, openable,
       ...(s.snippet ? { snippet: s.snippet, hits: s.hits } : {}),
+      ...(brand ? { brand } : {}), ...(modelRaw ? { model: modelRaw } : {}),
     });
   }
   // 세션 파일을 남기지 않는(또는 우리가 못 읽는) 에이전트의 대화 — 우리 기록에서.
@@ -1559,7 +1564,9 @@ async function vaultList(p) {
     if (scopeAbs && absOf(t) !== scopeAbs) continue;
     if (!t.headSeq) continue;
     if (q && !q.toLowerCase().split(' ').every((w) => norm(t.title + ' ' + t.preview).includes(w))) continue;
-    items.push({ id: t.id, sid: sidOf(t), agent: t.agent, cwd: t.cwd, dir: t.cwd, folder: path.basename(t.cwd || ''), branch: null, title: t.title || '', first: '', last: t.preview || '', lastAt: t.lastAt, createdAt: t.createdAt, msgs: 0, bytes: 0, chat: true, owner: t.owner, ownerTid: t.ownerTid, state: t.state, openable: !!absOf(t) && fs.existsSync(absOf(t)) });
+    let brand = null;
+    try { const llm = lazy('./local-llm'); brand = (llm && llm.brandOfRawModel ? llm.brandOfRawModel(t.model) : null) || null; } catch (_) { /* 폴백 */ }
+    items.push({ id: t.id, sid: sidOf(t), agent: t.agent, cwd: t.cwd, dir: t.cwd, folder: path.basename(t.cwd || ''), branch: null, title: t.title || '', first: '', last: t.preview || '', lastAt: t.lastAt, createdAt: t.createdAt, msgs: 0, bytes: 0, chat: true, owner: t.owner, ownerTid: t.ownerTid, state: t.state, openable: !!absOf(t) && fs.existsSync(absOf(t)), ...(brand ? { brand } : {}), ...(typeof t.model === 'string' && t.model ? { model: t.model } : {}) });
   }
   const k = p.sort === 'created' ? 'createdAt' : 'lastAt';
   items.sort((a, b) => (b[k] || 0) - (a[k] || 0));

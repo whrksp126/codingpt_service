@@ -164,7 +164,7 @@ function row(v, it, now) {
   const open = v.open.has(it.sid);
   const d = el("div", "cv-row" + (open ? " open" : ""));
   const live = it.state === "working" ? `<i class="conv-dot working"></i>` : it.state === "waiting" ? `<i class="conv-dot attention"></i>` : it.owner === "terminal" ? `<span class="cv-tag">${esc(t("터미널"))}</span>` : "";
-  const h = el("button", "cv-row-h", `<span class="cv-ic">${agentMarkHtml(it.agent, { size: 15 }) || icons.chat({ size: 15 })}</span>`
+  const h = el("button", "cv-row-h", `<span class="cv-ic">${agentMarkHtml(it.brand || it.agent, { size: 15 }) || icons.chat({ size: 15 })}</span>`
     + `<span class="cv-main"><span class="cv-t">${mark(it.title || it.first || t("새 대화"), v.q)}</span>`
     + `<span class="cv-sub">${esc(it.folder || it.dir || "")}${it.branch ? ` · ${esc(it.branch)}` : ""}${it.msgs ? ` · ${esc(t("말 {n}개", { n: it.msgs }))}` : ""}</span>`
     + (it.snippet ? `<span class="cv-snip"><b>${esc(it.snippet.role === "user" ? t("나") : agentDisplayName(it.agent) || it.agent)}</b> ${mark(it.snippet.text, v.q)}${it.hits > 1 ? `<em>${esc(t("{n}곳", { n: it.hits }))}</em>` : ""}</span>` : "")

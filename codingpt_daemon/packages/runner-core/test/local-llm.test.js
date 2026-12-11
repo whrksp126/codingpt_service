@@ -138,6 +138,20 @@ test('브랜드 표 — 카탈로그 family 정본 + 미카탈로그 태그 접�
   assert.strictEqual(llm.nameOfTag('gpt-oss:20b'), 'gpt-oss 20B');
 });
 
+test('brandOfRawModel — transcript/행의 모델 문자열(형식 관대) → 브랜드 키(2026-12-12)', () => {
+  // 'local:<태그>'(실행 기록) 와 태그 원문(transcript 가 남긴 것) 둘 다 받는다.
+  assert.strictEqual(llm.brandOfRawModel('local:qwen4:latest'), 'qwen');
+  assert.strictEqual(llm.brandOfRawModel('qwen4:latest'), 'qwen');
+  assert.strictEqual(llm.brandOfRawModel("'gpt-oss:20b'"), 'openai');
+  assert.strictEqual(llm.brandOfRawModel('local:phi4:latest'), 'local');   // 로컬인데 모르면 엔진 마크
+  // 로컬 계열 아님 = null(claude·codex 모델 등 = 에이전트 마크가 그린다).
+  assert.strictEqual(llm.brandOfRawModel('claude-sonnet-5-5'), null);
+  assert.strictEqual(llm.brandOfRawModel('sonnet'), null);
+  assert.strictEqual(llm.brandOfRawModel(''), null);
+  assert.strictEqual(llm.brandOfRawModel(null), null);
+  assert.strictEqual(llm.brandOfRawModel(undefined), null);
+});
+
 test('envFor — CPT_LOCAL_MODEL 마커(훅 자기 보고)가 싣진다', () => {
   const e = llm.envFor('gpt-oss:20b', {});
   assert.strictEqual(e.CPT_LOCAL_MODEL, 'gpt-oss:20b');

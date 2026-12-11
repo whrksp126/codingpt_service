@@ -89,6 +89,15 @@ function nameOfTag(tag) {
   const cat = CATALOG.find((c) => c.tag === tag);
   return cat ? cat.name : String(tag || '').replace(/:latest$/, '');
 }
+/** transcript/행의 모델 문자열(형식 관대) → 브랜드 키. 'local:<태그>' 와 태그 원문 둘 다 받는다.
+ *  로컬 계열이 아니면 null — claude·codex 모델 등 = 에이전트 마크가 그린다(과도 추측 금지: 접두사·카탈로그만).
+ *  보관함 행(외부 세션은 'local:' 접두사 없는 원본 태그가 기록돼 있어) 판정용(2026-12-12). */
+function brandOfRawModel(model) {
+  const raw = typeof model === 'string' ? model.replace(/^['"]+|['"]+$/g, '') : '';
+  if (!raw) return null;
+  if (isLocalModel(raw)) return brandOfTag(tagOf(raw)) || 'local';
+  return brandOfTag(raw);
+}
 
 // ── 저장소: <stateDir>/local-llm.json ──────────────────────────────────────────
 const storeFile = () => path.join(runtime.stateDir(), 'local-llm.json');
@@ -557,7 +566,7 @@ async function handle(method, params) {
 module.exports = {
   configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
   isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
-  brandKeyOf, brandOfTag, brandOfModel, nameOfTag,
+  brandKeyOf, brandOfTag, brandOfModel, brandOfRawModel, nameOfTag,
   PREFIX, CATALOG,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };
