@@ -187,6 +187,24 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
   SIGTERM 한다(단일 인스턴스 함정 — 작업 세션도 함께 죽는다). 그래서 실코드 import 하네스(15/15)로
   대신 검증했고, 앱 업데이트 후 실물 확인이 남는다.
 
+### 2026-12-13 표면 정리 라운드 (PC 0.1.454)
+
+- **사이드바 인식** — opencode 는 훅이 없어 데몬이 에이전트로 못 잡았다. 플러그인(`cpt-approval.js`)이 `ctx.event.subscribe()`
+  로 `session.execution.started/succeeded/failed/interrupted`·`permission.asked/replied` 를 받아 cpt.sock `hook.event`
+  (agent:'opencode', localModel=태그)로 자기보고 → agent-state 가 working/idle/permission·알림·brand(qwen) 처리. TUI 한정
+  (`CPT_TSESSION` 있을 때, ACP 채팅은 conv 엔진이 상태를 안다). 런치 줄에 `CPT_LOCAL_MODEL` 추가.
+- **TUI 위험 작업 승인** — 전엔 플러그인이 인박스에서 블로킹해 TUI 에 아무것도 안 떴다. 이제 효과를 건드리지 않아
+  opencode 가 TUI 다이얼로그로 직접 묻고, 알림은 `permission.asked` 보고가 맡는다. 채팅(ACP)은 기존 request 경로.
+- **TUI 상단 세션 탭 끄기** — `cli.json` `{"tabs":{"mode":"off"}}`(실측: on 이면 상단에 제목+`+` 탭 바, off 면 없음). 탭은 CodingPT pane 탭이 맡는다.
+- **TUI 로고** — 포크 없이 해결: 바이너리의 워드마크 문자열은 **UTF-16LE 리터럴**(7행 각 1건)이라 같은 길이로 바꿔치기하면
+  오프셋이 유지된다. `local-llm.js brandedOpencode()` 가 `~/.codingpt/local-llm/bin/opencode-cpt-<size>-<mtime>` 사본을
+  만들고(macOS ad-hoc 재서명) 런치에 쓴다. 리터럴이 없거나 모호하면(업스트림 변경) 원본 사용. 업그레이드 시 자동 재생성.
+- **사용량(설정)** — `usage-worker.js`: claude 기록 중 비-Anthropic 모델은 agent `local` 로 분리, opencode.db(sqlite3 CLI,
+  providerID ollama)도 합산, 비용 0. PC 화면은 모델 브랜드 로고(qwen 등)와 실제 모델명으로 표시.
+- **회사 경계** — conv.set 가드: claude 대화는 Anthropic 모델만, codex 대화는 claude 계열 불가. PC `modelList` 는 에이전트가
+  caps 에 있으면 그 목록만(공용 caps.models 폴백 제거).
+- **미해결** — 모바일 앱(codingpt_app) 반영·TUI footer 상태 줄(플러그인 JSX 제약)·스토어 제출(사용자 요청 시).
+
 ## 2. 통합 아키텍처 (승인된 방향)
 
 ```

@@ -1342,7 +1342,9 @@ export function modelChoices(caps, agent, current) {
 /** 데몬이 알려 준 모델 목록(에이전트별 → 공용 순). 항목 = { id, label }. */
 function modelList(caps, agent) {
   const ag = caps && Array.isArray(caps.agents) ? caps.agents.find((a) => a && a.id === agent) : null;
-  const raw = (ag && Array.isArray(ag.models) && ag.models.length) ? ag.models
+  // 회사 경계(2026-12-13 사용자 규율): 에이전트가 caps 에 있으면 **그 에이전트의 목록만** — 공용 caps.models 로 폴백하면
+  //  다른 회사 모델이 섞여 보인다. 공용 목록은 에이전트 항목 자체가 없는 구 데몬에서만.
+  const raw = ag ? (Array.isArray(ag.models) ? ag.models : [])
     : (caps && Array.isArray(caps.models) ? caps.models : []);
   const out = [];
   for (const m of raw) {

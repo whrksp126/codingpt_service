@@ -470,7 +470,7 @@ function writeOpencodeConfig(tag) {
   //   을 따로 읽는다(cli/src/config — Info = TUI 스키마) → 다이얼로그 게이트(app.tsx `config.data.highlights === false`)가
   //   보는 값은 cli.json 의 것. 실패하면 다이얼로그가 평소대로(장식뿐 — 기능과 무접촉).
   try {
-    fs.writeFileSync(path.join(dir, 'cli.json'), JSON.stringify({ highlights: false }, null, 2) + '\n');
+    fs.writeFileSync(path.join(dir, 'cli.json'), JSON.stringify({ highlights: false, tabs: { mode: 'off' } }, null, 2) + '\n');
   } catch (_) { /* cli.json 실패 = 하이라이트 다이얼로그 평소대로 */ }
   try {
     const pluginDir = path.join(dir, 'plugin');
@@ -487,6 +487,49 @@ function writeOpencodeConfig(tag) {
     fs.writeFileSync(path.join(dir, 'cpt-policy.json'), JSON.stringify(policy, null, 2) + '\n');
   } catch (_) { /* 정책 실패 = 플러그인은 안전하게 ask 로 폴백 */ }
   return dir;
+}
+
+// ── TUI 브랜딩(2026-12-13) — 시작 화면 "opencode" 워드마크를 CodingPT 글자로 바꾼 사본을 쓴다 ──────────────
+//  포크 빌드 없이 한다: opencode 바이너리(bun 컴파일)에는 워드마크 문자열이 UTF-16LE 리터럴로 들어 있어, **같은 길이로**
+//  바꿔 치면 오프셋이 그대로라 실행에 영향이 없다(실측: 7행 각 1건). macOS 는 서명이 깨지므로 ad-hoc 재서명.
+//  사본은 원본 크기·mtime 로 이름 붙여 캐시 — opencode 가 업데이트되면 자동으로 새 사본(업스트림 재적용 워크플로).
+//  어떤 단계든 실패하면 원본을 그대로 쓴다(장식일 뿐 — 기능과 무접촉). 리터럴을 못 찾으면(업스트림 변경) 사본을 만들지 않는다.
+const LOGO_PATCH = [
+  ['█▀▀█ █▀▀█ █▀▀█ █▀▀▄', '█▀▀▀ █▀▀█ ▄▄▄█   ▄ '],
+  ['█__█ █__█ █^^^ █__█', '█___ █__█ █__█   █ '],
+  ['▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀', '▀▀▀▀ ▀▀▀▀ ▀▀▀▀   █ '],
+  ['             ▄     ', '                ▄  '],
+  ['█▀▀▀ █▀▀█ █▀▀█ █▀▀█', '█▀▀█ █▀▀█ █▀▀█ ▀█▀▀'],
+  ['█___ █__█ █__█ █^^^', '█  █ █__█ █__█  █  '],
+  ['▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀', '▀  ▀ ▀▀▀█ █▀▀▀  ▀▀▀'],
+];
+async function brandedOpencode(src) {
+  try {
+    const real = fs.realpathSync(src);
+    const st = fs.statSync(real);
+    const dir = path.join(dataDir(), 'bin');
+    const dst = path.join(dir, `opencode-cpt-${st.size}-${Math.floor(st.mtimeMs)}${process.platform === 'win32' ? '.exe' : ''}`);
+    if (fs.existsSync(dst)) return dst;
+    const buf = await fs.promises.readFile(real);
+    for (const [a, b] of LOGO_PATCH) {
+      if (a.length !== b.length) return src;
+      const pa = Buffer.from(a, 'utf16le');
+      const pb = Buffer.from(b, 'utf16le');
+      const i = buf.indexOf(pa);
+      if (i < 0 || buf.indexOf(pa, i + 1) >= 0) return src;   // 없거나 모호 = 업스트림이 바뀜 → 원본
+      pb.copy(buf, i);
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = dst + '.tmp' + process.pid;
+    await fs.promises.writeFile(tmp, buf, { mode: 0o755 });
+    if (process.platform === 'darwin') {
+      const r = require('child_process').spawnSync('codesign', ['--force', '-s', '-', tmp], { timeout: 60000 });
+      if (r.status !== 0) { fs.rmSync(tmp, { force: true }); return src; }
+    }
+    fs.renameSync(tmp, dst);
+    for (const f of fs.readdirSync(dir)) { if (f.startsWith('opencode-cpt-') && path.join(dir, f) !== dst) fs.rmSync(path.join(dir, f), { force: true }); }
+    return dst;
+  } catch (_) { return src; }
 }
 
 /**
@@ -506,7 +549,8 @@ async function launchLine(agentId, command, args) {
     const out = [];
     for (let i = 0; i < hit.args.length; i++) { if (hit.args[i] === '--model') { i++; continue; } out.push(hit.args[i]); }
     out.push('--standalone');
-    return `env OPENCODE_CONFIG_DIR=${shq(dir)} ${command}${out.length ? ' ' + out.join(' ') : ''}`;
+    const cmd = /(^|\/)opencode$/.test(command) ? await brandedOpencode(findOpencode() || command) : command;
+    return `env OPENCODE_CONFIG_DIR=${shq(dir)} CPT_LOCAL_MODEL=${shq(hit.tag)} ${shq(cmd)}${out.length ? ' ' + out.join(' ') : ''}`;
   }
   if (agentId !== 'claude') return null;
   const hit = splitArgs(args);

@@ -114,6 +114,72 @@ function approvalRequest(pol, event) {
   });
 }
 
+// ── 상태 보고(2026-12-13) — 사이드바·알림·탭 라벨이 opencode 를 인식하게 hook.event 로 자기보고 ─────────
+//  claude/codex 는 훅이 이걸 하고, opencode 는 훅이 없어 데몬이 영영 에이전트로 인식 못 했다.
+//  TUI(터미널 안, CPT_TSESSION 있음)에서만 보고한다 — 채팅(ACP)은 conv 엔진이 따로 상태를 안다.
+const DEBUG = process.env.CPT_OC_DEBUG ? path.join(os.tmpdir(), 'cpt-oc-events.log') : null;
+
+function modelOf() {
+  if (process.env.CPT_LOCAL_MODEL) return process.env.CPT_LOCAL_MODEL;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(process.env.OPENCODE_CONFIG_DIR || '', 'opencode.jsonc'), 'utf8'));
+    return String(j.model || '').replace(/^ollama\//, '') || null;
+  } catch (_) { return null; }
+}
+
+function sendHook(sessionId, event, extra) {
+  const sock = (readPolicy() || {}).sock || process.env.CPT_SOCK || path.join(os.homedir(), '.codingpt', 'cpt.sock');
+  let conn;
+  try { conn = net.createConnection(sock); } catch (_) { return; }
+  conn.on('error', () => {});
+  conn.setTimeout(3000, () => { try { conn.destroy(); } catch (_) { /* noop */ } });
+  conn.on('connect', () => {
+    try {
+      conn.write(JSON.stringify({
+        id: 'ocr' + Date.now(), cmd: 'hook.event',
+        args: { v: 2, agent: 'opencode', event, at: Date.now(), sessionId: sessionId || null, agentCwd: process.cwd(),
+          localModel: modelOf(), summary: '', ...(extra || {}) },
+        ctx: { cwd: process.cwd(), ws: process.env.CPT_WS || '', tmux: process.env.CPT_TSESSION ? { session: process.env.CPT_TSESSION } : undefined },
+      }) + '\n');
+    } catch (_) { /* noop */ }
+  });
+  conn.on('data', () => { try { conn.destroy(); } catch (_) { /* noop */ } });
+}
+
+function startReporter(ctx) {
+  if (!process.env.CPT_TSESSION || process.env.OPENCODE_CLIENT === 'acp') return;
+  sendHook(null, 'session_start');
+  const MAP = {
+    'session.execution.started': ['prompt'],
+    'session.execution.succeeded': ['stop'],
+    'session.execution.failed': ['stop_failure'],
+    'session.execution.interrupted': ['session_start'],   // 사용자가 끊음 = 알림 없는 유휴
+    'permission.asked': ['permission'],
+    'permission.replied': ['prompt'],                     // 답한 뒤 다시 작업 중
+  };
+  try {
+    if (!ctx.event || typeof ctx.event.subscribe !== 'function') return;
+    (async () => {
+      for await (const e of ctx.event.subscribe()) {
+        try {
+          if (DEBUG) fs.appendFileSync(DEBUG, JSON.stringify(e).slice(0, 600) + '\n');
+          const m = MAP[e && e.type];
+          if (!m) continue;
+          const d = (e && (e.data || e.properties)) || {};
+          const sid = d.sessionID || d.sessionId || null;
+          const extra = {};
+          if (m[0] === 'permission') {
+            const a = String(d.action || d.permission || '');
+            extra.tool = { name: TOOL_OF[a] || a || null };
+            extra.summary = [].concat(d.resources || d.patterns || []).join(' ').slice(0, 200);
+          }
+          sendHook(sid, m[0], extra);
+        } catch (_) { /* 한 건 실패는 무해 */ }
+      }
+    })().catch(() => {});
+  } catch (_) { /* 이벤트 구독 실패 = 사이드바 인식만 빠진다(기능 무영향) */ }
+}
+
 export default {
   id: 'codingpt-approval',
   async setup(ctx) {
@@ -123,15 +189,10 @@ export default {
       const pol = readPolicy();
       if (!autoOn(pol)) return;                       // 자동 모드 off = 평소 흐름(opencode 자체 규칙)
       if (!dangerousOf(pol, event)) { event.effect = 'allow'; return; }   // 완전 자동
-      if (process.env.OPENCODE_CLIENT === 'acp') return;  // 채팅 = ACP request 경로(채팅 카드)가 받는다
-      const r = await approvalRequest(pol, event);
-      if (!r) return;                                 // 데몬 오프라인/구버전/defer = ask(TUI 다이얼로그)
-      if (r.decision === 'allow') { event.effect = 'allow'; return; }
-      if (r.decision === 'deny') {
-        event.effect = 'deny';
-        event.message = r.message ? `[CodingPT 원격응답] ${r.message}` : '사용자가 거부했습니다';
-      }
-      // defer = 변화 없음(ask)
+      // 위험 작업: 판단은 사용자 몫 — 효과를 건드리지 않으면 opencode 가 TUI 다이얼로그로 직접 묻는다(2026-12-13:
+      //  전에는 여기서 데몬 인박스를 블로킹해 TUI 에 아무것도 안 떠, 알림만 오고 고르기 어려웠다).
+      //  알림·사이드바 상태는 아래 이벤트 보고(permission.asked)가 맡는다. 채팅(ACP)은 ACP request 경로가 받는다.
     });
+    startReporter(ctx);
   },
 };

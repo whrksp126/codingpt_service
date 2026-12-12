@@ -4565,7 +4565,7 @@ button.conv-sheet-btn:hover { background: var(--hover); color: var(--text); }
 .mg-stat span { font-size: 11px; color: var(--text3); } .mg-stat b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; } .mg-stat small { font-size: 11px; color: var(--text3); }
 .mg-chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; margin-top: 8px; border-bottom: 1px solid var(--border); }
 .mg-col { flex: 1; min-width: 2px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; } .mg-col:hover { background: var(--hover); }
-.mg-b { display: block; background: var(--text2); } .mg-b.claude { background: var(--text2); } .mg-b.codex { background: var(--dim); }
+.mg-b { display: block; background: var(--text2); } .mg-b.claude { background: var(--text2); } .mg-b.codex { background: var(--dim); } .mg-b.local { background: var(--text3); }
 .mg-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-top: 4px; }
 .mg-legend { display: flex; gap: 14px; font-size: 11px; color: var(--text3); margin-top: 6px; } .mg-legend span { display: inline-flex; align-items: center; gap: 5px; } .mg-legend .mg-b { width: 8px; height: 8px; border-radius: 2px; }
 .mg-heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); gap: 3px; justify-content: start; margin-top: 8px; overflow-x: auto; }

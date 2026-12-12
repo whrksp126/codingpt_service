@@ -167,7 +167,7 @@ test('config 검증 · remove 는 확인 필수', async () => {
 test('launchLine — opencode: OPENCODE_CONFIG_DIR 로 띄우고 --model 은 걷어낸다(TUI 에 플래그 없음)', async () => {
   const line = await llm.launchLine('opencode', 'opencode', ['--model', "'local:qwen4:latest'"]);
   // --standalone: 배경 서비스 재사용 금지(P0 근본원인 — config 가 서버에 안 닿던 문제).
-  assert.match(line, /^env OPENCODE_CONFIG_DIR='.+' opencode --standalone$/);
+  assert.match(line, /^env OPENCODE_CONFIG_DIR='.+' CPT_LOCAL_MODEL='qwen4:latest' '.*opencode.*' --standalone$/);
   // config 파일이 모델 + baseURL(/v1) 로 써진다 — 전용 디렉토리(stateDir 아래), repo 아님.
   const cfg = JSON.parse(fs.readFileSync(path.join(llm.opencodeDir(), 'opencode.jsonc'), 'utf8'));
   assert.strictEqual(cfg.model, 'ollama/qwen4:latest');

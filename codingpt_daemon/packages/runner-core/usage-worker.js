@@ -21,8 +21,38 @@ const CX = {
 };
 const modelKey = (m) => String(m || '').replace(/\[1m\]$/i, '').replace(/-\d{8}$/, '').toLowerCase();
 function costOf(a, m, i, o, r, w) {
+  if (a === 'local') return 0;   // 내 PC 에서 돌린 모델 = 비용 0(단가 미상 아님)
   if (a === 'claude') { const p = CL[modelKey(m)]; return p ? (i * p[0] + o * p[1] + r * p[2] + w * p[3]) / 1e6 : null; }
   const p = CX[modelKey(m)]; return p ? (i * p[0] + r * p[1] + o * p[2]) / 1e6 : null;
+}
+// 로컬 모델 판별(2026-12-13) — claude 하네스에 로컬 모델을 얹으면 기록의 model 이 `qwen4:latest` 같은 태그로 남는다.
+//  그걸 claude 로 세면 설정 사용량에 클로드 로고로 뜬다 → 'local' 로 따로 센다(모델 이름은 그대로 — 화면이 브랜드를 고른다).
+const ANTH = /^(claude|opus|sonnet|haiku|fable|mythos|default|best|opusplan)|^<synthetic>$/i;
+const isLocalTag = (m) => !!m && !ANTH.test(String(m));
+// opencode(로컬 엔진) 사용 기록 — 자체 sqlite(opencode.db). 시스템 sqlite3 CLI 로 읽기 전용 조회, 없으면 조용히 건너뜀.
+function readOpencode() {
+  const out = [];
+  try {
+    const base = process.env.XDG_DATA_HOME || path.join(require('os').homedir(), '.local', 'share');
+    const db = path.join(base, 'opencode', 'opencode.db');
+    if (!fs.existsSync(db)) return out;
+    const sql = "select m.id id, m.time_created t, coalesce(s.directory,'') cwd, json_extract(m.data,'$.model.id') model, json_extract(m.data,'$.model.providerID') prov, " +
+      "coalesce(json_extract(m.data,'$.tokens.input'),0) i, coalesce(json_extract(m.data,'$.tokens.output'),0)+coalesce(json_extract(m.data,'$.tokens.reasoning'),0) o, " +
+      "coalesce(json_extract(m.data,'$.tokens.cache.read'),0) r, coalesce(json_extract(m.data,'$.tokens.cache.write'),0) w, m.session_id sid " +
+      "from session_message m left join session_v2 s on s.id=m.session_id where json_extract(m.data,'$.tokens') is not null";
+    const bins = ['/usr/bin/sqlite3', 'sqlite3'];
+    for (const bin of bins) {
+      const r = require('child_process').spawnSync(bin, ['-readonly', '-json', db, sql], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 30000 });
+      if (r.status !== 0 || !r.stdout) continue;
+      for (const x of JSON.parse(r.stdout)) {
+        if (x.prov !== 'ollama' || !x.model) continue;
+        const t = Number(x.t); if (!Number.isFinite(t)) continue;
+        out.push({ sid: String(x.sid || ''), row: [String(x.id).slice(-40), dayOf(t), String(x.model), x.cwd || '', num(x.i), num(x.o), num(x.r), num(x.w), t] });
+      }
+      break;
+    }
+  } catch (_) { /* 로컬 엔진 통계는 보조 — 실패해도 나머지는 센다 */ }
+  return out;
 }
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
@@ -90,13 +120,20 @@ async function scan({ dir, claudeRoot, codexRoot }) {
       const sid = path.basename(x.f, '.jsonl').replace(/^rollout-.*?-([0-9a-f]{8}-[0-9a-f-]+)$/, '$1');
       for (const [key, d, m, p, i, o, r, w, t] of list) {
         if (agent === 'claude') { if (seen.has(key)) continue; seen.add(key); }
-        const k = `${agent}|${d}|${m}|${p}|${sid}`;
-        const c = costOf(agent, m, i, o, r, w);
+        const ag = agent === 'claude' && isLocalTag(m) ? 'local' : agent;
+        const k = `${ag}|${d}|${m}|${p}|${sid}`;
+        const c = costOf(ag, m, i, o, r, w);
         const cur = rows.get(k);
-        if (!cur) rows.set(k, { a: agent, d, m, p, s: sid, i, o, r, w, n: 1, t, c });
+        if (!cur) rows.set(k, { a: ag, d, m, p, s: sid, i, o, r, w, n: 1, t, c });
         else { cur.i += i; cur.o += o; cur.r += r; cur.w += w; cur.n += 1; if (t > cur.t) cur.t = t; if (c != null) cur.c = (cur.c || 0) + c; }
       }
     }
+  }
+  for (const { sid, row: [, d, m, p, i, o, r, w, t] } of readOpencode()) {
+    const k = `local|${d}|${m}|${p}|oc-${sid}`;
+    const cur = rows.get(k);
+    if (!cur) rows.set(k, { a: 'local', d, m, p, s: 'oc-' + sid, i, o, r, w, n: 1, t, c: 0 });
+    else { cur.i += i; cur.o += o; cur.r += r; cur.w += w; cur.n += 1; if (t > cur.t) cur.t = t; }
   }
   try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

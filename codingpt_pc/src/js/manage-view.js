@@ -14,6 +14,7 @@ import {
   AGENT_NAMES, fmtTokens, fmtCost, fmtKb, fmtPct, baseOf, relPath, heatCells, dayBars,
   WARN_TEXT, BLOCK_TEXT, CLEAN_FAIL, STORE_TEXT, warnCount, cleanRows, defaultPick, removePlan, GUIDE_STEPS, guideDone,
 } from "./manage-model.js";
+import { brandKeyOfTag, localModelShort } from "./local-llm-model.js";
 import * as i18n from "./i18n/index.js";
 const t = (s, v) => i18n.t(s, v);
 
@@ -71,6 +72,8 @@ export function mount(root, draw, host = true) {
 const loading = (b, s) => { b.innerHTML = `<div class="mg-empty">${esc(s || t("불러오는 중…"))}</div>`; };
 const errorBox = (b, e, again) => { b.innerHTML = ""; const d = el("div", "mg-empty", esc(failText(e))); d.append(btn(t("다시 시도"), "small", again)); b.append(d); };
 const title = (s) => el("div", "sm-section-title", esc(s));
+// 사용 통계 행의 마크 — 로컬(agent 'local')은 **실제 모델 회사 로고**(qwen 등), 모르는 회사는 올라마 마크.
+const usageLogo = (x, n = 13) => (x.agent === "local" ? logo(brandKeyOfTag(String(x.model || "").replace(/^local:/, "")) || "local", n) : logo(x.agent, n));
 const logo = (a, n = 17) => agentMarkHtml(a, { size: n }) || `<span class="ag-mono">${esc((AGENT_NAMES[a] || a || "?")[0])}</span>`;
 
 // ── AI 계정 ───────────────────────────────────────────────────────────────────
@@ -186,9 +189,9 @@ export function renderUsage(root) {
     body.append(el("div", "sm-card2", mix.map(([l, v]) => `<div class="mg-mix"><span>${esc(t(l))}</span><i><u style="width:${((v / T.total) * 100).toFixed(1)}%"></u></i><b>${fmtTokens(v)}</b></div>`).join("")));
     const table = (head, rows) => { const c = el("div", "mg-table"); c.innerHTML = `<div class="mg-tr h">${head.map((x) => `<span>${esc(t(x))}</span>`).join("")}</div>` + rows.map((x) => `<div class="mg-tr">${x.map((y) => `<span title="${esc(y.title || "")}">${y.html || esc(y)}</span>`).join("")}</div>`).join(""); return c; };
     const cost = (x) => (x.cost ? fmtCost(x.cost) : "—");
-    body.append(title(t("모델")), table(["모델", "토큰", "응답", "API 환산"], r.models.map((x) => [{ html: `${logo(x.agent, 13)} ${esc(x.model || t("알 수 없음"))}` }, fmtTokens(x.total), x.turns.toLocaleString(), cost(x)])));
+    body.append(title(t("모델")), table(["모델", "토큰", "응답", "API 환산"], r.models.map((x) => [{ html: `${usageLogo(x)} ${esc(x.agent === "local" ? localModelShort(x.model) : (x.model || t("알 수 없음")))}` }, fmtTokens(x.total), x.turns.toLocaleString(), cost(x)])));
     body.append(title(t("폴더")), table(["폴더", "토큰", "응답", "API 환산"], r.projects.map((x) => [{ html: esc(x.path ? baseOf(x.path) : t("알 수 없음")), title: relPath(x.path, r.home) }, fmtTokens(x.total), x.turns.toLocaleString(), cost(x)])));
-    body.append(title(t("최근 대화")), table(["대화", "모델", "토큰", "마지막"], r.sessions.map((x) => [{ html: `${logo(x.agent, 13)} ${esc(baseOf(x.path) || x.id.slice(0, 8))}`, title: relPath(x.path, r.home) }, x.model || "—", fmtTokens(x.total), new Date(x.at).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })])));
+    body.append(title(t("최근 대화")), table(["대화", "모델", "토큰", "마지막"], r.sessions.map((x) => [{ html: `${usageLogo(x)} ${esc(baseOf(x.path) || x.id.slice(0, 8))}`, title: relPath(x.path, r.home) }, x.model || "—", fmtTokens(x.total), new Date(x.at).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })])));
     body.append(el("div", "sm-section-note", esc(t("이 PC 에 있는 Claude · Codex 대화 기록의 숫자만 세요. 대화 내용은 보내지 않아요."))));
   });
 }

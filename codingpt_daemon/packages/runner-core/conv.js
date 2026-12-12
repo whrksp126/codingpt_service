@@ -1829,6 +1829,13 @@ const HANDLERS = {
       if (model !== thread.model && llm.isLocalModel(String(thread.model || '')) !== llm.isLocalModel(model)) {
         throw coded('BAD_REQUEST', '대화를 바꾸는 것은 다른 회사(엔진)와의 전환입니다. 새 대화를 시작해 주세요.');
       }
+      // 회사 경계(2026-12-13): claude 대화는 Anthropic 모델만, codex 대화는 claude 계열을 못 고른다(로컬은 위 가드가 처리).
+      if (!llm.isLocalModel(model)) {
+        const anth = /^(default|best|opusplan|opus|sonnet|haiku|fable)(\b|\[|$)|^claude-/i.test(model);
+        if ((thread.agent === 'claude' && !anth) || (thread.agent === 'codex' && anth)) {
+          throw coded('BAD_REQUEST', '이 대화의 에이전트가 지원하지 않는 모델입니다');
+        }
+      }
       // 클라우드 ↔ 로컬을 넘나들면 접속 서버(env)가 바뀌어야 한다 — 실행 중 프로세스로는 못 바꾸니 내려 두고 다음 메시지에 새로 띄운다.
       const cross = proc && !proc.exited && thread.agent !== 'codex' && (llm.isLocalModel(model) || llm.isLocalModel(thread.model || '')) && model !== thread.model;
       if (cross) {
