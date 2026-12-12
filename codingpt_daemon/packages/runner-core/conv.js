@@ -434,13 +434,20 @@ async function ensureProc(thread) {
   let env = null;
   try { env = await deps.env(adapter); } catch (_) { env = null; }
   // 로컬 모델(local-llm.js) — `local:<태그>` 면 엔진을 켜고 이 프로세스만 로컬 서버를 보게 env 를 얹는다.
+  //  host 가 claude 면 접속 env(ANTHROPIC_*), opencode 면 전용 config 디렉토리(OPENCODE_CONFIG_DIR) — 모델은 config "model" 키.
   let model = thread.model || null;
-  if (adapter.id === 'claude' && model) {
+  if (model && (adapter.id === 'claude' || adapter.id === 'opencode')) {
     const llm = require('./local-llm');
     if (llm.isLocalModel(model)) {
       try { await llm.start(); } catch (e) { throw coded('START_FAILED', `로컬 AI 엔진을 켜지 못했습니다: ${(e && e.message) || e}`); }
-      env = { ...(env || process.env), ...llm.envFor(llm.tagOf(model)) };
-      model = llm.tagOf(model);
+      const tag = llm.tagOf(model);
+      if (adapter.id === 'opencode') {
+        env = { ...(env || process.env), OPENCODE_CONFIG_DIR: llm.writeOpencodeConfig(tag) };
+        model = `ollama/${tag}`;
+      } else {
+        env = { ...(env || process.env), ...llm.envFor(tag) };
+        model = tag;
+      }
     }
   }
 
