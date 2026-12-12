@@ -1220,3 +1220,77 @@ test('conv.vault — 행의 브랜드(로고 해석): 외부 세션은 transcrip
   assert.strictEqual(c.brand, undefined, 'claude 모델 = 브랜드 키 없음(에이전트 마크가 그림)');
   assert.strictEqual(c.model, 'claude-sonnet-5-5');
 });
+
+// ── 로컬 모델 엔진 게이트 + 회사 전환 규율(2026-12-12) — caps runAs/modes · createThread 자동 모드 · conv.set 가드 ──
+const OC_BIN_DIR = path.join(ROOT, 'fakebins');
+fs.mkdirSync(OC_BIN_DIR, { recursive: true });
+const OC_FAKE = path.join(OC_BIN_DIR, 'opencode');
+fs.writeFileSync(OC_FAKE, '#!/bin/sh\necho "1.2.3 (fake)"\n');
+fs.chmodSync(OC_FAKE, 0o755);
+function llmFake() {
+  require('../local-llm').configure({
+    findBin: () => '/fake/ollama',
+    findOpencodeBin: () => OC_FAKE,
+    request: async (_method, p) => {
+      if (p === '/api/version') return { version: '0.40.21' };
+      if (p === '/api/tags') return { models: [{ name: 'qwen4:latest', size: 35.9e9, details: { parameter_size: '35B' } }] };
+      if (p === '/api/ps') return { models: [] };
+      return {};
+    },
+  });
+}
+
+test('conv.caps — local 항목의 runAs/modes/efforts 는 엔진을 따른다(opencode=자동 모드 2종)', async () => {
+  llmFake();
+  const llm = require('../local-llm');
+  await llm.handle('task.llm.config', { engine: 'claude' });
+  let local = (await rpc('conv.caps')).agents.find((a) => a.id === 'local');
+  assert.ok(local, 'local 항목이 있다');
+  assert.strictEqual(local.runAs, 'claude');
+  assert.ok(local.modes.includes('plan'), 'claude 모드를 그대로 쓴다');
+  assert.ok(Array.isArray(local.efforts), 'claude 는 추론 강도가 있다');
+  await llm.handle('task.llm.config', { engine: 'opencode' });
+  local = (await rpc('conv.caps')).agents.find((a) => a.id === 'local');
+  assert.strictEqual(local.runAs, 'opencode');
+  assert.deepStrictEqual(local.modes, ['auto', 'default'], 'opencode 는 자동 모드 2종');
+  assert.strictEqual(local.efforts, undefined, 'opencode 는 추론 강도 노출 없음');
+  // opencode 는 picker 에 노출되지 않는다(엔진 호스트 — 'local' 이 내부적으로 탄다).
+  const caps = await rpc('conv.caps');
+  assert.ok(!caps.agents.some((a) => a.id === 'opencode'), 'opencode 는 에이전트 목록에 없다');
+  await llm.handle('task.llm.config', { engine: 'claude' });
+});
+
+test('conv.create — opencode 엔진의 local 대화가 자동 모드 기본으로 열린다', async () => {
+  llmFake();
+  require('../agents')._internals.setSearchOverride([OC_BIN_DIR]);
+  const llm = require('../local-llm');
+  await llm.handle('task.llm.config', { engine: 'opencode' });
+  try {
+    const id = (await rpc('conv.create', { cwd: '', agent: 'local', model: 'local:qwen4:latest' })).thread.id;
+    const t = store.getThread(id);
+    assert.strictEqual(t.agent, 'opencode', '엔진 호스트로 열린다');
+    assert.strictEqual(t.model, 'local:qwen4:latest');
+    assert.strictEqual(t.mode, 'auto', '모드를 안 줬으면 자동 모드가 기본');
+    // 모드를 주면 그걸 쓴다(자동 기본은 "안 줬을 때만").
+    const id2 = (await rpc('conv.create', { cwd: '', agent: 'local', model: 'local:qwen4:latest', mode: 'default' })).thread.id;
+    assert.strictEqual(store.getThread(id2).mode, 'default');
+  } finally {
+    await llm.handle('task.llm.config', { engine: 'claude' });
+    require('../agents')._internals.setSearchOverride(null);
+  }
+});
+
+test('conv.set — 대화 내 회사 교체 금지: 로컬↔클라우드 거부, 로컬↔로컬은 허용(2026-12-12 규율)', async () => {
+  llmFake();
+  const llm = require('../local-llm');
+  await llm.handle('task.llm.config', { engine: 'claude' });   // 로컬 스레드 = claude 호스트(가짜 CLI)
+  const id = (await rpc('conv.create', { cwd: '', agent: 'local', model: 'local:qwen4:latest' })).thread.id;
+  assert.strictEqual(store.getThread(id).agent, 'claude');
+  await assert.rejects(rpc('conv.set', { threadId: id, model: 'sonnet' }), (e) => e.code === 'BAD_REQUEST', '로컬→클라우드는 거부');
+  await assert.rejects(rpc('conv.set', { threadId: id, model: 'opus' }), (e) => e.code === 'BAD_REQUEST');
+  const r = await rpc('conv.set', { threadId: id, model: 'local:qwen3.5:9b' });
+  assert.strictEqual(r.thread.model, 'local:qwen3.5:9b', '같은 회사(로컬 안) 모델 전환은 허용');
+  // 클라우드 스레드에서도 같은 가드(반대 방향).
+  const id2 = (await rpc('conv.create', { cwd: '', agent: 'claude' })).thread.id;
+  await assert.rejects(rpc('conv.set', { threadId: id2, model: 'local:qwen4:latest' }), (e) => e.code === 'BAD_REQUEST', '클라우드→로컬도 거부');
+});

@@ -108,13 +108,41 @@ function ramGB() { return Math.round(os.totalmem() / (1 << 30)); }
 function defaultCtx(ram = ramGB()) { return ram >= 96 ? 131072 : ram >= 40 ? 65536 : 32768; }
 const CTX_CHOICES = [32768, 65536, 131072, 262144];
 
+// ── 자동 모드(2026-12-12, P3/1d) — 로컬 모델(opencode 엔진)의 위험 작업 분류 ─────────────────────────
+//  기본 완전 자동: 웬만한 건.allow, 아래 기준에 걸리는 것만 사용자 승인 요청(플러그인 ↔ 데몬 승인 인박스 ↔ 폰).
+//  각각 쉘 명령(shell)이나 파일 경로(edit/write)에 대조하는 정규식 원문. 사용자로 조정 가능(task.llm.config).
+const DEFAULT_DANGER = [
+  'rm\\s+-[a-z]*[rf]',                                  // rm -rf/-fr 계열
+  '\\bsudo\\b',
+  'git\\s+push\\b',
+  'git\\s+reset\\s+--hard',
+  'git\\s+clean\\s+-[a-z]*f',
+  '(curl|wget)\\b[^|]*\\|\\s*(ba|z|da)?sh\\b',          // 파이프 쉘 실행
+  '\\bdeploy\\b',
+  '\\b(mkfs|dd)\\b\\s',
+  '(^|/)\\.env\\b',                                     // 시크릿 파일
+  'credentials?(\\.json|\\.yaml|\\.yml)?\\b',
+  '(^|/)\\.(ssh|aws|kube)/',
+  'id_[re]d[rs]a\\b',
+  '\\.(pem|key|p12|pfx)\\b',
+  'auth\\.json\\b',
+];
+const DANGER_MAX = 40;
+const DANGER_LEN_MAX = 200;
+
 function load() {
   const v = jsonStore.readJson(storeFile(), { fallback: () => ({}) }) || {};
+  const oc = v.opencode && typeof v.opencode === 'object' ? v.opencode : {};
   return {
     contextLength: CTX_CHOICES.includes(v.contextLength) ? v.contextLength : null,
     // 로컬 엔진(2026-12-12): 'claude'=안정(claude CLI host) · 'opencode'=포크 host. 기본 claude — opencode 배선(승인 브릿지·
     //  채팅 어댑터)이 완성될 때까지 기본값을 바꾸지 않는다(resolveAgent 만 타고 돈다).
     engine: v.engine === 'opencode' ? 'opencode' : 'claude',
+    // 자동 모드 — 기본 켜짐(완전 자동 + 위험만 승인). danger null = 내장 기본 기준.
+    opencode: {
+      auto: typeof oc.auto === 'boolean' ? oc.auto : true,
+      danger: Array.isArray(oc.danger) ? oc.danger.filter((x) => typeof x === 'string' && x && x.length <= DANGER_LEN_MAX).slice(0, DANGER_MAX) : null,
+    },
   };
 }
 function save(s) {
@@ -411,17 +439,45 @@ const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 //  baseURL 에 /v1 — opencode 의 ollama 프로바이더는 OpenAI 호환 패키지로 붙는다(발견 시 /v1·/api 접미사를 벗긴다).
 //  ⚠ 클라우드 폴백 함정(실측): 설정한 모델을 못 찾고 auth.json 에 클라우드 키가 있으면 **조용히 클라우드 모델로**
 //   폴백한다. 우리 배선은 모델 목록을 올라마에서 읽으므로 정상 경로에선 발화하지 않는다(모델 삭제 + 클라우드 키 공존 시만).
+//
+//  ★--standalone 필수(2026-12-12 P0 근본원인): TUI·헤드리스는 기본적으로 **오래 떠 있는 배경 서비스**
+//   (`opencode serve --service`, 고정 포트 49374, 등록파일이 상태 디렉토리에영구살아)를 **재사용**한다.
+//   그 서비스는 우리 OPENCODE_CONFIG_DIR 없이 먼저 뜰 수 있어 config 의 모델·프로바이더를 못 본다
+//   (소스 정본: cli/src/services/server-connection.ts — 서비스 발견 시 재사용, models/config 는 서버 쪽
+//   `data.location.config` 로 읽음 → TUI 의 모델 선택이 우리 config 를 영영 못 봄). ACP 는 항상 private
+//   서버(Standalone.start)라 멀쩡했던 이유. `--standalone`(글로벌 플래그 — "private server instead of the
+//   background service")를 붙이면 TUI 프로세스 트리에 private 서버가 뜨고 env 를 그대로 상속한다
+//   (포트 0 = 임의 포트 → 사용자 배경 서비스와 충돌 0). 실측: TUI `Build · qwen4:latest Ollama` +
+//   opencode.db providerID:ollama(cost 0) · 헤드리스 HEADLESS_OK.
 function findOpencode() {
   if (inj.findOpencodeBin) return inj.findOpencodeBin();
   try { return require('./agents').resolveBinSync('opencode') || null; } catch (_) { return null; }
 }
 function opencodeDir() { return path.join(dataDir(), 'opencode'); }
-/** 이번 실행의 config 를 쓴다(모델은 실행마다 바뀔 수 있어 항상 다시 쓴다 — 전용 디렉토리라 repo·사용자 설정 무접촉). */
+/** 승인 브릿지 플러그인 원본(이 리포) — config 디렉토리에 매번 복사한다(업데이트면 따라온다). */
+const PLUGIN_SRC = path.join(__dirname, 'opencode-plugin', 'cpt-approval.js');
+/** 이번 실행의 config 를 쓴다(모델은 실행마다 바뀔 수 있어 항상 다시 쓴다 — 전용 디렉토리라 repo·사용자 설정 무접촉).
+ *  함께 쓰는 것: ① plugin/cpt-approval.js(승인 브릿지 — 자동 모드·위험 작업 분류) ② cpt-policy.json(정책 — 자동 모드
+ *  on/off·위험 기준·소켓 경로). 플러그인은 config 디렉토리의 plugin/ 서브디렉토리에서 자동 발견된다. */
 function writeOpencodeConfig(tag) {
   const dir = opencodeDir();
   fs.mkdirSync(dir, { recursive: true });
   const cfg = { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` } } } };
   fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n');
+  try {
+    const pluginDir = path.join(dir, 'plugin');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    fs.copyFileSync(PLUGIN_SRC, path.join(pluginDir, 'cpt-approval.js'));
+  } catch (_) { /* 플러그인 복사 실패 = 자동 모드 없이 평소 흐름(승인 브릿지는 보강) */ }
+  try {
+    const s = load();
+    const policy = {
+      auto: s.opencode.auto,
+      danger: s.opencode.danger || DEFAULT_DANGER,
+      sock: require('./sock-path').serverSockPath(),
+    };
+    fs.writeFileSync(path.join(dir, 'cpt-policy.json'), JSON.stringify(policy, null, 2) + '\n');
+  } catch (_) { /* 정책 실패 = 플러그인은 안전하게 ask 로 폴백 */ }
   return dir;
 }
 
@@ -437,9 +493,11 @@ async function launchLine(agentId, command, args) {
     await start();
     // TUI(Root) 에는 --model 플래그가 없다(2026-12-12 실측: commands.ts Root = directory/continue/session/prompt)
     //  → 모델은 config 파일(opencode.jsonc) 로 주고, 줄에서는 --model 을 걷어낸다.
+    //  --standalone: 배경 서비스 재사용을 막는다(위 P0 주석 — config 가 서버에 안 닿던 근본원인).
     const dir = writeOpencodeConfig(hit.tag);
     const out = [];
     for (let i = 0; i < hit.args.length; i++) { if (hit.args[i] === '--model') { i++; continue; } out.push(hit.args[i]); }
+    out.push('--standalone');
     return `env OPENCODE_CONFIG_DIR=${shq(dir)} ${command}${out.length ? ' ' + out.join(' ') : ''}`;
   }
   if (agentId !== 'claude') return null;
@@ -460,9 +518,11 @@ async function applySpawn(agentId, args, env) {
     await start();
     const dir = writeOpencodeConfig(hit.tag);
     // 헤드리스(run) 는 --model 을 받는다(실측) — 'local:<태그>' 를 'ollama/<태그>' 로 바꾼다.
+    //  --standalone: run 도 배경 서비스가 뜨면 재사용한다(같은 P0 근본원인) — private 서버로 강제한다.
     const out = hit.args.slice();
     const i = out.findIndex((a) => a === '--model');
     if (i >= 0) out[i + 1] = `ollama/${hit.tag}`;
+    if (out[0] === 'run' && !out.includes('--standalone')) out.push('--standalone');
     return { args: out, env: { ...(env || process.env), OPENCODE_CONFIG_DIR: dir }, local: true, tag: hit.tag };
   }
   if (agentId !== 'claude') return { args, env, local: false };
@@ -573,7 +633,11 @@ async function status() {
     },
     claude: { installed: claudeOk },
     opencode: { installed: !!findOpencode() },
-    config: { contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES, engine: s.engine },
+    config: {
+      contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES, engine: s.engine,
+      // 자동 모드(P3) — 위험 작업 기준은 내장 기본값을 덮어쓴 것만(danger null = 기본).
+      opencode: { auto: s.opencode.auto, danger: s.opencode.danger, dangerDefault: DEFAULT_DANGER },
+    },
     models: installed.map((m) => { const c = CATALOG.find((x) => x.tag === m.tag); return { ...m, id: PREFIX + m.tag, fit: fitOf((c && c.memGB) || m.sizeGB, ram) }; }),
     loaded: version ? await loadedModels() : [],
     catalog: catalogFor(ram, installed),
@@ -602,10 +666,23 @@ async function rpcConfig(p) {
     if (p.engine !== 'claude' && p.engine !== 'opencode') throw coded('BAD_PARAMS', '엔진이 올바르지 않습니다');
     next.engine = p.engine;
   }
+  if (p.opencode && typeof p.opencode === 'object' && !Array.isArray(p.opencode)) {
+    const oc = { ...next.opencode };
+    if ('auto' in p.opencode) oc.auto = !!p.opencode.auto;
+    if ('danger' in p.opencode) {
+      const d = p.opencode.danger;
+      if (d === null) oc.danger = null;
+      else if (Array.isArray(d) && d.length <= DANGER_MAX && d.every((x) => typeof x === 'string' && x && x.length <= DANGER_LEN_MAX)) {
+        for (const x of d) { try { new RegExp(x); } catch (_) { throw coded('BAD_PARAMS', '위험 기준 정규식이 올바르지 않습니다'); } }
+        oc.danger = d;
+      } else throw coded('BAD_PARAMS', '위험 기준이 올바르지 않습니다');
+    }
+    next.opencode = oc;
+  }
   save(next);
   // 서버 설정(컨텍스트·동시 적재)이 바뀌었으면 우리 서버만 다시 띄운다(사용자 Ollama 는 건드리지 않는다).
   const restarted = (s.contextLength !== next.contextLength) ? await restartIfOwn() : false;
-  return { config: { contextLength: ctxOf(next), engine: next.engine }, restarted };
+  return { config: { contextLength: ctxOf(next), engine: next.engine, opencode: next.opencode }, restarted };
 }
 
 const HANDLERS = {
@@ -630,6 +707,6 @@ module.exports = {
   isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
   brandKeyOf, brandOfTag, brandOfModel, brandOfRawModel, nameOfTag,
   findOpencode, opencodeDir, writeOpencodeConfig,
-  PREFIX, CATALOG,
+  PREFIX, CATALOG, DEFAULT_DANGER,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };

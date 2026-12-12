@@ -163,10 +163,11 @@ test('config 검증 · remove 는 확인 필수', async () => {
   await assert.rejects(llm.handle('task.llm.nope', {}), { code: 'BAD_PARAMS' });
 });
 
-// ── opencode 엔진 배선(2026-12-12) — OPENCODE_CONFIG_DIR + config 파일 + --model(헤드리스만) ──────────
+// ── opencode 엔진 배선(2026-12-12) — OPENCODE_CONFIG_DIR + config 파일 + --model(헤드리스만) + --standalone ──
 test('launchLine — opencode: OPENCODE_CONFIG_DIR 로 띄우고 --model 은 걷어낸다(TUI 에 플래그 없음)', async () => {
   const line = await llm.launchLine('opencode', 'opencode', ['--model', "'local:qwen4:latest'"]);
-  assert.match(line, /^env OPENCODE_CONFIG_DIR='.+' opencode$/);
+  // --standalone: 배경 서비스 재사용 금지(P0 근본원인 — config 가 서버에 안 닿던 문제).
+  assert.match(line, /^env OPENCODE_CONFIG_DIR='.+' opencode --standalone$/);
   // config 파일이 모델 + baseURL(/v1) 로 써진다 — 전용 디렉토리(stateDir 아래), repo 아님.
   const cfg = JSON.parse(fs.readFileSync(path.join(llm.opencodeDir(), 'opencode.jsonc'), 'utf8'));
   assert.strictEqual(cfg.model, 'ollama/qwen4:latest');
@@ -181,6 +182,9 @@ test('applySpawn — opencode 헤드리스: --model 을 ollama/<태그> 로 + OP
   assert.deepStrictEqual(r.args, ['-p', '--model', 'ollama/qwen4:latest']);
   assert.ok(r.env.OPENCODE_CONFIG_DIR);
   assert.strictEqual(r.env.PATH, '/bin');
+  // run 은 private 서버 강제(--standalone) — 배경 서비스 재사용 시 config 가 안 닿는다(P0).
+  const run = await llm.applySpawn('opencode', ['run', '--model', 'local:qwen4:latest'], { PATH: '/bin' });
+  assert.deepStrictEqual(run.args, ['run', '--model', 'ollama/qwen4:latest', '--standalone']);
   const n = await llm.applySpawn('opencode', ['-p', '--model', 'sonnet'], { PATH: '/bin' });
   assert.strictEqual(n.local, false);   // 로컬 모델이 아니면 그대로
 });
@@ -204,4 +208,43 @@ test('task.llm.config — engine 검증(2026-12-12)', async () => {
   const r = await llm.handle('task.llm.config', { engine: 'opencode' });
   assert.strictEqual(r.config.engine, 'opencode');
   await llm.handle('task.llm.config', { engine: 'claude' });   // 되돌림
+});
+
+// ── 자동 모드(P3/1d) — opencode 설정(auto·danger) + 정책 파일 + 플러그인 복사 ──
+test('task.llm.config — opencode auto/danger 저장·검증(2026-12-12)', async () => {
+  let r = await llm.handle('task.llm.config', { opencode: { auto: false } });
+  assert.strictEqual(r.config.opencode.auto, false);
+  r = await llm.handle('task.llm.config', { opencode: { danger: ['^rm\\s+-rf', 'git\\s+push'] } });
+  assert.deepStrictEqual(r.config.opencode.danger, ['^rm\\s+-rf', 'git\\s+push']);
+  r = await llm.handle('task.llm.config', { opencode: { danger: null } });   // null = 내장 기본값으로
+  assert.strictEqual(r.config.opencode.danger, null);
+  await assert.rejects(llm.handle('task.llm.config', { opencode: { danger: ['(미닫힘'] } }), { code: 'BAD_PARAMS' });   // 깨진 정규식
+  await assert.rejects(llm.handle('task.llm.config', { opencode: { danger: 'rm -rf' } }), { code: 'BAD_PARAMS' });      // 배열 아님
+});
+
+test('writeOpencodeConfig — 정책 파일 + 승인 플러그인이 config 디렉토리에 쓴다(2026-12-12)', async () => {
+  await llm.handle('task.llm.config', { opencode: { auto: true, danger: ['^cpt-test-danger$'] } });
+  llm.writeOpencodeConfig('qwen4:latest');
+  const dir = llm.opencodeDir();
+  const pol = JSON.parse(fs.readFileSync(path.join(dir, 'cpt-policy.json'), 'utf8'));
+  assert.strictEqual(pol.auto, true);
+  assert.deepStrictEqual(pol.danger, ['^cpt-test-danger$']);
+  assert.ok(pol.sock, '소켓 경로가 있어야 한다');
+  assert.ok(fs.existsSync(path.join(dir, 'plugin', 'cpt-approval.js')), '플러그인이 복사돼 있어야 한다');
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'opencode.jsonc'), 'utf8'));
+  assert.strictEqual(cfg.model, 'ollama/qwen4:latest');
+  // 되돌림 — 내장 기본값(danger null)이면 정책에도 기본값이 들어간다.
+  await llm.handle('task.llm.config', { opencode: { danger: null } });
+  llm.writeOpencodeConfig('qwen4:latest');
+  const pol2 = JSON.parse(fs.readFileSync(path.join(dir, 'cpt-policy.json'), 'utf8'));
+  assert.deepStrictEqual(pol2.danger, llm.DEFAULT_DANGER);
+});
+
+test('status — config.opencode(auto·danger·dangerDefault) 노출(2026-12-12)', async () => {
+  await llm.handle('task.llm.config', { opencode: { auto: true } });
+  const st = await llm.handle('task.llm.status', {});
+  assert.strictEqual(st.config.opencode.auto, true);
+  assert.strictEqual(st.config.opencode.danger, null);
+  assert.deepStrictEqual(st.config.opencode.dangerDefault, llm.DEFAULT_DANGER);
+  await llm.handle('task.llm.config', { opencode: { auto: true } });   // 위 테스트가 남긴 danger 는 이미 null 로 되돌림
 });

@@ -443,6 +443,10 @@ async function ensureProc(thread) {
       const tag = llm.tagOf(model);
       if (adapter.id === 'opencode') {
         env = { ...(env || process.env), OPENCODE_CONFIG_DIR: llm.writeOpencodeConfig(tag) };
+        // 자동 모드(2026-12-12 P3) — 스레드 모드('auto'/'default')가 엔진 정책(local-llm.json)보다 우선.
+        //  플러그인(cpt-approval)이 이 env 를 읽는다: '1'=완전 자동(위험만 승인) · '0'=평소 흐름(전부 질문).
+        if (thread.mode === 'auto') env.CPT_OPENCODE_AUTO = '1';
+        else if (thread.mode === 'default') env.CPT_OPENCODE_AUTO = '0';
         model = `ollama/${tag}`;
       } else {
         env = { ...(env || process.env), ...llm.envFor(tag) };
@@ -1428,8 +1432,13 @@ async function externalThreads(rel, abs, limit) {
 }
 
 async function createThread(p) {
-  // 로컬 모델(agent 'local') → claude + local:<태그>(local-llm.resolveAgent). 대화의 model 이 local: 이라 화면은 로컬로 그린다.
-  if (p.agent === 'local') { const r = require('./local-llm').resolveAgent('local', p.model); p = { ...p, agent: r.agent, model: r.model }; }
+  // 로컬 모델(agent 'local') → 고른 엔진 + local:<태그>(local-llm.resolveAgent). 대화의 model 이 local: 이라 화면은 로컬로 그린다.
+  if (p.agent === 'local') {
+    const r = require('./local-llm').resolveAgent('local', p.model);
+    p = { ...p, agent: r.agent, model: r.model };
+    // opencode 엔진 = 자동 모드 기본(2026-12-12 사용자 결정: 웬만한 건 알아서, 위험만 승인). 모드를 안 줬을 때만.
+    if (r.agent === 'opencode' && p.mode == null) p = { ...p, mode: 'auto' };
+  }
   const { rel } = normCwd(p.cwd);
   const adapter = adapterOf(p.agent || 'claude');
   if (!adapter) throw coded('AGENT_UNAVAILABLE', '지원하지 않는 에이전트입니다');
@@ -1635,6 +1644,9 @@ const HANDLERS = {
   async 'conv.caps'() {
     const agents = [];
     for (const id of adapterIds()) {
+      // opencode 는 로컬 모델의 **엔진 호스트**다(2026-12-12 독자 환경) — 사용자가 고르는 에이전트가 아니라
+      //  'local' 이 내부적으로 탄다. picker 에 노출하지 않는다(설정 없이 뜨면 모델 목록이 비어 고를 수 것도 없으므로).
+      if (id === 'opencode') continue;
       const a = adapterOf(id);
       if (!a) continue;
       let found = null;
@@ -1649,9 +1661,10 @@ const HANDLERS = {
         ...(rich && rich.efforts && rich.efforts.length ? { efforts: rich.efforts, defaultEffort: rich.defaultEffort || null, defaultModel: rich.defaultModel || null } : {}),
       });
     }
-    // 로컬 모델 — claude 와 나란히 고르는 항목(실체는 claude). 받아 둔 모델이 있을 때만 고를 수 있다.
+    // 로컬 모델 — claude 와 나란히 고르는 항목. 실체는 고른 엔진(runAs: claude|opencode, 2026-12-12 engine 게이트).
+    //  받아 둔 모델이 있을 때만 고를 수 있다. opencode 엔진이면 모드는 자동 모드 2종(자동/기본) — claude permission 모드가 아니다.
     { const cl = agents.find((x) => x.id === 'claude');
-      try { const e = await require('./local-llm').agentEntry(!!(cl && cl.available)); if (e && cl) agents.push({ id: 'local', label: e.label, available: !!e.installed, modes: cl.modes.slice(), canFork: cl.canFork, version: cl.version, models: e.models, runAs: 'claude', ...(cl.efforts ? { efforts: cl.efforts, defaultEffort: cl.defaultEffort || null } : {}), defaultModel: e.defaultModel }); } catch (_) { /* 표시 보조 */ } }
+      try { const e = await require('./local-llm').agentEntry(!!(cl && cl.available)); if (e && cl) agents.push({ id: 'local', label: e.label, available: !!e.installed, modes: e.runAs === 'opencode' ? ['auto', 'default'] : cl.modes.slice(), canFork: cl.canFork, version: cl.version, models: e.models, runAs: e.runAs, ...(e.runAs !== 'opencode' && cl.efforts ? { efforts: cl.efforts, defaultEffort: cl.defaultEffort || null } : {}), defaultModel: e.defaultModel }); } catch (_) { /* 표시 보조 */ } }
     const modes = (adapterOf('claude') || { modes: [] }).modes;
     return { enabled: true, agents, modes, maxLive: MAX_LIVE, features: ['fork', 'vault', 'handoff'] };
   },
@@ -1810,8 +1823,13 @@ const HANDLERS = {
     }
     if (p.model != null) {
       const model = String(p.model).slice(0, 120);
-      // 클라우드 ↔ 로컬을 넘나들면 접속 서버(env)가 바뀌어야 한다 — 실행 중 프로세스로는 못 바꾸니 내려 두고 다음 메시지에 새로 띄운다.
       const llm = require('./local-llm');
+      // ★ 대화 내 회사 교체 금지(2026-12-12 사용자 확정 규율) — 로컬 ↔ 클라우드는 **회사가 바뀌는 것**
+      //  (에이전트는 대화당 고정, 같은 회사 내부 모델만 전환). 교체를 원하면 새 대화.
+      if (model !== thread.model && llm.isLocalModel(String(thread.model || '')) !== llm.isLocalModel(model)) {
+        throw coded('BAD_REQUEST', '대화를 바꾸는 것은 다른 회사(엔진)와의 전환입니다. 새 대화를 시작해 주세요.');
+      }
+      // 클라우드 ↔ 로컬을 넘나들면 접속 서버(env)가 바뀌어야 한다 — 실행 중 프로세스로는 못 바꾸니 내려 두고 다음 메시지에 새로 띄운다.
       const cross = proc && !proc.exited && thread.agent !== 'codex' && (llm.isLocalModel(model) || llm.isLocalModel(thread.model || '')) && model !== thread.model;
       if (cross) {
         if (!proc.turnOpen) await stopProc(proc, 'model');

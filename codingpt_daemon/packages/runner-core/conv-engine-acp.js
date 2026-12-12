@@ -207,7 +207,9 @@ function create(spec) {
   }
 
   return {
-    id: spec.id, modes: ['default'], models: [], ownId: true, canFork: false, acp: true,
+    // opencode 모드는 자동 모드 2종(2026-12-12 P3) — 'auto'=완전 자동(위험만 승인) · 'default'=평소 흐름(전부 질문).
+    //  나머지 ACP 어댑터는 모드가 하나뿐이다.
+    id: spec.id, modes: (spec.modes || ['default']).slice(), models: [], ownId: true, canFork: false, acp: true,
     label() { const a = agents().CATALOG.find((x) => x.id === spec.id); return (a && a.name) || spec.id; },
     async locate() {
       let bin = null;
@@ -228,7 +230,7 @@ function create(spec) {
 
 const SPECS = [
   { id: 'gemini', args: ['--experimental-acp'] },
-  { id: 'opencode', args: ['acp'], env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' } },
+  { id: 'opencode', args: ['acp'], modes: ['auto', 'default'], env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' } },
   { id: 'cursor-agent', args: ['acp'] },
 ];
 
