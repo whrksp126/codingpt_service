@@ -142,6 +142,51 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
      `~/.local/bin` 은 원래 고정 목록). 실기 검증: 실제 CodingPT 터미널에서 opencode TUI
      "Build · qwen4:latest Ollama" 기동 확인(플러그인+정책 동봉 config 디렉토리와 함께).
 
+### 2026-12-12 후속 4건 (P0~P3 뒤, PC 0.1.453)
+
+- **TUI changelog 다이얼로그 끄기** — `writeOpencodeConfig` 가 config 디렉토리에 `cli.json`
+  (`{"highlights": false}`) 을 동봉한다.
+  - **★함정: 파일은 `cli.json` 이다 `opencode.jsonc` 가 아니다**(격리 tmux 실측+소스, v2.5.1):
+    `opencode.jsonc` 는 코어 config(서버 쪽 모델·프로바이더)이고 normalize 가 알 수 없는 키를
+    조용히 버린다. TUI 의 자체 config 는 `<configDir>/cli.json` 을 따로 읽는다
+    (`packages/cli/src/config` — Info = TUI 스키마: highlights·animations·mouse·cursor·tabs 등).
+    다이얼로그 게이트(`config.data.highlights === false`, `packages/tui/src/app.tsx`)가 보는 값은
+    cli.json 의 것 — opencode.jsonc 에 넣으면 영영 안 닿는다(실측: 다이얼로그 그대로).
+  - 실측: 대조군(cli.json 없음, fresh HOME+히스토리) → "What's new in 2.5.1" 다이얼로그 재현 →
+    수정본(제품 실제 출력) → 동일 조건 다이얼로그 없음. 게이트 소스: `decide/claim`
+    (`packages/tui/src/util/highlights.ts`) — 버전 업데이트 후 1회, stable 버전만.
+- **채팅 새 대화 잔존 모드 리셋(클라이언트)** — `MODE_KEY`(cpt.conv.mode.v1)에 claude 시대에 고른
+  모드(acceptEdits 등)가 남고, `convModeChoices` 는 "현재 모드가 목록에 없어도 남긴다" 라서 로컬의
+  [auto,default] 목록에서도 옛 모드가 알약에 찍힌다(증상: 새 채팅에 "파일 수정은 자동 허용").
+  수습: `conv-view.js` `_reconcileNewChat()` — **새 대화(!threadId)에서만** 고른 에이전트의 caps
+  modes 에 현재 `_newMode` 가 없으면 기본 모드로 리셋(local+runAs=opencode → 'auto', 그 외/클라우드
+  → 'default'). 호출 지점: caps 도착(`_loadCaps`)·에이전트 픽 뒤. **localStorage 는 건드리지 않는다**
+  (에이전트별 "마지막 선택" 보존 — 클라우드 대화로 가면 옛 모드가 되살아나는 것이 옳다). 기존
+  대화(threadId)의 모드(데몬 세팅)는 무접촉. 검증: 실코드 import 하네스 15/15.
+- **로컬 모델 사전 선택(클라이언트)** — 새 대화에서 모델 미선택 → 알약 "기본 모델" 폴백
+  (`_syncHead`). 수습: 에이전트가 local 이고 `_newModel` 이 비어 있으면 caps `local.defaultModel`
+  을 미리 채운다(픽 라벨 "Qwen4 35B-A3B" 로 뜨고 conv.create 에 실려감 — 데몬이 받아 둔 첫 모델과
+  같은 값). local 이 아니면 현행 유지.
+- **★TUI footer 상태 줄 — v2.5.1 에서는 플러그인으로 불가(실측+소스), TUI 는 평소대로 무noop**:
+  - 슬롯 API 는 존재한다: `<configDir>/plugins/<name>/tui.js`(디렉토리만 발견 — `plugin`/`plugins`
+    양쪽, TUI 쪽은 `plugins/` 만. TUI 전용 디렉토리는 서버가 조용히 스킵) → `ctx.ui.slot({append:
+    'home.footer'|'prompt.footer', render})`. 실측: 플러그인 로드·setup 실행(ctx 에 `ui.slot`·
+    `keymap` 확인).
+  - **그러나 render 는 Solid JSX 여야 한다** — 평문 문자열은 `PluginOutput` 이 거부("rendered bare
+    text; wrap it in <text>") → 크래시 토스트(실측: "cpt-status crashed in slot home.footer").
+    호스트가 플러그인에게 주는 모듈은 `effect`·`@opencode/plugin` 뿐이라 `@opentui/solid`·`solid-js`·
+    `@opentui/core` import 는 전부 실패(실측: "Cannot find package") → 평문 JS 플러그인은 슬롯에
+    그릴 수 없다. 상태 줄은 포크(1g)나 업스트림 수정 전까지 불가.
+  - **"플러그인 API 에 키바인딩 등록 없음" 은 전제가 틀렸다** — v2.5.1 TUI context 에 `ctx.keymap.layer()`
+    가 있다(실측: ctx keys 에 `keymap`). 다만 키맵으로도 상태 가시화는 불가(같은 render 제약)라
+    **조정은 채팅 pane·설정 › 로컬 AI 에 남긴다**(제품 결정 ③ 불변).
+  - 추론 강도: opencode 의 variant(ctrl+t)는 ollama 모델에 목록이 없어 조정 불가 — effort 는
+    채팅·설정에만 둔다(일관됨).
+- **검증 규율 메모**: 작업 2·3 의 `npm run dev` 실동작 확인은 **prod 앱 실행 중에는 불가** — dev
+  사이드카 데몬이 기동하며 `killStrayDaemons()` 가 기기의 모든 데몬(prod 번들 데몬 포함)을
+  SIGTERM 한다(단일 인스턴스 함정 — 작업 세션도 함께 죽는다). 그래서 실코드 import 하네스(15/15)로
+  대신 검증했고, 앱 업데이트 후 실물 확인이 남는다.
+
 ## 2. 통합 아키텍처 (승인된 방향)
 
 ```
