@@ -1,6 +1,6 @@
 # opencode 엔진 통합 설계 (로컬 LLM의 CodingPT 네이티브화)
 
-> 2026-12-12 작성. 상태: **구현 진행 중(1a·1b·1c 완료)**. 결정 정본 = 사용자 승인(2026-12-12):
+> 2026-12-12 작성. 상태: **구현 진행 중(1a·1b·1c·1f 완료)**. 결정 정본 = 사용자 승인(2026-12-12):
 > opencode 포크+디자인 패치(업스트림 감시·재적용) · 올라마 온디맨드(번들 아님) · claude/codex 무변경 ·
 > 스토어 제출은 사용자 요청 시만. 함께: `byo-pc-design.md`(릴레이 정본) · 메모리 `local_engine_direction`.
 
@@ -57,6 +57,22 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 - bun 1.4.5 설치 완료. `OPENCODE_TARGET=darwin-arm64 bun run build --skip-web-ui` →
   `packages/cli/dist/cli-darwin-arm64/bin/opencode`(224MB Mach-O arm64). npm 릴리스 = v2.5.1(@opencode/cli).
 
+### 2026-12-12 ACP 채팅 어댑터 실측 정본 (1f에서 확정)
+
+- **채팅은 HTTP API가 아니라 ACP(Agent Client Protocol, stdio newline-delimited JSON-RPC 2.0)** 로 붙는다.
+  `conv-engine-acp.js`가 이미 opencode 어댑터(`opencode acp`)를 등록하고 있었으나 **미검증 + 로컬 config 미배선**
+  상태였다. `conv.js` `ensureProc`의 로컬 모델 블록이 `OPENCODE_CONFIG_DIR`(전용 config 디렉토리) +
+  `model=ollama/<태그>` 를 얹는 배선으로 메웠다(`adapter.id==='opencode'` 분기).
+- **실기 검증(이 PC, qwen4:latest)**: `opencode acp` 기동 → `initialize` → `session/new` → `session/prompt`
+  → thinking/text 델타 스트림 → `result ok:true`(end_turn). **로컬 ollama confirmed** — `opencode.db`의
+  `session_message.data` 에 `"model":{"id":"qwen4:latest","providerID":"ollama"}`(input 8469).
+- **클라우드 폴백 없음 확인**: 이 PC의 `~/.local/share/opencode/auth.json` 에 google 키가 있어도(함정 2 가능
+  조건), 위 session_message 가 ollama 프로바이더를 못박는다. config 가 ollama 프로바이더+baseURL 을 명시하므로
+  정상 경로에선 폴백 미발화.
+- conv 회귀 64/64(기존 host 경로 무접촉). ACP 어댑터는 권한 요청(`session/request_permission`)을 `request`
+  이벤트로 정규화하는 경로가 이미 있다 — 다만 실제 권한 프롬프트를 터는 플로우는 아직 실기 검증 전.
+  (1d 플러그인 브릿지는 TUI 측 보강이며, 채팅 승인은 이 ACP 경로가 받는다.)
+
 ## 2. 통합 아키텍처 (승인된 방향)
 
 ```
@@ -65,7 +81,7 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 [로컬 실행]      올라마(설치분, 없으면 온디맨드 다운로드) + opencode(패치 번들)
 [표면]           탭·라벨·카드·보관함 = 우리 에셋(brand 사다리, 엔진 무관 — 0단계 완료)
                  터미널 안 = opencode TUI(패치 후우리 브랜딩)
-                 채팅 pane  = 우리 픽셀(opencode HTTP API 어댑터)
+                 채팅 pane  = 우리 픽셀(opencode ACP 어댑터)
 ```
 
 - `resolveAgent('local', model)` → 이제 `{agent:'opencode', model}`로 라우팅(현재 `claude + local:<tag>`).
@@ -84,8 +100,8 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 | 1b | **bun 빌드 리스크 제거**: 소스에서 패치 안 한 opencode 빌드 → 실행 확인 | **완료(2026-12-12)** |
 | 1c | 데몬 라우팅: `resolveAgent` → opencode,launch 배선(provider config 생성·구동) | **완료(2026-12-12)** |
 | 1d | 승인 브릿지: opencode 플러그인(`permission.hook`) ↔ 데몬 승인 인박스 ↔ 폰 | 1c 후 |
-| 1e | 터미널: 로컬 = opencode TUI in tmux(패치 aplicado 후우리 브랜딩) | 1d 후 |
-| 1f | 채팅 어댑터: conv 엔진 ← opencode HTTP API(세션·프롬프트·이벤트·권한) | 1d 후(1e와 병행 가능) |
+| 1e | 터미널: 로컬 = opencode TUI in tmux(패치 적용 후우리 브랜딩) | 1d 후 |
+| 1f | 채팅 어댑터: conv 엔진 ← opencode **ACP**(stdio JSON-RPC — 세션·프롬프트·이벤트·권한) | **완료(2026-12-12)** — `conv-engine-acp` 에 이미 있던 opencode 어댑터 + `conv.js` 배선, 실기 검증 |
 | 1g | 포크+패치+번들: logo.ts wordmark 교체·이름 치환·PC앱 사이드카 번들·업스트림 감시 스크립트 | 1b~1e 검증 후 |
 | 2 | 제미나이 채팅 어댑터(CLI 최근 갱신 확인부터) | 1 후 |
 
@@ -95,8 +111,10 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 >
 > **엔진 전환은 config 게이트**(`<stateDir>/local-llm.json`의 `engine` 키, 기본 `'claude'`). 1c의
 > `resolveAgent`는 `engine==='opencode'` + opencode 바이너리 발견 시에만 `'opencode'`를 돌려준다.
-> **`engine='opencode'`는 1d(승인 브릿지)와 1f(채팅 어댑터)가 들어오기 전까지 켜면 안 된다** — 채팅은
-> `adapterOf('opencode')`가 없어 "지원하지 않는 에이전트"로 깨진다. 기본값 claude = 행동 변화 0.
+> 게이트의 옛 이유 — "채팅은 `adapterOf('opencode')`가 없어 깨진다" — 는 **해소**됨: `conv-engine-acp`의
+> opencode 어댑터가 이미 등록돼 있고(`allAdapters`에 병합), 1f에서 채팅 배선을 실기 검증했다.
+> **단 `engine` 키는 터미널·채팅·작업·오케스트레이션 전부의 스위치**라, 1e(opencode TUI in tmux)도 실기
+> 검증된 뒤 + 사용자 확인을 받고 넘긴다. 기본값 claude = 행동 변화 0.
 
 ## 4. 리스크
 
