@@ -252,3 +252,40 @@ test('status — config.opencode(auto·danger·dangerDefault) 노출(2026-12-12)
   assert.deepStrictEqual(st.config.opencode.dangerDefault, llm.DEFAULT_DANGER);
   await llm.handle('task.llm.config', { opencode: { auto: true } });   // 위 테스트가 남긴 danger 는 이미 null 로 되돌림
 });
+
+test('외부 API 연결 — 저장·모델 항목·opencode config·키 비노출', async () => {
+  await llm.handle('task.llm.config', { engine: 'opencode' });
+  const r = await llm.handle('task.llm.conn.set', { name: 'My Router', baseURL: 'https://api.example.com/v1/', apiKey: 'sk-secret', models: 'gpt-4o, qwen/qwen3-coder' });
+  assert.strictEqual(r.connection.hasKey, true);
+  assert.ok(!JSON.stringify(r).includes('sk-secret'));
+  assert.strictEqual(r.connection.baseURL, 'https://api.example.com/v1');
+  const st = await llm.status();
+  assert.ok(!JSON.stringify(st).includes('sk-secret'));
+  assert.strictEqual(st.config.connections.length, 1);
+  const id = r.connection.id;
+  const ents = await llm.modelEntries();
+  const ext = ents.filter((e) => e.ext);
+  assert.deepStrictEqual(ext.map((e) => e.id), [`local:x-${id}/gpt-4o`, `local:x-${id}/qwen/qwen3-coder`]);
+  const tag = llm.tagOf(ext[0].id);
+  assert.strictEqual(llm.opencodeRef(tag), `${id}/gpt-4o`);
+  const dir = llm.writeOpencodeConfig(tag, 'low');
+  assert.ok(dir.endsWith('opencode-low'));
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'opencode.jsonc'), 'utf8'));
+  assert.strictEqual(cfg.model, `${id}/gpt-4o`);
+  assert.strictEqual(cfg.providers[id].settings.apiKey, 'sk-secret');
+  assert.deepStrictEqual(cfg.providers[id].models['gpt-4o'].body, { reasoning_effort: 'low' });
+  assert.ok(cfg.providers[id].models['gpt-4o'].variants.some((v) => v.id === 'off'));
+  // Ollama 모델도 강도 변형을 받는다.
+  const d2 = llm.writeOpencodeConfig('qwen4:latest');
+  const c2 = JSON.parse(fs.readFileSync(path.join(d2, 'opencode.jsonc'), 'utf8'));
+  assert.strictEqual(c2.providers.ollama.models['qwen4:latest'].body, undefined);
+  assert.ok(c2.providers.ollama.models['qwen4:latest'].variants.length === 4);
+  // 입력 검증
+  await assert.rejects(() => llm.handle('task.llm.conn.set', { name: 'x', baseURL: 'ftp://a', models: 'm' }));
+  await assert.rejects(() => llm.handle('task.llm.conn.set', { name: 'x', baseURL: 'https://a.b', models: 'GPT-4O' }));
+  const e = await llm.agentEntry(true);
+  assert.deepStrictEqual(e.efforts, ['off', 'low', 'medium', 'high']);
+  await llm.handle('task.llm.conn.remove', { id });
+  assert.strictEqual((await llm.status()).config.connections.length, 0);
+  await llm.handle('task.llm.config', { engine: 'claude' });
+});

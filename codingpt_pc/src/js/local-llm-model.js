@@ -85,6 +85,6 @@ export function brandOf(agent, model, brand) {
   return isLocalModelId(model) ? (brandKeyOfTag(localModelShort(model)) || LOCAL_AGENT) : agent;
 }
 /** 'local:qwen4:latest' → 'qwen4' (목록 이름을 모를 때). */
-export function localModelShort(m) { return String(m || "").replace(/^'?local:/, "").replace(/'$/, "").replace(/:latest$/, ""); }
+export function localModelShort(m) { return String(m || "").replace(/^'?local:/, "").replace(/'$/, "").replace(/^x-[a-z0-9-]+\//, "").replace(/:latest$/, ""); }
 /** 터미널 실행 인자 — 데몬이 'local' 을 claude + 접속 env 로 바꾼다. */
 export function localLaunch(modelId) { return { launchAgent: LOCAL_AGENT, launchArgs: ["--model", `'${modelId}'`] }; }

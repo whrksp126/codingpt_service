@@ -4834,3 +4834,6 @@ button svg { flex: none; }
 .pvm-sub { margin-left: 6px; font-size: 11px; color: var(--dim); }
 .bm-agent-row { margin-top: 6px; align-items: center; }
 .bm-ag-logo { display: inline-flex; width: 18px; justify-content: center; color: var(--text); }
+
+/* 터미널 우측 상단의 채팅 전환 버튼 제거(2026-12-13) — 같은 동작이 영역 우클릭 메뉴('채팅으로 이어가기')에 있다. */
+.pane-mode-toggle { display: none !important; }

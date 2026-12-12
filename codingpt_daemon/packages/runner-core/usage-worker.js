@@ -40,12 +40,18 @@ function readOpencode() {
       "coalesce(json_extract(m.data,'$.tokens.input'),0) i, coalesce(json_extract(m.data,'$.tokens.output'),0)+coalesce(json_extract(m.data,'$.tokens.reasoning'),0) o, " +
       "coalesce(json_extract(m.data,'$.tokens.cache.read'),0) r, coalesce(json_extract(m.data,'$.tokens.cache.write'),0) w, m.session_id sid " +
       "from session_message m left join session_v2 s on s.id=m.session_id where json_extract(m.data,'$.tokens') is not null";
+    // 우리가 아는 프로바이더 = ollama + 설정의 외부 API 연결 id(그 밖의 opencode 사용분은 이 앱 것이 아니다).
+    const provs = new Set(['ollama']);
+    try {
+      const cfg = JSON.parse(fs.readFileSync(path.join(require('os').homedir(), '.codingpt', 'local-llm.json'), 'utf8'));
+      for (const c of (Array.isArray(cfg.connections) ? cfg.connections : [])) if (c && typeof c.id === 'string') provs.add(c.id);
+    } catch (_) { /* 설정 없음 = ollama 만 */ }
     const bins = ['/usr/bin/sqlite3', 'sqlite3'];
     for (const bin of bins) {
       const r = require('child_process').spawnSync(bin, ['-readonly', '-json', db, sql], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 30000 });
       if (r.status !== 0 || !r.stdout) continue;
       for (const x of JSON.parse(r.stdout)) {
-        if (x.prov !== 'ollama' || !x.model) continue;
+        if (!provs.has(x.prov) || !x.model) continue;
         const t = Number(x.t); if (!Number.isFinite(t)) continue;
         out.push({ sid: String(x.sid || ''), row: [String(x.id).slice(-40), dayOf(t), String(x.model), x.cwd || '', num(x.i), num(x.o), num(x.r), num(x.w), t] });
       }

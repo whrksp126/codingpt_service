@@ -257,3 +257,9 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 - **API experimental 표기**: 버전 pin + 어댑터를 opencode 의존 경계 뒤에 격리(Upstream 변해도 우리
   conv 엔진은 불변).
 - **올라마 온디맨드 다운로드**(1g 후순위): 첫 사용 시 모델 pull(수 GB~수십 GB) — 진행 상태 표면 필요.
+## 2026-12-13 추론 강도·외부 API 연결·표면 정리 (PC 0.1.459)
+
+- **추론 강도**: opencode 모델 설정의 `variants`(id: off/low/medium/high, body `reasoning_effort`)와 모델 기본 `body` 로 준다. 2026-12-13 가짜 서버 실측 — 모델 `body` 와 `#variant` 둘 다 요청 본문에 그대로 실린다. ⚠ variant id 를 `none` 으로 두면 opencode 가 그걸 기본으로 골라 모델 기본 강도를 덮는다 → 끔은 `off`(전송 값은 `none`). 채팅은 스레드 `effort` 별 config 디렉토리(`opencode-<effort>`)로 띄우고, 바꾸면 쉬는 프로세스를 내려 다음 글에서 이어서 다시 띄운다(턴 중이면 다음 시작부터). TUI 는 variants 를 ctrl+t 로 순환.
+- **외부 API 연결**: `local-llm.json` 의 `connections[{id,name,baseURL,apiKey,models}]`(0600). 내부 모델 id = `local:x-<연결id>/<모델>`(TAG_RE 통과 위해 모델 id 는 소문자). opencode config 에 `providers.<id>`(`@ai-sdk/openai-compatible`, settings.baseURL/apiKey)로 쓴다. 키는 status·RPC 응답에 절대 싣지 않는다(`hasKey` 만). Cpt(opencode) 엔진일 때만 모델 목록에 나온다. 사용량은 연결 id 프로바이더 행도 센다.
+- **새 pane 주황 링**: OSC 9;4(진행 표시)와 시작 6초 안의 벨을 알림으로 보지 않는다.
+- **우측 상단 버튼**: 터미널의 채팅 전환 버튼·채팅의 ⋯ 제거 — 각각 영역 우클릭 메뉴로 일원화.

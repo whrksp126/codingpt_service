@@ -1071,13 +1071,15 @@ export class PaneView {
     this.term.onData((d) => this._write(d));
     this.termEl?.addEventListener("contextmenu", (e) => this._openTermMenu(e));
     // 탭 제목의 원천 = 풀 window 이름("터미널 N", 전 기기 공유) — xterm 타이틀 이벤트로 덮지 않는다.
-    this._registerOsc(9, (data) => this.ctx.onNotify?.(this.id, this._streamWin(), "", data));
+    // OSC 9;4 = 진행 표시(ConEmu) — 알림이 아니다. 시작 직후 벨(TUI 가 켜질 때 울리는 것)도 링을 그리지 않는다.
+    this._bornAt = Date.now();
+    this._registerOsc(9, (data) => { if (/^4;/.test(String(data))) return; this.ctx.onNotify?.(this.id, this._streamWin(), "", data); });
     this._registerOsc(777, (data) => {
       const parts = String(data).split(";");
       if (parts[0] === "notify") this.ctx.onNotify?.(this.id, this._streamWin(), parts[1] || "", parts.slice(2).join(";"));
     });
     this._registerOsc(99, (data) => this.ctx.onNotify?.(this.id, this._streamWin(), "", String(data).replace(/^.*?;/, "")));
-    if (this.term.onBell) this.term.onBell(() => this.ctx.onNotify?.(this.id, this._streamWin(), "", i18n.t('알림')));
+    if (this.term.onBell) this.term.onBell(() => Date.now() - this._bornAt > 6000 && this.ctx.onNotify?.(this.id, this._streamWin(), "", i18n.t('알림')));
     this._buildChat();
     this._buildModeToggle();
   }

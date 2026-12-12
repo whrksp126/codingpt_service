@@ -222,7 +222,6 @@ export class ConvView {
     };
     //  ⋯ 는 입력창 안이 아니라 채팅 pane 우측 상단에 떠 있다(2026-10-02 사용자 확정) — 도구줄에는 자주 쓰는 것만 남긴다.
     this.moreBtn = mkTool("conv-t-more conv-more-fab", icons.dots({ size: 16 }), i18n.t('더 보기'));
-    this.moreBtn.addEventListener("click", (e) => { e.stopPropagation(); this._toggleMoreMenu(); });
     this.listBtn = this.moreBtn;   // 대화 목록 팝오버의 바깥 클릭 판정이 쓰는 앵커
     this.modelBtn = mkTool("conv-t-model hidden", `<span class="conv-t-label"></span>`, i18n.t('모델'));
     this.modelBtn.addEventListener("click", (e) => { e.stopPropagation(); this._toggleModelMenu(); });
@@ -283,7 +282,7 @@ export class ConvView {
         : i18n.t('첨부하지 못했어요 · {name}', { name: a.name || "" }), "warn", 5000),
     });
     this.composer.mount(el);
-    el.appendChild(this.moreBtn);
+    el.addEventListener("contextmenu", (e) => this._onContext(e));
     // 맨 아래로 — 컴포저의 자식이다(입력 줄 수가 바뀌어도 항상 바로 위에 뜬다. v1 과 같은 자리).
     this.jumpEl = document.createElement("button");
     this.jumpEl.className = "chat-jump hidden";
@@ -1530,8 +1529,7 @@ export class ConvView {
   }
 
   // ── 더 보기 — 헤더에 있던 기능(새 대화·대화 목록·터미널에서 이어가기)의 새 집 ──
-  _toggleMoreMenu() {
-    if (this._pickEl && this._pickFor === "more") { this._closePick(); return; }
+  _moreRows() {
     const rows = [
       { id: "new", label: i18n.t('새 대화'), icon: icons.edit({ size: 15 }), kbd: false },
       ...(this._caps && (this._caps.features || []).includes("vault") ? [{ id: "vault", label: i18n.t('세션 보관함'), icon: icons.folder({ size: 15 }), kbd: false }] : []),
@@ -1542,14 +1540,26 @@ export class ConvView {
     if (this.m.threadId && this.ctx.isLocal?.() && this.ctx.openTerminal) {
       rows.push({ id: "term", label: i18n.t('터미널에서 이어가기'), icon: icons.terminal({ size: 15 }), kbd: false });
     }
-    this._openPick(this.moreBtn, rows, (id) => {
-      if (id === "new") this.newThread();
-      else if (id === "list") this._toggleList();
-      else if (id === "term") void this._toTerminal();
-      else if (id === "vault") void import("./git-panel.js").then((m) => m.showGitPanel("vault"));
-      else if (id === "handoff") void import("./conv-vault-view.js").then((m) => m.openHandoff({ host: this.ctx.hostDeviceId?.() ?? null, caps: this._caps, src: { id: this.m.threadId, agent: this._agentId(), title: (this.m.thread && this.m.thread.title) || "", cwd: (this.m.thread && this.m.thread.cwd) || "" }, cwd: this.ctx.cwd?.() || "", open: (id2, title) => this.ctx.openThreadTab?.(id2, title) }));
-    }, "top");
-    this._pickFor = "more";
+    return rows;
+  }
+
+  _runMore(id) {
+    if (id === "new") this.newThread();
+    else if (id === "list") this._toggleList();
+    else if (id === "term") void this._toTerminal();
+    else if (id === "vault") void import("./git-panel.js").then((m) => m.showGitPanel("vault"));
+    else if (id === "handoff") void import("./conv-vault-view.js").then((m) => m.openHandoff({ host: this.ctx.hostDeviceId?.() ?? null, caps: this._caps, src: { id: this.m.threadId, agent: this._agentId(), title: (this.m.thread && this.m.thread.title) || "", cwd: (this.m.thread && this.m.thread.cwd) || "" }, cwd: this.ctx.cwd?.() || "", open: (id2, title) => this.ctx.openThreadTab?.(id2, title) }));
+  }
+
+  // 채팅 영역 우클릭 = 옛 우측 상단 ⋯ 의 목록(터미널의 우클릭 메뉴와 같은 자리·같은 팝업). 입력칸·글 선택 위의 우클릭은 기본 메뉴(복사·붙여넣기)를 둔다.
+  _onContext(e) {
+    const t = e.target;
+    if (t && t.closest && t.closest("input, textarea, [contenteditable=''], [contenteditable='true'], a[href]")) return;
+    const sel = String((window.getSelection && window.getSelection().toString()) || "");
+    if (sel) return;
+    e.preventDefault(); e.stopPropagation();
+    const items = this._moreRows().map((r) => ({ icon: r.icon, label: r.label, onClick: () => this._runMore(r.id) }));
+    import("./sidebar.js").then((m) => m.showPopupMenu(e.clientX, e.clientY, items)).catch(() => {});
   }
 
   _effortNow() { return this.m.threadId ? ((this.m.thread && this.m.thread.effort) || "") : this._newEffort; }

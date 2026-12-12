@@ -130,6 +130,24 @@ const DEFAULT_DANGER = [
 const DANGER_MAX = 40;
 const DANGER_LEN_MAX = 200;
 
+const CONN_MAX = 12;
+const CONN_ID_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
+function validConn(c) {
+  return c && typeof c === 'object' && CONN_ID_RE.test(c.id || '') && typeof c.baseURL === 'string' && /^https?:\/\//.test(c.baseURL)
+    && Array.isArray(c.models) && c.models.every((m) => typeof m === 'string' && EXT_MODEL_RE.test(m));
+}
+// 외부 모델 ID — 내부 태그(local:x-<연결>/<모델>)가 TAG_RE 를 지나야 하므로 소문자·숫자·._- 와 / 만(콜론 접미 1개 허용).
+const EXT_MODEL_RE = /^[a-z0-9][a-z0-9._\-/]{0,79}(:[A-Za-z0-9._\-]{1,40})?$/;
+const EXT_PREFIX = 'x-';
+/** 내부 태그 → { conn, model } (외부 API 연결의 모델이면), 아니면 null. */
+function extOf(tag, s = load()) {
+  const m = /^x-([a-z0-9][a-z0-9-]{0,23})\/(.+)$/.exec(String(tag || ''));
+  if (!m) return null;
+  const conn = s.connections.find((c) => c.id === m[1]);
+  return conn && conn.models.includes(m[2]) ? { conn, model: m[2] } : null;
+}
+function connView(c) { return { id: c.id, name: c.name, baseURL: c.baseURL, models: c.models.slice(), hasKey: !!c.apiKey }; }
+
 function load() {
   const v = jsonStore.readJson(storeFile(), { fallback: () => ({}) }) || {};
   const oc = v.opencode && typeof v.opencode === 'object' ? v.opencode : {};
@@ -139,6 +157,8 @@ function load() {
     //  채팅 어댑터)이 완성될 때까지 기본값을 바꾸지 않는다(resolveAgent 만 타고 돈다).
     engine: v.engine === 'opencode' ? 'opencode' : 'claude',
     // 자동 모드 — 기본 켜짐(완전 자동 + 위험만 승인). danger null = 내장 기본 기준.
+    // 외부 API 연결(2026-12-13) — OpenAI 호환 서버(OpenRouter·OpenAI·LM Studio·사내 게이트웨이 등). Cpt(opencode) 엔진 전용.
+    connections: Array.isArray(v.connections) ? v.connections.filter(validConn).slice(0, CONN_MAX) : [],
     opencode: {
       auto: typeof oc.auto === 'boolean' ? oc.auto : true,
       danger: Array.isArray(oc.danger) ? oc.danger.filter((x) => typeof x === 'string' && x && x.length <= DANGER_LEN_MAX).slice(0, DANGER_MAX) : null,
@@ -459,11 +479,33 @@ const PLUGIN_SRC = path.join(__dirname, 'opencode-plugin', 'cpt-approval.js');
 /** 이번 실행의 config 를 쓴다(모델은 실행마다 바뀔 수 있어 항상 다시 쓴다 — 전용 디렉토리라 repo·사용자 설정 무접촉).
  *  함께 쓰는 것: ① plugin/cpt-approval.js(승인 브릿지 — 자동 모드·위험 작업 분류) ② cpt-policy.json(정책 — 자동 모드
  *  on/off·위험 기준·소켓 경로). 플러그인은 config 디렉토리의 plugin/ 서브디렉토리에서 자동 발견된다. */
-function writeOpencodeConfig(tag) {
-  const dir = opencodeDir();
+// ⚠ variant id 에 'none' 을 쓰지 않는다 — opencode 가 'none' 변형을 기본으로 골라 모델 기본 강도를 덮는다(2026-12-13 실측). 끔 = 'off'.
+const EFFORTS = ['off', 'low', 'medium', 'high'];
+const effortWire = (id) => (id === 'off' ? 'none' : id);
+/** opencode 모델 참조 — Ollama 는 ollama/<태그>, 외부 API 연결은 <연결id>/<모델>. */
+function opencodeRef(tag) {
+  const x = extOf(tag);
+  return x ? `${x.conn.id}/${x.model}` : `ollama/${tag}`;
+}
+// 추론 강도 — variants(TUI 에서 ctrl+t 로 순환)와 모델 기본 body(채팅이 고른 강도)로 준다. 값은 OpenAI 호환 reasoning_effort.
+//  2026-12-13 실측: 모델 body {reasoning_effort} 가 요청에 그대로 실리고, `#<variant>` 는 그 variant 의 body 를 싣는다.
+function modelCfg(effort) {
+  const variants = EFFORTS.map((id) => ({ id, body: { reasoning_effort: effortWire(id) } }));
+  return { variants, ...(EFFORTS.includes(effort) ? { body: { reasoning_effort: effortWire(effort) } } : {}) };
+}
+function writeOpencodeConfig(tag, effort) {
+  const eff = EFFORTS.includes(effort) ? effort : '';
+  const dir = opencodeDir() + (eff ? '-' + eff : '');
   fs.mkdirSync(dir, { recursive: true });
-  const cfg = { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` } } } };
-  fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n');
+  const x = extOf(tag);
+  const cfg = x
+    ? { model: opencodeRef(tag), providers: { [x.conn.id]: {
+        name: x.conn.name, package: '@ai-sdk/openai-compatible',
+        settings: { baseURL: x.conn.baseURL, ...(x.conn.apiKey ? { apiKey: x.conn.apiKey } : {}) },
+        models: Object.fromEntries(x.conn.models.map((m) => [m, m === x.model ? modelCfg(eff) : {}])),
+      } } }
+    : { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` }, models: { [tag]: modelCfg(eff) } } } };
+  fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
   // highlights: false — 버전 업데이트 후 TUI 의 "What's new in <ver>" 릴리스 하이라이트 다이얼로그 끄기(2026-12-12).
   //  ★ 파일은 cli.json 이다 opencode.jsonc 가 아니다 — 2026-12-12 격리 tmux 실측+소스: opencode.jsonc 는 코어 config
   //   (서버 쪽 모델·프로바이더)이고 normalize 가 알 수 없는 키를 조용히 버린다. TUI config 는 <configDir>/cli.json
@@ -544,7 +586,7 @@ async function launchLine(agentId, command, args) {
     const hit = splitArgs(args);
     if (!hit) return null;
     if (process.platform === 'win32') throw coded('LLM_UNSUPPORTED', '이 기능은 아직 macOS·리눅스에서만 됩니다');
-    await start();
+    if (!extOf(hit.tag)) await start();
     // TUI(Root) 에는 --model 플래그가 없다(2026-12-12 실측: commands.ts Root = directory/continue/session/prompt)
     //  → 모델은 config 파일(opencode.jsonc) 로 주고, 줄에서는 --model 을 걷어낸다.
     //  --standalone: 배경 서비스 재사용을 막는다(위 P0 주석 — config 가 서버에 안 닿던 근본원인).
@@ -570,13 +612,13 @@ async function applySpawn(agentId, args, env) {
   if (agentId === 'opencode') {
     const hit = splitArgs(args);
     if (!hit) return { args, env, local: false };
-    await start();
+    if (!extOf(hit.tag)) await start();
     const dir = writeOpencodeConfig(hit.tag);
     // 헤드리스(run) 는 --model 을 받는다(실측) — 'local:<태그>' 를 'ollama/<태그>' 로 바꾼다.
     //  --standalone: run 도 배경 서비스가 뜨면 재사용한다(같은 P0 근본원인) — private 서버로 강제한다.
     const out = hit.args.slice();
     const i = out.findIndex((a) => a === '--model');
-    if (i >= 0) out[i + 1] = `ollama/${hit.tag}`;
+    if (i >= 0) out[i + 1] = opencodeRef(hit.tag);
     if (out[0] === 'run' && !out.includes('--standalone')) out.push('--standalone');
     return { args: out, env: { ...(env || process.env), OPENCODE_CONFIG_DIR: dir }, local: true, tag: hit.tag };
   }
@@ -589,11 +631,21 @@ async function applySpawn(agentId, args, env) {
 
 /** agent-models.js 가 claude 모델 목록 끝에 붙일 항목 — 엔진이 꺼져 있으면 시도만 하고 조용히 빈 목록. */
 async function modelEntries() {
+  const ext = extEntries();
   // 엔진이 꺼져 있어도 받아 둔 모델은 보인다(디스크 목록 — 고르면 실행 직전에 켠다).
-  if (!(await ping())) return diskTags().map((t) => entry(t));
+  if (!(await ping())) return diskTags().map((t) => entry(t)).concat(ext);
   let list = [];
   try { list = await installedModels(); } catch (_) { list = []; }
-  return list.map((m) => entry(m.tag, m));
+  return list.map((m) => entry(m.tag, m)).concat(ext);
+}
+/** 외부 API 연결의 모델 항목 — Cpt(opencode) 엔진일 때만 고를 수 있다. */
+function extEntries(s = load()) {
+  if (s.engine !== 'opencode') return [];
+  const out = [];
+  for (const c of s.connections) for (const m of c.models) {
+    out.push({ id: PREFIX + EXT_PREFIX + c.id + '/' + m, label: `${m} (${c.name})`, hint: `외부 API · ${c.name}`, local: true, ext: true, brand: brandOfTag(m) || 'local' });
+  }
+  return out;
 }
 
 /**
@@ -629,15 +681,16 @@ async function agentEntry(claudeInstalled) {
   const engine = !!findOllama();
   const oc = !!findOpencode();
   let models = [];
-  if (engine) { try { models = await modelEntries(); } catch (_) { models = []; } }
+  if (engine || load().engine === 'opencode') { try { models = await modelEntries(); } catch (_) { models = []; } }
   const s = load();
   const useOC = s.engine === 'opencode' && oc;   // opencode 엔진을 쓰려면 바이너리가 있어야 한다(없으면 claude 로 폴백)
   return {
     id: 'local', name: '로컬 모델', label: '로컬 모델', runAs: useOC ? 'opencode' : 'claude', local: true,
-    installed: !!(engine && (useOC ? oc : claudeInstalled) && models.length),
+    installed: !!((engine || (useOC && models.some((m) => m.ext))) && (useOC ? oc : claudeInstalled) && models.length),
     engine, claude: !!claudeInstalled, opencode: oc, engineKind: s.engine,
-    models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint, brand: m.brand || null })),
+    models: models.map((m) => ({ id: m.id, label: m.label.replace(/ \(로컬\)$/, ''), hint: m.hint, brand: m.brand || null, ...(m.ext ? { ext: true } : {}) })),
     defaultModel: models[0] ? models[0].id : null,
+    ...(useOC ? { efforts: EFFORTS.slice(), defaultEffort: null } : {}),
   };
 }
 
@@ -690,6 +743,7 @@ async function status() {
     opencode: { installed: !!findOpencode() },
     config: {
       contextLength: ctxOf(s), contextDefault: defaultCtx(ram), contextChoices: CTX_CHOICES, engine: s.engine,
+      connections: s.connections.map(connView),
       // 자동 모드(P3) — 위험 작업 기준은 내장 기본값을 덮어쓴 것만(danger null = 기본).
       opencode: { auto: s.opencode.auto, danger: s.opencode.danger, dangerDefault: DEFAULT_DANGER },
     },
@@ -740,7 +794,41 @@ async function rpcConfig(p) {
   return { config: { contextLength: ctxOf(next), engine: next.engine, opencode: next.opencode }, restarted };
 }
 
+// ── 외부 API 연결(2026-12-13) ──────────────────────────────────────────────
+function rpcConnSet(p) {
+  const name = String(p.name || '').trim().slice(0, 40);
+  const baseURL = String(p.baseURL || '').trim().replace(/\/+$/, '');
+  const models = [...new Set((Array.isArray(p.models) ? p.models : String(p.models || '').split(/[\s,]+/)).map((x) => String(x).trim()).filter(Boolean))].slice(0, 30);
+  if (!name) throw coded('BAD_PARAMS', '이름을 입력하세요');
+  if (!/^https?:\/\/[^\s]+$/.test(baseURL)) throw coded('BAD_PARAMS', '주소는 http:// 또는 https:// 로 시작해야 합니다');
+  if (!models.length) throw coded('BAD_PARAMS', '모델 ID 를 하나 이상 입력하세요');
+  const bad = models.find((m) => !EXT_MODEL_RE.test(m));
+  if (bad) throw coded('BAD_PARAMS', `모델 ID 는 소문자·숫자·. _ - / 만 쓸 수 있어요: ${bad}`);
+  const s = load();
+  let id = typeof p.id === 'string' && CONN_ID_RE.test(p.id) ? p.id : '';
+  const prev = id ? s.connections.find((c) => c.id === id) : null;
+  if (!prev) {
+    if (s.connections.length >= CONN_MAX) throw coded('BAD_PARAMS', '연결은 최대 ' + CONN_MAX + '개입니다');
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 16) || 'api';
+    id = base; let n = 2;
+    while (s.connections.some((c) => c.id === id)) id = `${base}-${n++}`;
+  }
+  const apiKey = typeof p.apiKey === 'string' && p.apiKey.trim() ? p.apiKey.trim() : (prev ? prev.apiKey : '');
+  const conn = { id, name, baseURL, apiKey: apiKey || '', models };
+  const connections = prev ? s.connections.map((c) => (c.id === id ? conn : c)) : s.connections.concat(conn);
+  save({ ...s, connections });
+  try { fs.chmodSync(storeFile(), 0o600); } catch (_) { /* 보조 */ }
+  return { connection: connView(conn) };
+}
+function rpcConnRemove(p) {
+  const s = load();
+  save({ ...s, connections: s.connections.filter((c) => c.id !== String(p.id || '')) });
+  return { ok: true };
+}
+
 const HANDLERS = {
+  'task.llm.conn.set': rpcConnSet,
+  'task.llm.conn.remove': rpcConnRemove,
   'task.llm.status': () => status(),
   'task.llm.install': rpcInstall,
   'task.llm.start': () => start(),
@@ -761,7 +849,7 @@ module.exports = {
   configure, handle, HANDLERS, METHODS: Object.keys(HANDLERS),
   isLocalModel, tagOf, envFor, diskTags, agentEntry, resolveAgent, launchLine, applySpawn, modelEntries, start, stop, ping, status,
   brandKeyOf, brandOfTag, brandOfModel, brandOfRawModel, nameOfTag,
-  findOpencode, opencodeDir, writeOpencodeConfig,
+  findOpencode, opencodeDir, writeOpencodeConfig, opencodeRef,
   PREFIX, CATALOG, DEFAULT_DANGER,
   _internals: { splitArgs, fitOf, catalogFor, defaultCtx, baseUrl, serverEnv, pulls },
 };

@@ -439,15 +439,16 @@ async function ensureProc(thread) {
   if (model && (adapter.id === 'claude' || adapter.id === 'opencode')) {
     const llm = require('./local-llm');
     if (llm.isLocalModel(model)) {
-      try { await llm.start(); } catch (e) { throw coded('START_FAILED', `로컬 AI 엔진을 켜지 못했습니다: ${(e && e.message) || e}`); }
       const tag = llm.tagOf(model);
+      const isExt = !!(llm.opencodeRef && llm.opencodeRef(tag) && !llm.opencodeRef(tag).startsWith('ollama/'));
+      if (!isExt) { try { await llm.start(); } catch (e) { throw coded('START_FAILED', `로컬 AI 엔진을 켜지 못했습니다: ${(e && e.message) || e}`); } }
       if (adapter.id === 'opencode') {
-        env = { ...(env || process.env), OPENCODE_CONFIG_DIR: llm.writeOpencodeConfig(tag) };
+        env = { ...(env || process.env), OPENCODE_CONFIG_DIR: llm.writeOpencodeConfig(tag, thread.effort) };
         // 자동 모드(2026-12-12 P3) — 스레드 모드('auto'/'default')가 엔진 정책(local-llm.json)보다 우선.
         //  플러그인(cpt-approval)이 이 env 를 읽는다: '1'=완전 자동(위험만 승인) · '0'=평소 흐름(전부 질문).
         if (thread.mode === 'auto') env.CPT_OPENCODE_AUTO = '1';
         else if (thread.mode === 'default') env.CPT_OPENCODE_AUTO = '0';
-        model = `ollama/${tag}`;
+        model = llm.opencodeRef(tag);
       } else {
         env = { ...(env || process.env), ...llm.envFor(tag) };
         model = tag;
@@ -1664,7 +1665,7 @@ const HANDLERS = {
     // 로컬 모델 — claude 와 나란히 고르는 항목. 실체는 고른 엔진(runAs: claude|opencode, 2026-12-12 engine 게이트).
     //  받아 둔 모델이 있을 때만 고를 수 있다. opencode 엔진이면 모드는 자동 모드 2종(자동/기본) — claude permission 모드가 아니다.
     { const cl = agents.find((x) => x.id === 'claude');
-      try { const e = await require('./local-llm').agentEntry(!!(cl && cl.available)); if (e && cl) agents.push({ id: 'local', label: e.label, available: !!e.installed, modes: e.runAs === 'opencode' ? ['auto', 'default'] : cl.modes.slice(), canFork: cl.canFork, version: cl.version, models: e.models, runAs: e.runAs, ...(e.runAs !== 'opencode' && cl.efforts ? { efforts: cl.efforts, defaultEffort: cl.defaultEffort || null } : {}), defaultModel: e.defaultModel }); } catch (_) { /* 표시 보조 */ } }
+      try { const e = await require('./local-llm').agentEntry(!!(cl && cl.available)); if (e && cl) agents.push({ id: 'local', label: e.label, available: !!e.installed, modes: e.runAs === 'opencode' ? ['auto', 'default'] : cl.modes.slice(), canFork: cl.canFork, version: cl.version, models: e.models, runAs: e.runAs, ...(e.runAs === 'opencode' ? (e.efforts ? { efforts: e.efforts, defaultEffort: null } : {}) : (cl.efforts ? { efforts: cl.efforts, defaultEffort: cl.defaultEffort || null } : {})), defaultModel: e.defaultModel }); } catch (_) { /* 표시 보조 */ } }
     const modes = (adapterOf('claude') || { modes: [] }).modes;
     return { enabled: true, agents, modes, maxLive: MAX_LIVE, features: ['fork', 'vault', 'handoff'] };
   },
@@ -1853,7 +1854,17 @@ const HANDLERS = {
       const effort = String(p.effort);
       // '' = CLI 기본값으로 되돌림(다음 시작부터 — 실행 중에는 설정 층을 못 지운다)
       if (effort && !am.valid(effort)) throw coded('BAD_REQUEST', '알 수 없는 추론 강도입니다');
-      if (effort && proc && !proc.exited) {
+      // 로컬 opencode 는 추론 강도가 프로세스 config 라 바꾸려면 다시 띄운다 — 쉬는 중이면 내리고(다음 글에서 이어서 다시 뜬다),
+      //  턴 진행 중이면 다음 시작부터.
+      const respawn = proc && !proc.exited && proc.adapter && proc.adapter.id === 'opencode' && proc.engine && !proc.stopping;
+      if (respawn && !busy(proc)) {
+        patch(thread.id, { effort: effort || null }, { event: true });
+        await stopProc(proc, 'effort');
+        return { thread: publicThread(store.getThread(thread.id)) };
+      }
+      if (respawn) {
+        notice(thread.id, 'info', 'EFFORT_NEXT_START', '추론 강도 변경은 다음 시작부터 적용됩니다');
+      } else if (effort && proc && !proc.exited) {
         try { await proc.engine.setEffort(effort); } catch (_) {
           notice(thread.id, 'info', 'EFFORT_NEXT_START', '추론 강도 변경은 다음 시작부터 적용됩니다');
         }

@@ -1268,6 +1268,7 @@ function rateKindLabel(kind) {
 /** 추론 강도 표시 이름(데몬이 준 단계 id → 사람 말). 모르는 단계는 그대로. */
 export function effortLabel(e) {
   switch (e) {
+    case 'off': return i18n.t('끔');
     case 'low': return i18n.t('낮음');
     case 'medium': return i18n.t('중간');
     case 'high': return i18n.t('높음');

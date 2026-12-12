@@ -1253,7 +1253,7 @@ test('conv.caps — local 항목의 runAs/modes/efforts 는 엔진을 따른다(
   local = (await rpc('conv.caps')).agents.find((a) => a.id === 'local');
   assert.strictEqual(local.runAs, 'opencode');
   assert.deepStrictEqual(local.modes, ['auto', 'default'], 'opencode 는 자동 모드 2종');
-  assert.strictEqual(local.efforts, undefined, 'opencode 는 추론 강도 노출 없음');
+  assert.deepStrictEqual(local.efforts, ['off', 'low', 'medium', 'high'], 'opencode 는 reasoning_effort 4단계(끔·낮음·중간·높음)');
   // opencode 는 picker 에 노출되지 않는다(엔진 호스트 — 'local' 이 내부적으로 탄다).
   const caps = await rpc('conv.caps');
   assert.ok(!caps.agents.some((a) => a.id === 'opencode'), 'opencode 는 에이전트 목록에 없다');

@@ -184,6 +184,39 @@ export function renderLocalLlm(root) {
       body.append(st);
     }
 
+    // ── 외부 API 연결(2026-12-13) — Cpt 엔진에서 OpenAI 호환 서버의 모델을 고른다 ───────────────────────
+    if (r.config.engine === "opencode" && r.opencode && r.opencode.installed) {
+      body.append(el("div", "sm-section-title", esc(t("외부 API 연결"))));
+      body.append(el("div", "sm-section-note", esc(t("OpenAI 호환 주소(OpenRouter·OpenAI·LM Studio·사내 게이트웨이 등)를 연결하면 그 모델을 Cpt 터미널·채팅에서 고를 수 있어요. API 키는 이 PC 에만 저장되고 화면에는 다시 보이지 않아요."))));
+      const cc = el("div", "sm-card2");
+      for (const c of (r.config.connections || [])) {
+        const it = el("div", "sett-row");
+        it.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(c.name)}</span><span class="sett-desc">${esc(c.baseURL)} · ${esc(c.models.join(", "))}${c.hasKey ? "" : " · " + esc(t("키 없음"))}</span></span>`;
+        const acts = el("span", "mg-acts");
+        acts.append(btn(t("삭제"), "small ghost", async () => {
+          if (!(await ask({ title: "연결을 삭제할까요?", text: "{name} 연결과 저장된 키를 지워요.", ok: "삭제" }, { vars: { name: c.name }, danger: true }))) return;
+          void act("task.llm.conn.remove", { id: c.id }, t("연결을 지웠어요"));
+        }));
+        it.append(acts);
+        cc.append(it);
+      }
+      const form = el("div", "sett-row");
+      const mk = (ph, type) => { const i = el("input", "tk-input"); i.placeholder = ph; if (type) i.type = type; i.style.width = "220px"; i.autocomplete = "off"; i.spellcheck = false; return i; };
+      const fName = mk(t("이름 (예: OpenRouter)"));
+      const fUrl = mk(t("주소 (예: https://openrouter.ai/api/v1)"));
+      const fKey = mk(t("API 키"), "password");
+      const fModels = mk(t("모델 ID (쉼표로 구분, 소문자)"));
+      const col = el("span", "mg-acts");
+      col.style.flexDirection = "column"; col.style.alignItems = "flex-end"; col.style.gap = "6px";
+      col.append(fName, fUrl, fKey, fModels, btn(t("연결 추가"), "small", async () => {
+        const x = await act("task.llm.conn.set", { name: fName.value, baseURL: fUrl.value, apiKey: fKey.value, models: fModels.value }, t("연결을 추가했어요"));
+        if (x) { fKey.value = ""; }
+      }));
+      form.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("연결 추가"))}</span><span class="sett-desc">${esc(t("모델 ID 는 서비스가 쓰는 이름 그대로 소문자로 적어요."))}</span></span>`;
+      form.append(col);
+      cc.append(form);
+      body.append(cc);
+    }
     body.append(el("div", "sm-section-note", esc(t("터미널·채팅·작업·봇·자동화에서 에이전트를 '로컬 모델' 로 고르고 받아 둔 모델 중 하나를 고르면, 그 자리만 이 PC 의 모델로 돌아요(서브에이전트도 같은 모델). 원격 승인·알림이 그대로 되고, 로그인·구독 없이 대화가 이 PC 밖으로 나가지 않아요."))));
     body.append(btn(t("상태 새로고침"), "small ghost", redraw));
 
