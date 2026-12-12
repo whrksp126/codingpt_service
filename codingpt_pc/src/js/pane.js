@@ -34,7 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
-import { LOCAL_AGENT, LOCAL_TUI_NAME, localAgentOf, localModelsOf, localLaunch, localModelShort } from "./local-llm-model.js";
+import { LOCAL_AGENT, LOCAL_TUI_NAME, LOCAL_TUI_MARK, localAgentOf, localModelsOf, localLaunch, localModelShort } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -225,7 +225,10 @@ export function stripAgentGlyph(name) {
   return out.trim() || s.trim();   // 글리프만 있는 제목이면 원본을 남긴다(빈 라벨 금지)
 }
 export function termTabLabel(t) {
-  return stripAgentGlyph(t.title) || i18n.t('터미널');
+  // opencode 가 OSC 로 거는 제목("OpenCode" · "OC | <세션 제목>")은 엔진 이름이라 사용자에게 보이지 않는다 → Cpt.
+  const ti = stripAgentGlyph(t.title);
+  if (/^(opencode|oc)(\s*\|\s*.*)?$/i.test(ti || "")) return LOCAL_TUI_NAME;
+  return ti || i18n.t('터미널');
 }
 
 // ── 원격 워크스페이스 프리뷰 — 로컬 포트 포워더 우선, back HTTP 프록시 폴백 ──
@@ -1165,7 +1168,9 @@ export class PaneView {
       push: this.ctx.agentStateOf?.(cwd, tab.win) || null,
       tab: { cmd: tab.cmd, title: tab.title, agent: tab.agent, agentName: tab.agentName, agentState: tab.agentState, mode: tab.mode, agentBrand: tab.agentBrand, agentModel: tab.agentModel },
     });
-    return agentMarkHtml(brand, { size: 13 });
+    // opencode(엔진 호스트) 마크는 보이지 않는다 — 연결된 모델이 알려지기 전에는 Cpt 마크(알려지면 push.brand 가 모델 회사 마크로 이긴다).
+    const isOc = brand === "opencode" || (!brand && /^(opencode|oc)(\s*\|.*)?$/i.test(stripAgentGlyph(tab.title) || ""));
+    return agentMarkHtml(isOc ? LOCAL_TUI_MARK : brand, { size: 13 });
   }
 
   _agentOn(tab) {
@@ -1917,11 +1922,11 @@ export class PaneView {
     for (const a of agents) row(agentMarkHtml(agentBrandOf(a), { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
     // 로컬 모델(설정 › 로컬 AI 에서 받아 둔 것) — 하나면 바로, 여럿이면 이 PC 의 모델 중에서 고른다.
     if (lModels.length) {
-      row(agentMarkHtml(lModels[0].brand || LOCAL_AGENT, { size: 16 }), lModels.length === 1 ? LOCAL_TUI_NAME : LOCAL_TUI_NAME + " ›", () => {
+      row(agentMarkHtml(LOCAL_TUI_MARK, { size: 16 }), lModels.length === 1 ? LOCAL_TUI_NAME : LOCAL_TUI_NAME + " ›", () => {
         if (lModels.length === 1) { open("terminal", localLaunch(lModels[0].id)); return; }
         const b = land.querySelector(".pane-land-row.pl-local") || land;
         const r = b.getBoundingClientRect();
-        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, lModels.map((lm) => ({ icon: agentMarkHtml(lm.brand || LOCAL_AGENT, { size: 14 }), label: lm.label, onClick: () => open("terminal", localLaunch(lm.id)) }))));
+        void import("./sidebar.js").then((m) => m.showPopupMenu(r.right - 8, r.top, lModels.map((lm) => ({ icon: agentMarkHtml(LOCAL_TUI_MARK, { size: 14 }), label: `${LOCAL_TUI_NAME} · ${lm.label}`, onClick: () => open("terminal", localLaunch(lm.id)) }))));
       });
       land.lastElementChild?.classList.add("pl-local");
     }
@@ -1931,7 +1936,7 @@ export class PaneView {
       const CHAT_AGENTS = ["claude", "codex", "gemini"];
       const chatAgents = off ? [] : cachedAgents().agents.filter((a) => a.installed && CHAT_AGENTS.includes(a.id));
       const picks = [...chatAgents.map((a) => ({ icon: agentMarkHtml(a.id, { size: 14 }) || "", label: a.name, agent: a.id, model: "" })),
-        ...lModels.map((lm) => ({ icon: agentMarkHtml(lm.brand || LOCAL_AGENT, { size: 14 }), label: `${lm.label} · ${i18n.t('로컬')}`, agent: LOCAL_AGENT, model: lm.id }))];
+        ...lModels.map((lm) => ({ icon: agentMarkHtml(LOCAL_TUI_MARK, { size: 14 }), label: lModels.length === 1 ? LOCAL_TUI_NAME : `${LOCAL_TUI_NAME} · ${lm.label}`, agent: LOCAL_AGENT, model: lm.id }))];
       const openChat = (p) => { void import("./conv-view.js").then((m) => { if (p) m.presetNewChat(p.agent, p.model); open("chat"); }); };
       row(icons.chat({ size: 16 }), picks.length > 1 ? i18n.t('채팅') + " ›" : i18n.t('채팅'), () => {
         if (picks.length <= 1) { openChat(picks[0]); return; }

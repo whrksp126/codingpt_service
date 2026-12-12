@@ -46,6 +46,8 @@ export function modelLabel(tag, catalog) {
 export const LOCAL_AGENT = "local";
 /** CodingPT 자체 TUI(로컬 AI·외부 API 연결용)의 사용자 표시 이름 — 엔진(opencode)·모델명을 노출하지 않는다(2026-12-13). */
 export const LOCAL_TUI_NAME = "Cpt";
+/** Cpt 의 마크 키(icons.agentMarkHtml) — 메뉴·목록용. 연결된 모델이 알려지면 그 모델 회사 마크가 대신한다. */
+export const LOCAL_TUI_MARK = "cpt";
 export function localAgentOf(agents) {
   return (agents || []).find((a) => a && a.id === LOCAL_AGENT) || null;
 }

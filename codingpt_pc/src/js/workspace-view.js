@@ -1,6 +1,6 @@
 // workspace-view.js — 활성 워크스페이스 헤더(폴더명) + 타일링 pane 그리드.
 //  각 pane 은 자체 탭 헤더(cmux식)를 가진다. tiling 트리를 DOM 으로 조립하고 PaneView 를 재사용.
-import { localModelsOf, localLaunch, LOCAL_TUI_NAME } from "./local-llm-model.js";
+import { localModelsOf, localLaunch, LOCAL_TUI_NAME, LOCAL_TUI_MARK } from "./local-llm-model.js";
 import { state, wsRuntime, activeWs, isLocal, isThisHost } from "./state.js";
 import * as S from "./state.js";
 import * as T from "./tiling.js";
@@ -968,7 +968,8 @@ function openAddMenu(anchor) {
       };
       const ags = cachedAgents().agents.filter((a) => a.installed);
       for (const a of ags.filter((x) => ["claude", "codex", "gemini"].includes(x.id))) item(agentMarkHtml(a.id, { size: 15 }) || icons.chat({ size: 15 }), a.name, a.id, "");
-      for (const lm of localModelsOf(ags.find((x) => x.id === "local"))) item(agentMarkHtml(lm.brand || "local", { size: 15 }), `${lm.label} · ${i18n.t('로컬')}`, "local", lm.id);
+      const lms = localModelsOf(ags.find((x) => x.id === "local"));
+      for (const lm of lms) item(agentMarkHtml(LOCAL_TUI_MARK, { size: 15 }), lms.length === 1 ? LOCAL_TUI_NAME : `${LOCAL_TUI_NAME} · ${lm.label}`, "local", lm.id);
       if (!panel.children.length) item(icons.chat({ size: 15 }), i18n.t('채팅'), "", "");
     },
   });
@@ -1022,7 +1023,7 @@ function openAddTermMenu(anchor, { into, onDone } = {}) {
         //  (데몬이 brand 를 싣는다 — 구 데몬이면 'local' 폴백, 2026-12-11).
         const lms = localModelsOf(a);
         for (const lm of lms) {
-          const lmLogo = agentMarkHtml(lm.brand || "local", { size: 15 }) || logo;
+          const lmLogo = agentMarkHtml(LOCAL_TUI_MARK, { size: 15 }) || logo;
           const nm = lms.length === 1 ? LOCAL_TUI_NAME : `${LOCAL_TUI_NAME} · ${lm.label.replace(/[<>&"]/g, "")}`;
           row(`<span class="pvm-ic">${lmLogo}</span><span class="pvm-label">${nm}</span>`,
             () => smartAdd("terminal", localLaunch(lm.id)));
