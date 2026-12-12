@@ -133,6 +133,14 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 - **검증 결과(격리 환경, 가짜 승인 데몬)**: 비위험 shell 무질문 자동 허용 / 위험(rm -rf, 다중 조각) →
   sock 승인 요청 → deny 준수(파일 보존, 우회 안 함)·allow 실행 / `opencode.db` providerID ollama·cost 0 /
   ACP 채팅(turn 완료 8.1s, ollama). 단위: local-llm 19/19 · conv 67/67.
+- **★엔진 스와치 직후 적출된 함정(2026-12-12, 사용자 실기에서 노출)**: 데몬 최소 env 에서
+  **로그인 셸 probe 의 PATH 에 nvm 이 안 온다**(nvm 은 대화형 rc/상속 PATH 에만 로드 — `zsh -lc`
+  성공해도 공백) → `resolveBinSync('opencode')` 영구 null → 엔진 게이트가 클라우드 호스트로 폴백
+  (사용자 화면은 여전히 터미널 클라우드 TUI·채팅 클라우드 모드). 수습 2종:
+  ① 제품: `agents.js` `nodeManagerDirs()` — `~/.nvm/versions/node/*/bin`(최신순)·volta·pnpm 전역을
+     고정 목록에 합침(0.1.452). ② 이 PC 즉시: `~/.local/bin/opencode` 심링크(실행 중 데몬도 즉시 인식 —
+     `~/.local/bin` 은 원래 고정 목록). 실기 검증: 실제 CodingPT 터미널에서 opencode TUI
+     "Build · qwen4:latest Ollama" 기동 확인(플러그인+정책 동봉 config 디렉토리와 함께).
 
 ## 2. 통합 아키텍처 (승인된 방향)
 
