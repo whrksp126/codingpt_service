@@ -263,3 +263,8 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 - **외부 API 연결**: `local-llm.json` 의 `connections[{id,name,baseURL,apiKey,models}]`(0600). 내부 모델 id = `local:x-<연결id>/<모델>`(TAG_RE 통과 위해 모델 id 는 소문자). opencode config 에 `providers.<id>`(`@ai-sdk/openai-compatible`, settings.baseURL/apiKey)로 쓴다. 키는 status·RPC 응답에 절대 싣지 않는다(`hasKey` 만). Cpt(opencode) 엔진일 때만 모델 목록에 나온다. 사용량은 연결 id 프로바이더 행도 센다.
 - **새 pane 주황 링**: OSC 9;4(진행 표시)와 시작 6초 안의 벨을 알림으로 보지 않는다.
 - **우측 상단 버튼**: 터미널의 채팅 전환 버튼·채팅의 ⋯ 제거 — 각각 영역 우클릭 메뉴로 일원화.
+
+## 2026-12-13 채팅 질문(question 도구)·한자 완화 (PC 0.1.460)
+
+- **question 도구**: ACP 클라이언트가 `clientCapabilities.elicitation.form` 을 선언해야 opencode 가 질문을 보낸다. 선언이 없으면 opencode 가 "이 클라이언트에서는 보여줄 수 없다"며 모델에게 되돌린다(채팅에서 질문이 사라진 원인). `elicitation/create`(mode form, requestedSchema.properties: oneOf/anyOf 선택지 + `<key>_custom`) → AskUserQuestion 질문 카드 → `{action:'accept', content}` 로 답. 실 opencode+Qwen4 로 요청 도착·답 반영 확인. TUI 는 플러그인이 `form.created/replied/cancelled` 를 훅(permission/prompt)으로 올려 사이드바·알림.
+- **한자·중문 섞임(Qwen4)**: 완전한 해법은 못 찾음. 측정(한국어 질문 10개): 기본 17자, temperature 0.1/0.3/0.5 → 14/13/27, presence_penalty 무효, "한자 쓰지 마(예시 포함)" 지시는 35자로 악화(금지어가 그 글자를 점화), 금지 대상 없이 "한글과 영어만" 지시 + 0.3 → 10. 적용: Ollama 모델에 temperature 0.3 + 짧은 언어 지시(`cpt-lang.md`). 토큰 단위 금지(logit_bias)는 Ollama 에 없다.

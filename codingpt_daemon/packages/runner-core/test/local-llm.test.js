@@ -278,7 +278,8 @@ test('외부 API 연결 — 저장·모델 항목·opencode config·키 비노�
   // Ollama 모델도 강도 변형을 받는다.
   const d2 = llm.writeOpencodeConfig('qwen4:latest');
   const c2 = JSON.parse(fs.readFileSync(path.join(d2, 'opencode.jsonc'), 'utf8'));
-  assert.strictEqual(c2.providers.ollama.models['qwen4:latest'].body, undefined);
+  assert.deepStrictEqual(c2.providers.ollama.models['qwen4:latest'].body, { temperature: 0.3 });
+  assert.ok(c2.instructions && fs.existsSync(c2.instructions[0]));
   assert.ok(c2.providers.ollama.models['qwen4:latest'].variants.length === 4);
   // 입력 검증
   await assert.rejects(() => llm.handle('task.llm.conn.set', { name: 'x', baseURL: 'ftp://a', models: 'm' }));

@@ -489,9 +489,15 @@ function opencodeRef(tag) {
 }
 // 추론 강도 — variants(TUI 에서 ctrl+t 로 순환)와 모델 기본 body(채팅이 고른 강도)로 준다. 값은 OpenAI 호환 reasoning_effort.
 //  2026-12-13 실측: 모델 body {reasoning_effort} 가 요청에 그대로 실리고, `#<variant>` 는 그 variant 의 body 를 싣는다.
-function modelCfg(effort) {
+// 한자·중문 섞임 완화(2026-12-13 실측, Qwen4 한국어 질문 10개): 기본 17자 → temperature 0.3 + 짧은 지시 10~13자. **없애지는 못한다**
+//  (온도 0.1/0.3/0.5/0.7 모두 0 이 아님 · presence_penalty 는 효과 없음 · '한자 쓰지 마' 예시를 든 지시는 오히려 35자로 악화 —
+//  금지어를 적으면 그 글자를 점화한다). 그래서 지시는 금지 대상을 적지 않고 "한글과 영어만 쓰라"로만 쓴다. 로컬(Ollama) 모델에만 적용.
+const LOCAL_TEMPERATURE = 0.3;
+const LANG_NOTE = '한국어로 답할 때는 한글과 영어 알파벳만 쓰세요. 문장 안에 다른 나라 글자를 섞지 마세요.\n';
+function modelCfg(effort, local) {
   const variants = EFFORTS.map((id) => ({ id, body: { reasoning_effort: effortWire(id) } }));
-  return { variants, ...(EFFORTS.includes(effort) ? { body: { reasoning_effort: effortWire(effort) } } : {}) };
+  const body = { ...(local ? { temperature: LOCAL_TEMPERATURE } : {}), ...(EFFORTS.includes(effort) ? { reasoning_effort: effortWire(effort) } : {}) };
+  return { variants, ...(Object.keys(body).length ? { body } : {}) };
 }
 function writeOpencodeConfig(tag, effort) {
   const eff = EFFORTS.includes(effort) ? effort : '';
@@ -502,9 +508,16 @@ function writeOpencodeConfig(tag, effort) {
     ? { model: opencodeRef(tag), providers: { [x.conn.id]: {
         name: x.conn.name, package: '@ai-sdk/openai-compatible',
         settings: { baseURL: x.conn.baseURL, ...(x.conn.apiKey ? { apiKey: x.conn.apiKey } : {}) },
-        models: Object.fromEntries(x.conn.models.map((m) => [m, m === x.model ? modelCfg(eff) : {}])),
+        models: Object.fromEntries(x.conn.models.map((m) => [m, m === x.model ? modelCfg(eff, false) : {}])),
       } } }
-    : { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` }, models: { [tag]: modelCfg(eff) } } } };
+    : { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` }, models: { [tag]: modelCfg(eff, true) } } } };
+  if (!x) {
+    try {
+      const note = path.join(dir, 'cpt-lang.md');
+      fs.writeFileSync(note, LANG_NOTE);
+      cfg.instructions = [note];
+    } catch (_) { /* 지시 파일 실패 = 평소대로 */ }
+  }
   fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
   // highlights: false — 버전 업데이트 후 TUI 의 "What's new in <ver>" 릴리스 하이라이트 다이얼로그 끄기(2026-12-12).
   //  ★ 파일은 cli.json 이다 opencode.jsonc 가 아니다 — 2026-12-12 격리 tmux 실측+소스: opencode.jsonc 는 코어 config

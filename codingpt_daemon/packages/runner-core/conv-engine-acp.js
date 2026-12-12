@@ -109,7 +109,29 @@ function create(spec) {
     }
     function noteCommands(u) { st.commands = (u.availableCommands || []).map((c) => String(c.name || '').replace(/^\//, '')).filter(Boolean); }
 
+    // question 도구(사용자에게 묻기) — ACP elicitation(form). 질문 카드(AskUserQuestion)로 올리고 답을 폼 값으로 돌려준다.
+    //  (2026-12-13) 선언하지 않으면 opencode 가 "이 클라이언트에서는 보여줄 수 없다"며 모델에게 되돌려 질문이 사라진다.
+    function onElicitation(id, p) {
+      const props = (p.requestedSchema && p.requestedSchema.properties) || {};
+      const keys = Object.keys(props).filter((k) => !/_custom$/.test(k) || !props[k.replace(/_custom$/, '')]);
+      const fields = keys.map((k) => {
+        const pr = props[k] || {};
+        const opts = (Array.isArray(pr.oneOf) ? pr.oneOf : (pr.items && Array.isArray(pr.items.anyOf) ? pr.items.anyOf : [])).map((o) => ({ value: String(o.const), label: String(o.title || o.const), description: o.description || '' }));
+        return { key: k, multi: pr.type === 'array', opts, custom: !!props[k + '_custom'], title: String(pr.title || k), description: String(pr.description || '') };
+      });
+      if (!fields.length) { peer.reply(id, { action: 'cancel' }); return true; }
+      const rid = String(id);
+      st.reqs.set(rid, { id, elicit: fields });
+      closeText();
+      emit({
+        type: 'request', rid, tool: 'AskUserQuestion', toolUseId: p.toolCallId ? `${st.sid}:t:${p.toolCallId}` : null, interactive: true,
+        input: { questions: fields.map((f) => ({ question: f.description ? `${f.title} — ${f.description}` : f.title, header: f.title.slice(0, 30), multiSelect: f.multi, options: f.opts.map((o) => ({ label: o.label, description: o.description })) })) },
+        description: String(p.message || ''), suggestions: [],
+      });
+      return true;
+    }
     function onRequest(id, method, p) {
+      if (method === 'elicitation/create' && p && p.mode === 'form') return onElicitation(id, p);
       if (method !== 'session/request_permission') return false;
       const rid = String(id);
       const tc = p.toolCall || {};
@@ -135,6 +157,25 @@ function create(spec) {
       if (!r) return false;
       st.reqs.delete(String(rid));
       const allow = d.behavior === 'allow';
+      if (r.elicit) {
+        if (!allow) return peer.reply(r.id, { action: 'cancel' });
+        const got = (d.updatedInput && d.updatedInput.answers) || {};
+        const content = {};
+        for (const f of r.elicit) {
+          const q = f.description ? `${f.title} — ${f.description}` : f.title;
+          let v = got[q];
+          if (v == null || v === '') continue;
+          const one = (x) => { const o = f.opts.find((y) => y.label === String(x).trim() || y.value === String(x).trim()); return o ? { value: o.value } : { custom: String(x).trim() }; };
+          const parts = f.multi ? String(v).split(/\s*,\s*/).filter(Boolean).map(one) : [one(v)];
+          if (!f.opts.length) { content[f.key] = String(v); continue; }
+          const vals = parts.filter((x) => x.value !== undefined).map((x) => x.value);
+          const cust = parts.filter((x) => x.custom !== undefined).map((x) => x.custom).join(', ');
+          if (f.multi) content[f.key] = vals; else if (vals[0] !== undefined) content[f.key] = vals[0];
+          if (cust && f.custom) content[f.key + '_custom'] = cust;
+          else if (cust && !f.multi && !vals.length) content[f.key] = cust;
+        }
+        return peer.reply(r.id, { action: 'accept', content });
+      }
       const want = allow ? (d.updatedPermissions && d.updatedPermissions.length ? ['allow_always', 'allow_once'] : ['allow_once', 'allow_always']) : ['reject_once', 'reject_always'];
       let opt = null;
       for (const k of want) { opt = r.options.find((o) => o.kind === k); if (opt) break; }
@@ -146,7 +187,7 @@ function create(spec) {
     let caps = {};
     const ready = (async () => {
       await peer.spawned;
-      const init = await peer.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'codingpt', title: 'CodingPT', version: '1.0.0' } }, HANDSHAKE_MS);
+      const init = await peer.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } }, clientInfo: { name: 'codingpt', title: 'CodingPT', version: '1.0.0' } }, HANDSHAKE_MS);
       caps = (init && init.agentCapabilities) || {};
       const open = { cwd: opts.cwd, mcpServers: [] };
       if (opts.resume && opts.sessionId && caps.loadSession) {
@@ -193,7 +234,7 @@ function create(spec) {
       respond,
       async interrupt() {
         st.interrupting = true;
-        for (const r of st.reqs.values()) peer.reply(r.id, { outcome: { outcome: 'cancelled' } });
+        for (const r of st.reqs.values()) peer.reply(r.id, r.elicit ? { action: 'cancel' } : { outcome: { outcome: 'cancelled' } });
         st.reqs.clear();
         peer.notify('session/cancel', { sessionId: st.sid });
         return {};
@@ -230,7 +271,7 @@ function create(spec) {
 
 const SPECS = [
   { id: 'gemini', args: ['--experimental-acp'] },
-  { id: 'opencode', args: ['acp'], modes: ['auto', 'default'], env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' } },
+  { id: 'opencode', args: ['acp'], modes: ['auto', 'default'], env: { OPENCODE_CLIENT: 'acp' } },
   { id: 'cursor-agent', args: ['acp'] },
 ];
 

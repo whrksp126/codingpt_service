@@ -156,6 +156,10 @@ function startReporter(ctx) {
     'session.execution.interrupted': ['session_start'],   // 사용자가 끊음 = 알림 없는 유휴
     'permission.asked': ['permission'],
     'permission.replied': ['prompt'],                     // 답한 뒤 다시 작업 중
+    // question 도구(사용자에게 묻기) = 폼. 승인 대기와 같은 칸(사이드바 '입력 대기' + 알림)으로 올린다.
+    'form.created': ['permission'],
+    'form.replied': ['prompt'],
+    'form.cancelled': ['prompt'],
   };
   try {
     if (!ctx.event || typeof ctx.event.subscribe !== 'function') return;
@@ -166,9 +170,13 @@ function startReporter(ctx) {
           const m = MAP[e && e.type];
           if (!m) continue;
           const d = (e && (e.data || e.properties)) || {};
-          const sid = d.sessionID || d.sessionId || null;
+          const sid = d.sessionID || d.sessionId || (d.form && d.form.sessionID) || null;
           const extra = {};
-          if (m[0] === 'permission') {
+          if (m[0] === 'permission' && e.type === 'form.created') {
+            const f = d.form || {};
+            extra.tool = { name: 'question' };
+            extra.summary = String(f.title || (f.fields && f.fields[0] && (f.fields[0].title || f.fields[0].key)) || '').slice(0, 200);
+          } else if (m[0] === 'permission') {
             const a = String(d.action || d.permission || '');
             extra.tool = { name: TOOL_OF[a] || a || null };
             extra.summary = [].concat(d.resources || d.patterns || []).join(' ').slice(0, 200);
