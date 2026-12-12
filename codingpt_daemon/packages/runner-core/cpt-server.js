@@ -346,7 +346,8 @@ async function settleShellPrompt(target, budgetMs = 4000) {
 
 async function launchAgentInTerminal(agentsLib, a) {
   let id = String(a.id || a.agent || '').trim();
-  // 로컬 모델(agent 'local') → claude + `--model 'local:<태그>'`(아래 launchLine 이 접속 env 로 바꾼다).
+  // 로컬 모델(agent 'local') → resolveAgent 가 고른 host(claude 기본 · engine='opencode' 면 opencode)
+  //  + `--model 'local:<태그>'`(아래 launchLine 이 host 에 맞춰 env/config 로 바꾼다).
   if (id === 'local') {
     const llm = lazyMod('./local-llm');
     if (!llm || !llm.resolveAgent) throw new Error('이 데몬은 로컬 모델을 지원하지 않습니다(PC 앱 업데이트 필요)');
@@ -354,8 +355,8 @@ async function launchAgentInTerminal(agentsLib, a) {
     const i = args.indexOf('--model');
     const r = llm.resolveAgent('local', i >= 0 ? args[i + 1] : (a.model || null));
     if (i >= 0) args.splice(i, 2);
-    a = { ...a, id: 'claude', agent: 'claude', args: ['--model', `'${r.model}'`, ...args] };
-    id = 'claude';
+    a = { ...a, id: r.agent, agent: r.agent, args: ['--model', `'${r.model}'`, ...args] };
+    id = r.agent;
   }
   const items = await agentsLib.list({ version: false });
   const hit = items.find((x) => x.id === id);
