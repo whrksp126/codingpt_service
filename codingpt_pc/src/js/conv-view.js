@@ -1265,8 +1265,13 @@ export class ConvView {
 
   /** 이 탭의 에이전트 — 대화가 있으면 그 대화의 것, 없으면 새 대화에 쓸 것. */
   _agentId() {
-    // 로컬 모델 대화는 실체가 claude(+ model local:…) — 화면·모델 목록은 '로컬 모델' 로 다룬다.
-    if (this.m.thread && this.m.thread.agent) return isLocalModelId(this.m.thread.model) && this.m.thread.agent === "claude" && (this._caps && (this._caps.agents || []).some((a) => a.id === "local")) ? "local" : this.m.thread.agent;
+    // 로컬 모델 대화는 실체가 고른 엔진(claude|opencode, + model local:…) — 화면·모델 목록은 '로컬 모델' 로 다룬다.
+    //  엔진 호스트는 데몬이 알려 준다(caps local.runAs, 2026-12-12 engine 게이트) — 구 데몬=필드 없음='claude'.
+    if (this.m.thread && this.m.thread.agent) {
+      const local = (this._caps && (this._caps.agents || []).find((a) => a && a.id === "local")) || null;
+      const runAs = (local && local.runAs) || "claude";
+      return isLocalModelId(this.m.thread.model) && this.m.thread.agent === runAs && local ? "local" : this.m.thread.agent;
+    }
     const agents = agentChoices(this._caps);
     return (agents.find((a) => a.id === this._newAgent) || agents[0] || { id: "claude" }).id;
   }

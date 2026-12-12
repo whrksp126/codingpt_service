@@ -61,7 +61,11 @@ export function renderLocalLlm(root) {
     }
     eng.append(ea);
     pc.append(eng);
-    if (!r.claude.installed) pc.append(el("div", "sett-hint", esc(t("로컬 모델은 Claude Code 로 실행해요. 설정 › 에이전트에서 Claude 를 먼저 설치하세요(로그인·구독은 필요 없어요)."))));
+    if (r.config && r.config.engine === "opencode" && !(r.opencode && r.opencode.installed)) {
+      pc.append(el("div", "sett-hint", esc(t("OpenCode 실행 파일을 찾지 못했어요 — 로컬 모델은 Claude Code 로 폴백해요."))));
+    } else if (r.config && r.config.engine !== "opencode" && !r.claude.installed) {
+      pc.append(el("div", "sett-hint", esc(t("로컬 모델은 Claude Code 로 실행해요. 설정 › 에이전트에서 Claude 를 먼저 설치하세요(로그인·구독은 필요 없어요)."))));
+    }
     body.append(pc);
 
     // ── 받은 모델 ──────────────────────────────────────────────────────────
@@ -129,6 +133,46 @@ export function renderLocalLlm(root) {
     if (r.models.length) {
       body.append(el("div", "sm-section-title", esc(t("실행 설정"))));
       const st = el("div", "sm-card2");
+      // 에이전트 엔진(2026-12-12) — claude(안정) · opencode(독자 환경, TUI+채팅). 기본 claude.
+      const eg = el("div", "sett-row");
+      eg.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("에이전트 엔진"))}</span><span class="sett-desc">${esc(t("로컬 모델을 돌릴 실행 환경이에요. opencode 는 CodingPT 독자 환경(TUI·채팅)이고, claude 는 Claude Code 에 붙어요."))}</span></span>`;
+      const es = el("select", "sett-select");
+      es.append(new Option(t("Claude Code"), "claude"));
+      if (r.opencode && r.opencode.installed) es.append(new Option("OpenCode", "opencode"));
+      es.value = (r.config.engine === "opencode" && r.opencode && r.opencode.installed) ? "opencode" : "claude";
+      es.addEventListener("change", () => void act("task.llm.config", { engine: es.value }, t("엔진을 바꿨어요")));
+      eg.append(es);
+      st.append(eg);
+      if (es.value === "opencode") {
+        // 자동 모드(2026-12-12 P3) — 웬만한 건 알아서, 위험·중요 작업만 승인 요청.
+        const oc = r.config.opencode || { auto: true, danger: null, dangerDefault: [] };
+        const av = el("div", "sett-row");
+        av.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("자동 모드"))}</span><span class="sett-desc">${esc(t("켜면 웬만한 작업은 자동으로 진행해요. 위험한 작업(아래 기준)만 승인 카드를 보내요."))}</span></span>`;
+        const as = el("select", "sett-select");
+        as.append(new Option(t("켜짐"), "1"), new Option(t("꺼짐"), "0"));
+        as.value = oc.auto ? "1" : "0";
+        as.addEventListener("change", () => void act("task.llm.config", { opencode: { auto: as.value === "1" } }, t("자동 모드를 바꿨어요")));
+        av.append(as);
+        st.append(av);
+        if (oc.auto) {
+          // 위험 기준 — 한 줄에 하나(정규식). 쉘 명령과 파일 경로 양쪽에 대조해요.
+          const dv = el("div", "sett-row");
+          dv.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("위험 작업 기준"))}</span><span class="sett-desc">${esc(t("한 줄에 하나씩 정규식이에요. 이 기준에 걸리는 작업만 승인 요청을 받아요."))}</span></span>`;
+          const wrap = el("span", "mg-acts");
+          const ta = el("textarea", "tk-input");
+          ta.rows = 6;
+          ta.value = (oc.danger && oc.danger.length ? oc.danger : (oc.dangerDefault || [])).join("\n");
+          ta.style.width = "260px";
+          wrap.append(ta);
+          wrap.append(btn(t("저장"), "small", async () => {
+            const lines = ta.value.split("\n").map((x) => x.trim()).filter(Boolean);
+            const x = await act("task.llm.config", { opencode: { danger: lines.length ? lines : null } }, t("위험 기준을 저장했어요"));
+            if (x) redraw();
+          }));
+          dv.append(wrap);
+          st.append(dv);
+        }
+      }
       const cx = el("div", "sett-row");
       cx.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("컨텍스트 길이"))}</span><span class="sett-desc">${esc(t("한 번에 기억하는 대화 길이예요. 길수록 메모리를 더 써요. 이 PC 기본값: {n}", { n: ctxLabel(r.config.contextDefault) }))}</span></span>`;
       const cs = el("select", "sett-select");
