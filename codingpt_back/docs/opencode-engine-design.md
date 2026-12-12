@@ -15,7 +15,7 @@ claude의 훅 7종·원격 승인·채팅·오케스트레이션이 무수정 �
 - **TUI 화면의 claude 브랜딩**(배너·마스코트·버전)은 config로 못 바꾸고(우리 계층 밖), 실행 바이너리를
   대체하기 전엔 영원.
 
-opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 내장(11434 자동発見, baseURL로
+opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 내장(11434 자동 발견, baseURL로
 11435 지정 가능) · 계정 불요 · HTTP API(세션·프롬프트·이벤트 스트림·권한 1급) · 플러그인
 (`permission.hook("evaluate")`+`reply` — 원격 승인 브릿지 가능) · MIT라 **번들·패치·재배포 가능**.
 
@@ -23,7 +23,7 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 
 - `npm i -g @opencode/cli` → v2.5.1. 헤드리스: `opencode run --model ollama/qwen4:latest --format json`
   → 올라마 11435 경유 qwen4 응답(`LOCAL_OK`) — **JSON 이벤트 스트림**(step_start/text/step_finish +
-  tokens)이 우리 conv 어댑터가需要的 형태. 시스템 프롬프트 ~8.4k input 토큰.
+  tokens)이 우리 conv 어댑터가 필요한 형태. 시스템 프롬프트 ~8.4k input 토큰.
 - **함정: 프로젝트 설정 파일명은 `opencode.jsonc`** — `opencode.json`은 무시됨(`Model unavailable`으로
   드러남). ours: `<dir>/opencode.jsonc`에 `{"model":"ollama/qwen4:latest","providers":{"ollama":{"settings":{"baseURL":"http://127.0.0.1:11435/v1"}}}}`.
 - TUI: cpt 탭에서 `opencode` → 정상 기동·렌더(체인지로그 다이얼로그 "What's new in 2.5.1" — 브랜딩
@@ -73,6 +73,67 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
   이벤트로 정규화하는 경로가 이미 있다 — 다만 실제 권한 프롬프트를 터는 플로우는 아직 실기 검증 전.
   (1d 플러그인 브릿지는 TUI 측 보강이며, 채팅 승인은 이 ACP 경로가 받는다.)
 
+### 2026-12-12 TUI 결함 근본원인 규명 + 해결 (P0, 실측 확정)
+
+- **★근본원인**: opencode TUI/헤드리스는 오래 떠 있는 **배경 서비스**(`opencode serve --service`,
+  고정 포트 49374=0xc0de, 등록파일 `~/.local/state/opencode/service.json`)를 **재사용**한다
+  (`Service.ensure` → reuse). 그 서비스는 우리 `OPENCODE_CONFIG_DIR` 없이 먼저 떠서 config 의 모델·
+  프로바이더를 못 보고, TUI 는 모델 선택을 **서버 쪽** `data.location.config.list` 로 읽으므로 우리
+  config 의 `"model"` 키를 영영 못 본다. ACP 는 항상 private 서버(`Standalone.start()`)라 멀쩡 —
+  "TUI 만 미적용"의 정체. (실측: `ps eww` 의 배경 서비스에 `OPENCODE_CONFIG_DIR` 없음.)
+- **해결 = `--standalone` 글로벌 플래그**("Run with a private server instead of the background
+  service") — 임의 포트 private 서버 + env 상속 + 사용자 배경 서비스와 충돌 0. `launchLine`/`applySpawn`
+  의 opencode 경로에 강제 추가(`local-llm.js`).
+- **실측 검증(격리 tmux `-L cpt-verify`)**: `env OPENCODE_CONFIG_DIR=<전용디렉토리> opencode --standalone`
+  → TUI 상태줄 "Build · qwen4:latest Ollama" → 프롬프트 → LOCAL_OK 52.5 tok/s → `opencode.db`
+  `session_message.data` 에 `"providerID":"ollama"`(cost 0). 헤드리스 `opencode run --standalone --model
+  ollama/qwen4:latest` 도 동일 확인.
+- 예전에 터졌던 클라우드 폴백(gemini-3-flash-preview, $0.01)은 `auth.json` 의 google 키 때문이었고
+  **그 키는 제거함(2026-12-12, 백업 `auth.json.bak.1797075894`)**.
+- **제품 결정(2026-12-12 사용자 확정)**:
+  ① 로컬 모델 = **opencode 독자 환경**(TUI + 채팅 ACP) — claude/codex/gemini 환경에 기생하지 않는다.
+  ② **채팅 전환 규율** — 세션 내 타 회사 전환 금지, 같은 회사 내부 모델만 전환(claude: opus/sonnet/haiku/fable 등).
+     회사 교체는 새 대화.
+  ③ **회사별 설정은 채팅에서** — 내부 모델 목록 · 추론 강도(effort) · 작업 권한/자동 모드.
+  ④ **로컬 모델 자동 모드** — 기본 완전 자동, 위험·중요 작업만 사용자 승인 요청(= 1d 브릿지).
+
+### 2026-12-12 구현 정본 (P1 엔진 게이트 · P2 전환 규율 · P3 자동 모드)
+
+- **P1 엔진 게이트** — `~/.codingpt/local-llm.json` 의 `engine` 키(`'claude'` 기본 · `'opencode'`).
+  `task.llm.config {engine}` 로 전환, 설정 › 로컬 AI 에 셀렉트. `resolveAgent` 는 `engine==='opencode'`
+  + opencode 바이너리 발견 시에만 opencode(없으면 claude 폴백). **실행 중 데몬이 구버전이면 이 키를
+  무시한다**(PC앱 업데이트 전엔 행동 변화 0 — 의도된 순서).
+- **P2 전환 규율** — agent 는 대화 생성 시 고정(`conv.set` 에 agent 변경 경로 없음 — 반내장). 구멍은
+  **로컬↔클라우드 모델 교차** → `conv.set` model 가드가 `BAD_REQUEST`("다른 회사(엔진)와의 전환…새 대화")
+  로 차단. 로컬↔로컬(같은 엔진 내부 태그 전환)은 허용. caps: opencode 는 picker 미노출(엔진 호스트),
+  `local` 엔트리가 `runAs`(claude|opencode) + 엔진별 `modes`(opencode=['auto','default'])·efforts
+  (opencode 제외) 싣음. PC `conv-view.js` `_agentId` 와 모바일 `ConvBody.tsx` tAgent 는 `local.runAs`
+  로 매핑 일반화(구 데몬=필드 없음='claude').
+- **P3 자동 모드(1d)** — opencode 플러그인 `packages/runner-core/opencode-plugin/cpt-approval.js`:
+  `permission.hook("evaluate")` 가 `event.effect` 를 변경. 정책 파일 `<configDir>/cpt-policy.json`
+  (`{auto, danger:[정규식], sock}`) — `writeOpencodeConfig` 가 플러그인+정책을 config 디렉토리에 동봉.
+  - **분류**: shell/resources[0](명령 원문)·edit/write/resources[0](경로) 만 대조(`TARGETED`), 내장
+    기본 `DEFAULT_DANGER` 14종(rm -rf·sudo·git push·reset --hard·clean -f·파이프 쉘 실행·deploy·
+    mkfs/dd·.env·credentials·.ssh/.aws/.kube·id_rsa·*.pem/.key/.p12/.pfx·auth.json). 사용자는
+    `task.llm.config {opencode:{danger}}` 로 덮어쓰기(null=기본, ≤40개·각 ≤200자·정규식 검증).
+  - **동작**: 자동 off → 플러그인 무개입(평소 흐름). 자동 on + 비위험 → `allow`. 위험 → TUI 는
+    cpt.sock `approval.request` 로 데몬 승인 인박스(=폰/PC 카드)에 블로킹 요청, ACP(채팅)는 플러그인
+    무작용 — ACP request 경로가 받음. 소켓 실패/미응답/오류 = 전부 defer(ask) — **절대 allow 을 만들지
+    않는다**(fail-closed). 스레드 mode → env `CPT_OPENCODE_AUTO`(auto=1/default=0) 로 런타임 토글,
+    env 가 정책 파일보다 우선.
+  - `conv.create` agent 'local' + opencode 엔진 + mode 미지정 → `mode:'auto'` 기본(사용자 결정 ④).
+- **★실동작 검증 중 잡힌 함정 2종(2026-12-12, 격리 tmux + 가짜 승인 데몬 실측)**:
+  ① **훅 이름은 `'evaluate'` 고정 키** — `ctx.permission.hook(name)` 은 `permission.<name>` 로 등록되는데
+     본체는 `permission.evaluate` 로만 발화한다. 임의 이름('codingpt')은 등록은 되고 **영영 안 불림**
+     (무음 실패 — 트레이스 없인 안 보임).
+  ② **shell 호출의 resources 는 명령 여러 개일 수 있다** — 모델이 `["ls -la x", "rm -rf y", "echo z"]`
+     로 묶어 보낸다. `resources[0]` 만 대조하면 앞의 무해한 명령이 위험한 형제를 **통과시켜 실행**한다
+     (실측: rm -rf가 승인 없이 돌 버그). **전체 resources 대조**로 수정 — 어떤 조각에 걸리든 위험.
+     승인 카드의 toolInput.command 도 전체 조립본(조각만 보고 승인하면 나머지가 새는 구멍).
+- **검증 결과(격리 환경, 가짜 승인 데몬)**: 비위험 shell 무질문 자동 허용 / 위험(rm -rf, 다중 조각) →
+  sock 승인 요청 → deny 준수(파일 보존, 우회 안 함)·allow 실행 / `opencode.db` providerID ollama·cost 0 /
+  ACP 채팅(turn 완료 8.1s, ollama). 단위: local-llm 19/19 · conv 67/67.
+
 ## 2. 통합 아키텍처 (승인된 방향)
 
 ```
@@ -99,8 +160,8 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 | 1a | 엔진 실측(헤드리스·TUI·포크 범위·툴체인) | **완료(위 §1)** |
 | 1b | **bun 빌드 리스크 제거**: 소스에서 패치 안 한 opencode 빌드 → 실행 확인 | **완료(2026-12-12)** |
 | 1c | 데몬 라우팅: `resolveAgent` → opencode,launch 배선(provider config 생성·구동) | **완료(2026-12-12)** |
-| 1d | 승인 브릿지: opencode 플러그인(`permission.hook`) ↔ 데몬 승인 인박스 ↔ 폰 | 1c 후 |
-| 1e | 터미널: 로컬 = opencode TUI in tmux(패치 적용 후우리 브랜딩) | 1d 후 |
+| 1d | 승인 브릿지: opencode 플러그인(`permission.hook`) ↔ 데몬 승인 인박스 ↔ 폰 | **완료(2026-12-12)** — `opencode-plugin/cpt-approval.js` + `cpt-policy.json`(자동 모드·위험 기준) |
+| 1e | 터미널: 로컬 = opencode TUI in tmux(`--standalone` — P0 근본원인 해결) | **완료(2026-12-12)** —cpt-verify 실측(providerID ollama) |
 | 1f | 채팅 어댑터: conv 엔진 ← opencode **ACP**(stdio JSON-RPC — 세션·프롬프트·이벤트·권한) | **완료(2026-12-12)** — `conv-engine-acp` 에 이미 있던 opencode 어댑터 + `conv.js` 배선, 실기 검증 |
 | 1g | 포크+패치+번들: logo.ts wordmark 교체·이름 치환·PC앱 사이드카 번들·업스트림 감시 스크립트 | 1b~1e 검증 후 |
 | 2 | 제미나이 채팅 어댑터(CLI 최근 갱신 확인부터) | 1 후 |
@@ -113,14 +174,15 @@ opencode(sst/anomalyco, **MIT**, TS/Bun)가 후보: 올라마 프로바이더 �
 > `resolveAgent`는 `engine==='opencode'` + opencode 바이너리 발견 시에만 `'opencode'`를 돌려준다.
 > 게이트의 옛 이유 — "채팅은 `adapterOf('opencode')`가 없어 깨진다" — 는 **해소**됨: `conv-engine-acp`의
 > opencode 어댑터가 이미 등록돼 있고(`allAdapters`에 병합), 1f에서 채팅 배선을 실기 검증했다.
-> **단 `engine` 키는 터미널·채팅·작업·오케스트레이션 전부의 스위치**라, 1e(opencode TUI in tmux)도 실기
-> 검증된 뒤 + 사용자 확인을 받고 넘긴다. 기본값 claude = 행동 변화 0.
+> P0(TUI 모델 미적용)도 `--standalone`으로 해결·실측 완료 — 게이트 넘길 전제조건 충족.
+> **단 `engine` 키는 터미널·채팅·작업·오케스트레이션 전부의 스위치**라 구 데몬(엔진 키 무시)과 공존
+>해도 안전 — PC앱 업데이트 후 반영된다. 기본값 claude = 행동 변화 0.
 
 ## 4. 리스크
 
 - **bun 빌드**(1b): 모노레포 빌드 실패/장시간 → 대안: (i) 공식 릴리스 바이너리 + 런타임 오버라이드
   (슬롯 부재로 로고는 불가 — 실패 확정), (ii) 포크 동결(업스트림 픽스 못 받음 — 사용자 감수 범위 밖).
   → 1b에서 빌드가 되면 리스크 해소, 안 되면 그 시점에 재의결.
-- **API experimental 표기**: 버전 pin + 어댑터를 opencode 의존 경계后面에 격리(Upstream 변해도 우리
+- **API experimental 표기**: 버전 pin + 어댑터를 opencode 의존 경계 뒤에 격리(Upstream 변해도 우리
   conv 엔진은 불변).
-- **올라마 온디맨드 다운로드**(1g 후순위): 첫 사용 시 모델 pull(수 GB~수十 GB) — 진행 상태 표면 필요.
+- **올라마 온디맨드 다운로드**(1g 후순위): 첫 사용 시 모델 pull(수 GB~수십 GB) — 진행 상태 표면 필요.
