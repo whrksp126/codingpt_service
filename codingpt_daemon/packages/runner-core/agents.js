@@ -344,8 +344,27 @@ function winFallbackDirs() {
   ];
 }
 
+// 노드 버전 매니저의 bin — npm 전역 설치분(opencode 등)이 여기 생긴다.
+//  ★ 로그인 셸 probe 로는 못 잡는다(2026-12-12 실측): 데몬 최소 env 에서 `zsh -lc` 의 PATH 에
+//   nvm 이 안 온다(nvm 은 대화형 rc/상속 PATH 에만 로드) — probe 가 성공해도 영구 공백.
+//   그래서 고정 목록에 합친다(~/.nvm/versions/node/*/bin 은 버전 디렉토리를 glob, 최신순 앞).
+function nodeManagerDirs() {
+  const out = [];
+  const home = os.homedir();
+  const push = (d) => { try { if (fs.statSync(d).isDirectory()) out.push(d); } catch (_) { /* 없음 */ } };
+  try {
+    const root = path.join(home, '.nvm', 'versions', 'node');
+    for (const v of fs.readdirSync(root).sort().reverse()) push(path.join(root, v, 'bin'));
+  } catch (_) { /* nvm 아님 */ }
+  push(path.join(home, '.volta', 'bin'));
+  push(path.join(home, 'Library', 'pnpm'));          // macOS pnpm 전역
+  push(path.join(home, '.local', 'share', 'pnpm'));  // 리눅스 pnpm 전역
+  return out;
+}
+
 function fallbackDirs() {
-  return process.platform === 'win32' ? winFallbackDirs() : FALLBACK_DIRS;
+  if (process.platform === 'win32') return winFallbackDirs();
+  return [...FALLBACK_DIRS, ...nodeManagerDirs()];
 }
 
 let loginPathCache = null; // string[] | null — 프로세스 수명 동안 1회만 조사
