@@ -1,6 +1,6 @@
 // workspace-view.js — 활성 워크스페이스 헤더(폴더명) + 타일링 pane 그리드.
 //  각 pane 은 자체 탭 헤더(cmux식)를 가진다. tiling 트리를 DOM 으로 조립하고 PaneView 를 재사용.
-import { localModelsOf, localLaunch } from "./local-llm-model.js";
+import { localModelsOf, localLaunch, LOCAL_TUI_NAME } from "./local-llm-model.js";
 import { state, wsRuntime, activeWs, isLocal, isThisHost } from "./state.js";
 import * as S from "./state.js";
 import * as T from "./tiling.js";
@@ -1015,14 +1015,16 @@ function openAddTermMenu(anchor, { into, onDone } = {}) {
     row(`<span class="pvm-ic">${icons.terminal({ size: 15 })}</span><span class="pvm-label">${i18n.t('터미널 ')}</span>`,
       () => smartAdd("terminal"));
     for (const a of cachedAgents().agents) {
-      if (!a.installed) continue;
+      if (!a.installed || a.id === "opencode") continue;   // opencode = 엔진 호스트 — 사용자에겐 아래 Cpt 한 항목
       const logo = agentMarkHtml(a.id, { size: 15 }) || icons.terminal({ size: 15 });
       if (a.id === "local") {
         // 로컬 모델 — 이 PC 에 받아 둔 모델마다 한 줄(로고 + 모델 이름). 로고는 **모델 회사** 마크
         //  (데몬이 brand 를 싣는다 — 구 데몬이면 'local' 폴백, 2026-12-11).
-        for (const lm of localModelsOf(a)) {
+        const lms = localModelsOf(a);
+        for (const lm of lms) {
           const lmLogo = agentMarkHtml(lm.brand || "local", { size: 15 }) || logo;
-          row(`<span class="pvm-ic">${lmLogo}</span><span class="pvm-label">${lm.label.replace(/[<>&"]/g, "")} <small class="pvm-sub">${i18n.t('로컬')}</small></span>`,
+          const nm = lms.length === 1 ? LOCAL_TUI_NAME : `${LOCAL_TUI_NAME} · ${lm.label.replace(/[<>&"]/g, "")}`;
+          row(`<span class="pvm-ic">${lmLogo}</span><span class="pvm-label">${nm}</span>`,
             () => smartAdd("terminal", localLaunch(lm.id)));
         }
         continue;
