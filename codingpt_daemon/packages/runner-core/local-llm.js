@@ -464,6 +464,14 @@ function writeOpencodeConfig(tag) {
   fs.mkdirSync(dir, { recursive: true });
   const cfg = { model: `ollama/${tag}`, providers: { ollama: { settings: { baseURL: `${baseUrl()}/v1` } } } };
   fs.writeFileSync(path.join(dir, 'opencode.jsonc'), JSON.stringify(cfg, null, 2) + '\n');
+  // highlights: false — 버전 업데이트 후 TUI 의 "What's new in <ver>" 릴리스 하이라이트 다이얼로그 끄기(2026-12-12).
+  //  ★ 파일은 cli.json 이다 opencode.jsonc 가 아니다 — 2026-12-12 격리 tmux 실측+소스: opencode.jsonc 는 코어 config
+  //   (서버 쪽 모델·프로바이더)이고 normalize 가 알 수 없는 키를 조용히 버린다. TUI config 는 <configDir>/cli.json
+  //   을 따로 읽는다(cli/src/config — Info = TUI 스키마) → 다이얼로그 게이트(app.tsx `config.data.highlights === false`)가
+  //   보는 값은 cli.json 의 것. 실패하면 다이얼로그가 평소대로(장식뿐 — 기능과 무접촉).
+  try {
+    fs.writeFileSync(path.join(dir, 'cli.json'), JSON.stringify({ highlights: false }, null, 2) + '\n');
+  } catch (_) { /* cli.json 실패 = 하이라이트 다이얼로그 평소대로 */ }
   try {
     const pluginDir = path.join(dir, 'plugin');
     fs.mkdirSync(pluginDir, { recursive: true });

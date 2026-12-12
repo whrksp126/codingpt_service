@@ -233,6 +233,10 @@ test('writeOpencodeConfig — 정책 파일 + 승인 플러그인이 config 디�
   assert.ok(fs.existsSync(path.join(dir, 'plugin', 'cpt-approval.js')), '플러그인이 복사돼 있어야 한다');
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'opencode.jsonc'), 'utf8'));
   assert.strictEqual(cfg.model, 'ollama/qwen4:latest');
+  // 하이라이트 다이얼로그 끄기 — ★ cli.json(TUI config)이다 opencode.jsonc 가 아니다(2026-12-12 실측:
+  //  opencode.jsonc 의 알 수 없는 키는 normalize 가 버린다 — TUI 는 cli.json 의 highlights 를 게이트로 쓴다).
+  const cli = JSON.parse(fs.readFileSync(path.join(dir, 'cli.json'), 'utf8'));
+  assert.strictEqual(cli.highlights, false, 'TUI 릴리스 하이라이트 다이얼로그가 꺼져 있어야 한다');
   // 되돌림 — 내장 기본값(danger null)이면 정책에도 기본값이 들어간다.
   await llm.handle('task.llm.config', { opencode: { danger: null } });
   llm.writeOpencodeConfig('qwen4:latest');

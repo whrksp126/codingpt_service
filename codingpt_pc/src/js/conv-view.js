@@ -1336,7 +1336,27 @@ export class ConvView {
     this._capsLoading = true;
     try { this._caps = await this._rpc("conv.caps", {}); } catch (_) { this._caps = null; }
     finally { this._capsLoading = false; }
+    this._reconcileNewChat();
     if (!this._disposed && this._mounted) { this._syncHead(); this._syncUsage(); this.composer?.sync(); }   // 사용량 줄의 모델 이름도 caps 라벨로
+  }
+
+  // 잔존 정리(새 대화 전용, 2026-12-12) — caps 도착·에이전트 픽 뒤 호출. 기존 대화(threadId)는 무접촉(데몬이 세팅한 값).
+  //  · 모드: MODE_KEY 에 claude 시대에 고른 모드(acceptEdits 등)가 남아 있을 수 있다. convModeChoices 는 "현재 모드가
+  //    목록에 없어도 남긴다" 라서 로컬의 [auto,default] 목록에서도 옛 모드가 알약에 찍힌다. 고른 에이전트의 caps modes
+  //    에 현재 _newMode 가 없으면 기본 모드로 리셋 — local+runAs=opencode 이면 'auto', 그 외(또는 클라우드) 'default'.
+  //    localStorage 는 건드리지 않는다(에이전트별 "마지막 선택" 보존 — 클라우드 대화로 가면 옛 모드가 되살아나는 것이 옳다).
+  //  · 모델: 에이전트가 local 이고 _newModel 이 비어 있으면 caps local.defaultModel 을 미리 채운다(알약이 "기본 모델"
+  //    폴백 라벨 대신 실명으로 뜨고 conv.create 에 그대로 실려감 — 데몬이 받아 둔 첫 모델과 같은 값).
+  _reconcileNewChat() {
+    if (this.m.threadId) return;
+    const id = this._agentId();
+    const ag = (this._caps && this._caps.agents || []).find((a) => a && a.id === id);
+    if (!ag) return;
+    const modes = Array.isArray(ag.modes) ? ag.modes : null;
+    if (modes && modes.length && !modes.includes(this._newMode)) {
+      this._newMode = id === "local" && ag.runAs === "opencode" ? "auto" : "default";
+    }
+    if (id === "local" && !this._newModel && ag.defaultModel) this._newModel = String(ag.defaultModel);
   }
 
   // ── 에이전트·모델 고르기(§4.5) — 모드 목록과 같은 모양의 작은 메뉴 ──
@@ -1410,6 +1430,7 @@ export class ConvView {
       if (id !== this._newAgent) this._newModel = "";   // 다른 에이전트의 모델(예: 로컬 모델 id)이 따라가지 않게
       this._newAgent = id;
       try { localStorage.setItem(AGENT_KEY, id); } catch (_) { /* noop */ }
+      this._reconcileNewChat();   // 새 에이전트에 모드·모델 다시 심어 본다(새 대화 전용 — 잔존 모드 리셋·로컬 모델 사전 선택)
       this.composer?.resetCommands();
       this._render();
     });
