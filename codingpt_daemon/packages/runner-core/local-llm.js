@@ -494,21 +494,24 @@ function writeOpencodeConfig(tag) {
 //  바꿔 치면 오프셋이 그대로라 실행에 영향이 없다(실측: 7행 각 1건). macOS 는 서명이 깨지므로 ad-hoc 재서명.
 //  사본은 원본 크기·mtime 로 이름 붙여 캐시 — opencode 가 업데이트되면 자동으로 새 사본(업스트림 재적용 워크플로).
 //  어떤 단계든 실패하면 원본을 그대로 쓴다(장식일 뿐 — 기능과 무접촉). 리터럴을 못 찾으면(업스트림 변경) 사본을 만들지 않는다.
+const B = ' '.repeat(19);
 const LOGO_PATCH = [
-  ['█▀▀█ █▀▀█ █▀▀█ █▀▀▄', '█▀▀▀ █▀▀█ ▄▄▄█   ▄ '],
-  ['█__█ █__█ █^^^ █__█', '█___ █__█ █__█   █ '],
-  ['▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀', '▀▀▀▀ ▀▀▀▀ ▀▀▀▀   █ '],
-  ['             ▄     ', '                ▄  '],
-  ['█▀▀▀ █▀▀█ █▀▀█ █▀▀█', '█▀▀█ █▀▀█ █▀▀█ ▀█▀▀'],
-  ['█___ █__█ █__█ █^^^', '█  █ █__█ █__█  █  '],
-  ['▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀', '▀  ▀ ▀▀▀█ █▀▀▀  ▀▀▀'],
+  // 로고 없음(2026-12-13 사용자 결정): 워드마크 7행을 전부 공백으로 — 홈 화면 중앙이 비고 입력창만 남는다.
+  //  (글자로 대체한 시안은 모양이 어색해 폐기.) 값은 원본과 같은 길이(19)여야 한다.
+  ['█▀▀█ █▀▀█ █▀▀█ █▀▀▄', B],
+  ['█__█ █__█ █^^^ █__█', B],
+  ['▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀', B],
+  ['             ▄     ', B],
+  ['█▀▀▀ █▀▀█ █▀▀█ █▀▀█', B],
+  ['█___ █__█ █__█ █^^^', B],
+  ['▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀', B],
 ];
 async function brandedOpencode(src) {
   try {
     const real = fs.realpathSync(src);
     const st = fs.statSync(real);
     const dir = path.join(dataDir(), 'bin');
-    const dst = path.join(dir, `opencode-cpt-${st.size}-${Math.floor(st.mtimeMs)}${process.platform === 'win32' ? '.exe' : ''}`);
+    const dst = path.join(dir, `opencode-cpt-v2-${st.size}-${Math.floor(st.mtimeMs)}${process.platform === 'win32' ? '.exe' : ''}`);
     if (fs.existsSync(dst)) return dst;
     const buf = await fs.promises.readFile(real);
     for (const [a, b] of LOGO_PATCH) {

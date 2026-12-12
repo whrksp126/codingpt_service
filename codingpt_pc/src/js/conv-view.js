@@ -92,7 +92,7 @@ export function convViewFor(threadId) {
   return null;
 }
 
-import { isLocalModelId } from "./local-llm-model.js";
+import { isLocalModelId, brandOf } from "./local-llm-model.js";
 export class ConvView {
   /**
    * @param {HTMLElement} host `.pane-conv` 컨테이너(pane.js 가 소유·표시 전환)
@@ -922,13 +922,30 @@ export class ConvView {
     const show = empty && !this._opening && !(this.m.threadId && !this._opened);
     let el = this.rowsEl.querySelector(":scope > .chat-blank");
     if (!show) { el?.remove(); return; }
-    if (el) return;
+    const agent = this._markKey();
+    if (el) {   // 새 대화에서 에이전트·모델을 바꾸면 마크도 따라 바뀐다
+      if (el.dataset.mark !== agent) { el.dataset.mark = agent; el.querySelector(".chat-blank-ic").innerHTML = agentMarkHtml(agent, { size: 30 }) || icons.chat({ size: 30 }); }
+      return;
+    }
     el = document.createElement("div");
     el.className = "chat-blank empty";
-    const agent = (this.m.thread && this.m.thread.brand) || (this.m.thread && this.m.thread.agent) || "claude"; // brand(로컬 모델 회사 마크) 우선
+    el.dataset.mark = agent;
     el.innerHTML = `<span class="chat-blank-ic">${agentMarkHtml(agent, { size: 30 }) || icons.chat({ size: 30 })}</span>`
       + `<div class="chat-blank-title empty-title">${i18n.t('무엇이든 요청하세요')}</div>`;
     this.rowsEl.appendChild(el);
+  }
+
+  /** 지금 이 화면의 표시 마크 — 대화가 있으면 그 대화의 brand(로컬 모델 회사)·agent, 새 대화면 **고른 에이전트·모델**
+   *  (로컬이면 고른 모델의 회사: qwen4 → qwen). 2026-12-13: 새 대화는 늘 claude 마크였다. */
+  _markKey() {
+    const th = this.m.thread;
+    if (th && (th.brand || th.agent)) return th.brand || th.agent;
+    const id = this._agentId();
+    if (id !== "local") return id || "claude";
+    const ag = ((this._caps && this._caps.agents) || []).find((a) => a && a.id === "local") || {};
+    const mid = this._newModel || ag.defaultModel || "";
+    const hit = (ag.models || []).find((m) => m && (m.id || m) === mid);
+    return (hit && hit.brand) || brandOf("local", mid) || "local";
   }
 
   _syncTopHint() {
@@ -1228,6 +1245,13 @@ export class ConvView {
   }
 
   _syncHead() {
+    // 새 대화의 탭 아이콘 — 고른 에이전트·모델의 마크(대화가 생기면 tabPatchFor 가 이어받는다).
+    if (!this.m.threadId) {
+      const mk = this._markKey(); const tb = this.ctx.tab?.() || {};
+      if (mk && tb.brand !== mk) this.ctx.patchTab?.({ brand: mk });
+      const bl = this.rowsEl.querySelector(":scope > .chat-blank");
+      if (bl && bl.dataset.mark !== mk) { bl.dataset.mark = mk; const ic = bl.querySelector(".chat-blank-ic"); if (ic) ic.innerHTML = agentMarkHtml(mk, { size: 30 }) || icons.chat({ size: 30 }); }
+    }
     const label = convModeLabel(this.m.threadId ? (this._mode || "default") : this._newMode);
     const lEl = this.modeEl.querySelector(".chat-mode-label");
     if (lEl.textContent !== label) lEl.textContent = label;
