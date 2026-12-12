@@ -44,6 +44,8 @@ export function modelLabel(tag, catalog) {
  *  고르는 자리(터미널·채팅·작업·봇·자동화)에서 claude·codex 와 나란히 보이고, 모델 = 이 PC 에 받아 둔 Ollama 모델.
  */
 export const LOCAL_AGENT = "local";
+/** CodingPT 자체 TUI(로컬 AI·외부 API 연결용)의 사용자 표시 이름 — 엔진(opencode)·모델명을 노출하지 않는다(2026-12-13). */
+export const LOCAL_TUI_NAME = "Cpt";
 export function localAgentOf(agents) {
   return (agents || []).find((a) => a && a.id === LOCAL_AGENT) || null;
 }

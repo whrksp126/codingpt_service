@@ -34,7 +34,7 @@ import { bindings, comboOf, IS_WINDOWS, IS_APPLE } from "./shortcuts.js";
 import { commandForCombo, formatCombo } from "./commands.js";
 import { tabPref, setTabPref, TAB_COLORS, noteClosed, hasClosed, takeClosed } from "./tab-extra.js";
 import { cachedAgents, loadAgents } from "./agents-view.js";
-import { LOCAL_AGENT, localAgentOf, localModelsOf, localLaunch, localModelShort } from "./local-llm-model.js";
+import { LOCAL_AGENT, LOCAL_TUI_NAME, localAgentOf, localModelsOf, localLaunch, localModelShort } from "./local-llm-model.js";
 import * as i18n from './i18n/index.js';
 import { decodeTerminalFrameV3, TERMINAL_OPCODE_V3 } from './terminal-stream-v3.js';
 import { createOwnerCover } from './owner-cover.js';
@@ -874,7 +874,7 @@ export class PaneView {
         // 로컬 모델 터미널(2026-12-12) — 탭 타이틀은 실행 신정("Claude Code")이 아니라 **모델 이름**.
         //  사용자가 직접 건 pref.name 이 항상 이기고, 이름(모델 카탈로그 name)을 못 얻으면 태그 약칭.
         const label = isT
-          ? ((t.agentModel && (t.agentModelName || localModelShort(t.agentModel))) || termTabLabel(t))
+          ? ((t.agentModel && LOCAL_TUI_NAME) || termTabLabel(t))
           : t.kind === "ide" ? surfaceLabel("ide", t)
             : t.kind === "emulator" ? surfaceLabel("emulator", t)
               : t.kind === "chat" ? surfaceLabel("chat", t)
@@ -1889,7 +1889,7 @@ export class PaneView {
   /** 빈 칸 — 무엇을 열지 고르는 자리(참고 앱 SplitPaneLanding). 호스트가 꺼져 있으면 "만들 수 있다"고 말하지 않는다. */
   _paintEmptyState() {
     const off = !!this.ctx.hostOffline;
-    const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed && a.id !== "local").slice(0, 3);
+    const agents = off ? [] : cachedAgents().agents.filter((a) => a.installed && a.id !== "local" && a.id !== "opencode").slice(0, 3);   // opencode 는 엔진 호스트 — 사용자에겐 LOCAL_TUI_NAME 한 항목
     const lAg = off ? null : localAgentOf(cachedAgents().agents);
     const lModels = lAg && lAg.installed ? localModelsOf(lAg) : [];
     const sig = JSON.stringify([off, agents.map((a) => a.id), lModels.map((m) => m.id), hasClosed(this.ctx.wsId), this.ctx.paneCount?.() > 1, this.ctx.convGate?.() === true, i18n.getLang?.()]);
@@ -1917,7 +1917,7 @@ export class PaneView {
     for (const a of agents) row(agentMarkHtml(agentBrandOf(a), { size: 16 }) || icons.terminal({ size: 16 }), a.name, () => open("terminal", { launchAgent: a.id }));
     // 로컬 모델(설정 › 로컬 AI 에서 받아 둔 것) — 하나면 바로, 여럿이면 이 PC 의 모델 중에서 고른다.
     if (lModels.length) {
-      row(agentMarkHtml(lModels[0].brand || LOCAL_AGENT, { size: 16 }), lModels.length === 1 ? `${i18n.t('로컬 모델')} · ${lModels[0].label}` : i18n.t('로컬 모델') + " ›", () => {
+      row(agentMarkHtml(lModels[0].brand || LOCAL_AGENT, { size: 16 }), lModels.length === 1 ? LOCAL_TUI_NAME : LOCAL_TUI_NAME + " ›", () => {
         if (lModels.length === 1) { open("terminal", localLaunch(lModels[0].id)); return; }
         const b = land.querySelector(".pane-land-row.pl-local") || land;
         const r = b.getBoundingClientRect();

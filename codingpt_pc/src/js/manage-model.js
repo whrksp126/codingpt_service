@@ -2,7 +2,7 @@
 // ── 공용
 /** 에이전트 이름(데몬 카탈로그와 같은 id). */
 export const AGENT_NAMES = {
-  claude: "Claude", codex: "Codex", local: "로컬 모델", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "OpenCode", copilot: "GitHub Copilot", amp: "Amp", droid: "Droid",
+  claude: "Claude", codex: "Codex", local: "로컬 모델", gemini: "Gemini", "cursor-agent": "Cursor", opencode: "Cpt", copilot: "GitHub Copilot", amp: "Amp", droid: "Droid",
   grok: "Grok", antigravity: "Antigravity", kimi: "Kimi", "qwen-code": "Qwen Code", kiro: "Kiro", pi: "Pi", goose: "Goose", aider: "Aider", crush: "Crush",
   cline: "Cline", kilo: "Kilo Code", auggie: "Auggie", continue: "Continue", codebuff: "Codebuff", "mistral-vibe": "Mistral Vibe",
   // 로컬 모델의 **브랜드 키**(로컬-llm-model.js MODEL_BRANDS 값) — brandOf() 결과가 여기 들어오므로

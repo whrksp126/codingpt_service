@@ -128,7 +128,7 @@ export class ConvView {
     try { this._newAgent = localStorage.getItem(AGENT_KEY) || ""; } catch (_) { this._newAgent = ""; }
     this._newEffort = "";            // 새 대화의 추론 강도("" = CLI 기본값)
     this._newModel = "";             // 새 대화의 모델(모델 목록이 있을 때만 — 없으면 에이전트 기본값)
-    if (_pendingNew) { if (_pendingNew.agent) this._newAgent = _pendingNew.agent; this._newModel = _pendingNew.model || ""; _pendingNew = null; }
+    if (_pendingNew) { if (_pendingNew.agent) { this._newAgent = _pendingNew.agent; this._agentLocked = true; } this._newModel = _pendingNew.model || ""; _pendingNew = null; }
     this._find = null;               // 대화 안 검색 상태 { q, hits:[Range], cur }
     this._usageOpen = false;
     _live.add(this);
@@ -234,7 +234,7 @@ export class ConvView {
     this.ringBtn.addEventListener("click", (e) => { e.stopPropagation(); this._toggleUsagePop(); });
     const ctlRight = document.createElement("span");
     ctlRight.className = "conv-ctl-pills";
-    ctlRight.append(this.modelBtn, this.effortBtn, this.ringBtn);
+    ctlRight.append(this.ringBtn);
 
     // 모드 알약 — 모양은 v1 과 같다(.chat-mode). 여기서는 키 입력 대행이 아니라 conv.set 이다.
     this.modeEl = document.createElement("button");
@@ -252,7 +252,7 @@ export class ConvView {
     this.agentEl.addEventListener("click", (e) => { e.stopPropagation(); this._toggleAgentMenu(); });
     const ctlLeft = document.createElement("span");
     ctlLeft.className = "conv-ctl-pills";
-    ctlLeft.append(this.agentEl, this.modeEl);
+    ctlLeft.append(this.agentEl, this.modelBtn, this.effortBtn, this.modeEl);   // 모델·추론 강도는 왼쪽(2026-12-13 사용자 결정)
 
     this.composer = new ConvComposer({
       onSend: (text, atts) => this._send(text, atts),
@@ -1257,7 +1257,7 @@ export class ConvView {
     if (lEl.textContent !== label) lEl.textContent = label;
     this.modeEl.classList.toggle("busy", !!this._modeBusy);
     // 에이전트 — 새 대화에서만, 고를 것이 있을 때만.
-    const agents = this.m.threadId ? [] : agentChoices(this._caps);
+    const agents = this.m.threadId || this._agentLocked ? [] : agentChoices(this._caps);   // 메뉴에서 에이전트를 골라 연 채팅은 회사 고정(다른 회사로 못 바꾼다)
     this.agentEl.classList.toggle("hidden", !agents.length);
     if (agents.length) {
       const cur = agents.find((a) => a.id === this._agentId()) || agents[0];
@@ -1478,13 +1478,13 @@ export class ConvView {
       if (id === "more") {
         const rows2 = [{ id: "back", label: i18n.t('뒤로'), icon: icons.chevronLeft({ size: 14 }), kbd: false }, { sep: true },
           ...more.map((m) => ({ id: m.id, label: m.label, on: m.on, kbd: false }))];
-        this._openPick(this.modelBtn, rows2, (id2) => { if (id2 === "back") this._toggleModelMenu(); else void this._pickModel(id2); }, "right");
+        this._openPick(this.modelBtn, rows2, (id2) => { if (id2 === "back") this._toggleModelMenu(); else void this._pickModel(id2); });
         this._pickFor = "model";
         return;
       }
       void this._pickModel(id);
     };
-    this._openPick(this.modelBtn, rows, pick, "right");
+    this._openPick(this.modelBtn, rows, pick);
     this._pickFor = "model";
   }
 

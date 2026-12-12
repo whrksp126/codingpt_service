@@ -138,7 +138,7 @@ export function renderLocalLlm(root) {
       eg.innerHTML = `<span class="sett-copy"><span class="sett-label">${esc(t("에이전트 엔진"))}</span><span class="sett-desc">${esc(t("로컬 모델을 돌릴 실행 환경이에요. opencode 는 CodingPT 독자 환경(TUI·채팅)이고, claude 는 Claude Code 에 붙어요."))}</span></span>`;
       const es = el("select", "sett-select");
       es.append(new Option(t("Claude Code"), "claude"));
-      if (r.opencode && r.opencode.installed) es.append(new Option("OpenCode", "opencode"));
+      if (r.opencode && r.opencode.installed) es.append(new Option("Cpt", "opencode"));
       es.value = (r.config.engine === "opencode" && r.opencode && r.opencode.installed) ? "opencode" : "claude";
       es.addEventListener("change", () => void act("task.llm.config", { engine: es.value }, t("엔진을 바꿨어요")));
       eg.append(es);
