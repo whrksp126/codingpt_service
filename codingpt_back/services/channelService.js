@@ -295,7 +295,8 @@ async function update(userId, id, input) {
     //  일할 곳이 바뀌면 이어 가던 대화는 놓는다(그 세션은 옛 PC·폴더에 있다)
     if (patch.device_id !== ch.device_id || patch.cwd !== ch.cwd) Object.assign(patch, { thread_id: null, agent_cursor: 0, agent_state: null });
   }
-  if (aiChanged) Object.assign(patch, { thread_id: null, agent_cursor: 0, agent_state: null });
+  //  keepThread: 같은 회사 안의 모델·추론·권한 변경은 PC 가 이어 가던 대화에 이미 걸었다 → 대화를 놓지 않는다.
+  if (aiChanged && b.keepThread !== true) Object.assign(patch, { thread_id: null, agent_cursor: 0, agent_state: null });
   if (!Object.keys(patch).length) return ch;
   patch.updated_at = new Date();
   await ch.update(patch);
