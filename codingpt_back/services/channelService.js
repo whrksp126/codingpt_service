@@ -625,7 +625,10 @@ async function flushTurn(ch, turn) {
   const texts = [...turn.texts.values()].map((t) => String(t || '').trim()).filter(Boolean);
   if (!texts.length && !turn.failed) return;
   const parsed = bots().parseMarks(texts.join('\n\n'));
-  const body = clip(parsed.text, 20000);
+  // 도구를 쓰며 일한 턴은 중간 "~하겠습니다" 글이 이미 진행 상태로 흘렀다 — 완료 메시지엔 마지막 글(결과 보고)만 남긴다.
+  // (표식 cpt-item·memory 등은 위 전체 글에서 이미 뽑았다)
+  const finalOnly = turn.tools > 0 && texts.length > 1 ? bots().parseMarks(texts[texts.length - 1]).text : null;
+  const body = clip(finalOnly ? finalOnly : parsed.text, 20000);
   const applied = parsed.marks.length ? await bots().applyMarks(ch, parsed.marks) : { needsYou: [] };
   if (!applied.needsYou.length && ch.first_run) await ch.update({ first_run: false });
   const tools = turn.tools;
