@@ -481,6 +481,8 @@ async function buildPrompt(ch, alerts, text, first) {
   const parts = [];
   if (first) parts.push(await bots().preamble(ch));
   if (alerts.length) parts.push(`[받은 알림]\n${alerts.map(alertBlock).join('\n')}`);
+  //  이어 가는 대화는 첫 메시지의 기본 지시가 오래돼 잊히기 쉽다 — 도구를 쓰게 하는 한 줄만 매번 붙인다(봇만).
+  if (!first && ch.kind !== 'alert' && ch.agent) parts.push('[도구] 패널·에이전트·예약·화면 요청은 "못 한다/ID 를 알려 달라" 하지 말고 `cpt` 로 직접 한다: 프로젝트는 `cpt ws list`, 채팅 패널은 `cpt agent start <이름> --kind claude --model haiku --cwd <폴더>`, 지시는 `cpt agent prompt`, 알림은 `cpt remind`. 모르면 `cpt skills get index`.');
   parts.push(first || alerts.length ? `[주인의 지시]\n${text}` : text);
   return parts.join('\n\n');
 }
