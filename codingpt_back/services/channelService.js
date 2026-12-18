@@ -482,8 +482,10 @@ async function buildPrompt(ch, alerts, text, first) {
   if (first) parts.push(await bots().preamble(ch));
   if (alerts.length) parts.push(`[받은 알림]\n${alerts.map(alertBlock).join('\n')}`);
   //  이어 가는 대화는 첫 메시지의 기본 지시가 오래돼 잊히기 쉽다 — 도구를 쓰게 하는 한 줄만 매번 붙인다(봇만).
-  if (!first && ch.kind !== 'alert' && ch.agent) parts.push('[도구] 패널·에이전트·예약·화면 요청은 "못 한다/ID 를 알려 달라" 하지 말고 `cpt` 로 직접 한다: 프로젝트는 `cpt ws list`, 채팅 패널은 `cpt agent start <이름> --kind claude --model haiku --cwd <폴더>`, 지시는 `cpt agent prompt`, 알림은 `cpt remind`. Mac 의 다른 앱(Finder·크롬·카톡 등) 창을 보거나 옮기고 크기를 바꾸거나 클릭·입력하는 일("우측에 열어 둬"·분할 화면 포함)은 사용자에게 떠넘기지 말고 `cpt computer`(마우스·키보드 직접 조작)와 osascript 로 직접 한다 — 먼저 `cpt skills get computer`. 창 위치·분할은 좌표를 계산하지 말고 `cpt computer arrange <left|right|top|bottom|full|center> --app <앱>`. CodingPT 창 자체 전체 화면은 `cpt layout fullscreen`. 결과가 화면에 바로 보이는 일(창 열기·옮기기 등)은 "했어요" 한 마디로만 답한다(길게 설명하면 음성으로 읽는 동안 주인의 다음 말을 가린다). 모르면 `cpt skills get index`.');
-  parts.push(first || alerts.length ? `[주인의 지시]\n${text}` : text);
+  const toolNote = '[참고 — 지시 아님, 위 [주인의 지시]에 답할 때만 적용] 패널·에이전트·예약·화면 요청은 "못 한다/ID 를 알려 달라" 하지 말고 `cpt` 로 직접 한다: 프로젝트는 `cpt ws list`, 채팅 패널은 `cpt agent start <이름> --kind claude --model haiku --cwd <폴더>`, 지시는 `cpt agent prompt`, 알림은 `cpt remind`. Mac 의 다른 앱(Finder·크롬·카톡 등) 창을 보거나 옮기고 크기를 바꾸거나 클릭·입력하는 일("우측에 열어 둬"·분할 화면 포함)은 사용자에게 떠넘기지 말고 `cpt computer`(마우스·키보드 직접 조작)와 osascript 로 직접 한다 — 먼저 `cpt skills get computer`. 창 위치·분할은 좌표를 계산하지 말고 `cpt computer arrange <left|right|top|bottom|full|center> --app <앱>`. CodingPT 창 자체 전체 화면은 `cpt layout fullscreen`. 결과가 화면에 바로 보이는 일(창 열기·옮기기 등)은 "했어요" 한 마디로만 답한다(길게 설명하면 음성으로 읽는 동안 주인의 다음 말을 가린다). 모르면 `cpt skills get index`. 이 PC 에서 `anthropic-skills:computer-use` 스킬·Claude 데스크톱의 computer-use 도구는 없다 — 쓰지 말고 Bash 로 `cpt computer …` 를 실행한다(Chrome 열기·검색도 `cpt computer` 와 osascript 로 직접).';
+  const note = !first && ch.kind !== 'alert' && ch.agent;
+  parts.push(first || alerts.length || note ? `[주인의 지시]\n${text}` : text);
+  if (note) parts.push(toolNote);   // 지시를 앞에, 도구 안내는 뒤에 — 안내 한 줄에 답해 버리는 일을 막는다
   return parts.join('\n\n');
 }
 
