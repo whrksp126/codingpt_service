@@ -675,7 +675,7 @@ async function watchLoop(channelId, w) {
     for (const ev of r.events || []) {
       if (ev.type === 'message' && ev.message && ev.message.role === 'assistant') {
         if (ev.message.kind === 'text') turn.texts.set(ev.message.key || String(ev.seq), ev.message.text || '');
-        else if (ev.message.kind === 'tool') { turn.tools += 1; activity = oneLine(ev.message.text || ev.message.tool || ev.message.name || '', 80) || activity; }
+        else if (ev.message.kind === 'tool' || ev.message.kind === 'tool_use') { turn.tools += 1; const tn = ev.message.tool && (ev.message.tool.title || ev.message.tool.name); activity = oneLine(ev.message.text || tn || ev.message.name || '', 80) || activity; }
       } else if (ev.type === 'request' && ev.request) {
         await onRequest(ch, ev.request);
       } else if (ev.type === 'turn' && ev.phase === 'end') {
