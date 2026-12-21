@@ -477,7 +477,7 @@ async function contextAlerts(ch, refs) {
   return rows.reverse();
 }
 
-async function buildPrompt(ch, alerts, text, first) {
+async function buildPrompt(ch, alerts, text, first, ctx) {
   const parts = [];
   if (first) parts.push(await bots().preamble(ch));
   if (alerts.length) parts.push(`[받은 알림]\n${alerts.map(alertBlock).join('\n')}`);
@@ -486,6 +486,8 @@ async function buildPrompt(ch, alerts, text, first) {
   const note = !first && ch.kind !== 'alert' && ch.agent;
   parts.push(first || alerts.length || note ? `[주인의 지시]\n${text}` : text);
   if (note) parts.push(toolNote);   // 지시를 앞에, 도구 안내는 뒤에 — 안내 한 줄에 답해 버리는 일을 막는다
+  //  호출한 쪽이 알려 주는 상황(보던 화면·영상 재생 중 등) — 봇에게만 가고 채팅 말풍선에는 안 보인다(본문에 이어 붙이면 사용자 말풍선에 그대로 나왔다).
+  if (ctx) parts.push(`[주인의 상황 — 지시 아님, 참고만]\n${ctx}`);
   return parts.join('\n\n');
 }
 
@@ -495,6 +497,7 @@ async function sendToAgent(userId, id, input) {
   if (!text) throw coded('BAD_REQUEST', '보낼 내용이 필요합니다', 400);
   if (!ch.device_id || !ch.cwd) throw coded('NO_WORKSPACE', '봇이 일할 PC·폴더를 먼저 정하세요', 409);
   const alerts = await contextAlerts(ch, input && input.refs);
+  const ctx = input && typeof input.ctx === 'string' ? input.ctx.trim().slice(0, 1500) : '';
   const clientId = String((input && input.clientId) || crypto.randomUUID()).slice(0, 80);
   const auto = input && input.auto && typeof input.auto === 'object' ? input.auto : null;
   const userMsg = await addMessage(ch, {
@@ -505,7 +508,7 @@ async function sendToAgent(userId, id, input) {
   try {
     if (threadId) {
       try {
-        await callPc(ch, 'ext.send', { id: threadId, text: await buildPrompt(ch, alerts, text, false), clientId }, 30000);
+        await callPc(ch, 'ext.send', { id: threadId, text: await buildPrompt(ch, alerts, text, false, ctx), clientId }, 30000);
       } catch (e) {
         if (rpcCode(e) !== 'SESSION_NOT_FOUND') throw e;
         threadId = null;   // PC 에서 대화가 지워졌다 — 새로 연다
@@ -514,7 +517,7 @@ async function sendToAgent(userId, id, input) {
     if (!threadId) {
       const r = await callPc(ch, 'ext.create', {
         cwd: ch.cwd, agent: ch.agent, ...(ch.agent_model ? { model: ch.agent_model } : {}), mode: ch.agent_mode, worktree: ch.use_worktree || undefined,
-        prompt: await buildPrompt(ch, alerts, text, true), title: oneLine(text, 40), clientId,
+        prompt: await buildPrompt(ch, alerts, text, true, ctx), title: oneLine(text, 40), clientId,
       }, 60000);
       threadId = r && r.session && r.session.id;
       if (!threadId) throw coded('AGENT_UNAVAILABLE', 'AI 대화를 열지 못했습니다', 503);
