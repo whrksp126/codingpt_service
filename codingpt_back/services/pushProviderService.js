@@ -69,6 +69,14 @@ async function getFcmAccessToken() {
 //  · payload.category — iOS aps.category(UNNotificationCategory 식별자, 예 CPT_APPROVAL) + 시간민감 레벨.
 //                       미지정이면 aps 는 예전 그대로 { sound:'default' } 다(기존 알림 회귀 0).
 //  ★ Android 는 notification+data 혼합 유지 — data-only 로 바꾸면 제조사 절전에서 유실 시 아무것도 안 뜬다.
+// 알림이 속한 채팅 키 — 봇 방(channel:<id>)이나 채팅 v2 대화(threadId)가 같으면 같은 묶음.
+function threadKeyOf(payload) {
+  const d = payload && payload.data && typeof payload.data === 'object' ? payload.data : {};
+  if (d.threadId) return `thread:${d.threadId}`;
+  if (d.channelId) return `channel:${d.channelId}`;
+  const sid = String((payload && payload.sessionId) || '');
+  return /^channel:\d+$/.test(sid) ? sid : '';
+}
 function buildFcmMessage(device, payload) {
   return {
     message: {
@@ -101,6 +109,8 @@ function buildFcmMessage(device, payload) {
         payload: {
           aps: {
             sound: 'default',
+            // 같은 채팅(봇 방·대화)의 알림은 iOS 알림센터에서 한 묶음으로 쌓이고 묶음별로 밀어 지울 수 있다(카카오톡·슬랙처럼).
+            ...(threadKeyOf(payload) ? { 'thread-id': threadKeyOf(payload) } : {}),
             ...(payload.category ? { category: payload.category, 'interruption-level': 'time-sensitive' } : {}),
           },
         },

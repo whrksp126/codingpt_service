@@ -1263,3 +1263,13 @@ test('appearance.shortcuts — 모양만 검사하고 저장소를 오염시키�
   // 기존 키는 그대로 화이트리스트로 걸러진다(회귀 확인).
   assert.deepStrictEqual(_sanitizeAppearance({ uiFont: 'nope', codeFont: 'fira' }), { codeFont: 'fira' });
 });
+
+// 같은 채팅의 푸시는 iOS 알림센터에서 한 묶음(thread-id)
+{
+  const assert = require('assert');
+  const { _buildFcmMessage } = require('../services/pushProviderService');
+  const aps = (pl) => _buildFcmMessage({ token: 't' }, pl).message.apns.payload.aps;
+  assert.strictEqual(aps({ title: 'a', sessionId: 'channel:4' })['thread-id'], 'channel:4');
+  assert.strictEqual(aps({ title: 'a', data: { threadId: 'x' } })['thread-id'], 'thread:x');
+  assert.strictEqual(aps({ title: 'a' })['thread-id'], undefined);
+}
